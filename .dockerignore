@@ -1,0 +1,11 @@
+.git
+.git-credentials
+.env
+.env.*
+!.env.example
+node_modules
+.qa-screens
+*.bak
+*.ps1
+*.bat
+scripts/__pycache__

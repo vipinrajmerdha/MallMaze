@@ -571,6 +571,7 @@ function staticTarget(urlPath) {
     "checkout-success.html",
     "compare.html",
     "dashboard.html",
+    "data-viewer.html",
     "deals.html",
     "feedback.html",
     "login.html",
