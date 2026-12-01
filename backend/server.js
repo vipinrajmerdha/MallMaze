@@ -121,143 +121,149 @@ async function getPgPool() {
   } catch {
     throw new Error("PostgreSQL mode requires the pg package. Run npm install before deployment.");
   }
-  pgPool = new Pool({
+  const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
     ssl: String(process.env.PGSSLMODE || "").toLowerCase() === "disable" ? false : { rejectUnauthorized: false }
   });
-  await pgPool.query(`
-    create table if not exists app_state (
-      id text primary key,
-      data jsonb not null,
-      updated_at timestamptz not null default now()
-    )
-  `);
-  await pgPool.query(`
-    create table if not exists mm_users (
-      id text primary key,
-      name text,
-      email text,
-      phone text,
-      role text,
-      created_at timestamptz,
-      raw_data jsonb not null
-    );
-    create table if not exists mm_stores (
-      id text primary key,
-      name text not null,
-      category text,
-      owner_name text,
-      phone text,
-      address text,
-      verification_status text,
-      created_at timestamptz,
-      updated_at timestamptz,
-      raw_data jsonb not null
-    );
-    create table if not exists mm_products (
-      id text primary key,
-      store_id text,
-      name text not null,
-      category text,
-      price_paise integer not null default 0,
-      stock_qty integer not null default 0,
-      is_active boolean not null default true,
-      created_at timestamptz,
-      updated_at timestamptz,
-      raw_data jsonb not null
-    );
-    create table if not exists mm_orders (
-      id text primary key,
-      customer_id text,
-      status text,
-      payment_status text,
-      razorpay_order_id text,
-      razorpay_payment_id text,
-      subtotal_paise integer not null default 0,
-      platform_fee_paise integer not null default 0,
-      delivery_fee_paise integer not null default 0,
-      tax_paise integer not null default 0,
-      total_paise integer not null default 0,
-      created_at timestamptz,
-      paid_at timestamptz,
-      raw_data jsonb not null
-    );
-    create table if not exists mm_scan_receipts (
-      id text primary key,
-      user_id text,
-      store_id text,
-      token text unique not null,
-      payment_session_id text,
-      payment_status text,
-      status text,
-      total_paise integer not null default 0,
-      created_at timestamptz,
-      verified_at timestamptz,
-      verified_by text,
-      raw_data jsonb not null
-    );
-    create table if not exists mm_stock_events (
-      id text primary key,
-      store_id text,
-      product_id text,
-      event_type text,
-      qty_delta integer not null default 0,
-      stock_after integer not null default 0,
-      reason text,
-      created_at timestamptz,
-      raw_data jsonb not null
-    );
-    create table if not exists mm_delivery_jobs (
-      id text primary key,
-      order_id text,
-      provider text,
-      lane text,
-      status text,
-      estimated_minutes integer,
-      provider_tracking_id text,
-      created_at timestamptz,
-      updated_at timestamptz,
-      raw_data jsonb not null
-    );
-    create table if not exists mm_support_tickets (
-      id text primary key,
-      user_id text,
-      order_id text,
-      type text,
-      refund_percent integer,
-      message text,
-      status text,
-      created_at timestamptz,
-      updated_at timestamptz,
-      raw_data jsonb not null
-    );
-    create table if not exists mm_feedback (
-      id text primary key,
-      user_id text,
-      email text,
-      topic text,
-      message text,
-      status text,
-      created_at timestamptz,
-      raw_data jsonb not null
-    );
-    create table if not exists mm_otp_challenges (
-      id text primary key,
-      channel text,
-      value text,
-      attempts integer not null default 0,
-      consumed boolean not null default false,
-      expires_at timestamptz,
-      created_at timestamptz,
-      raw_data jsonb not null
-    );
-    create index if not exists idx_mm_products_store_id on mm_products(store_id);
-    create index if not exists idx_mm_stock_events_product_id on mm_stock_events(product_id);
-    create index if not exists idx_mm_orders_customer_id on mm_orders(customer_id);
-    create index if not exists idx_mm_scan_receipts_token on mm_scan_receipts(token);
-    create index if not exists idx_mm_support_tickets_user_id on mm_support_tickets(user_id);
-    create index if not exists idx_mm_feedback_topic on mm_feedback(topic);
-  `);
+  try {
+    await pool.query(`
+      create table if not exists app_state (
+        id text primary key,
+        data jsonb not null,
+        updated_at timestamptz not null default now()
+      )
+    `);
+    await pool.query(`
+      create table if not exists mm_users (
+        id text primary key,
+        name text,
+        email text,
+        phone text,
+        role text,
+        created_at timestamptz,
+        raw_data jsonb not null
+      );
+      create table if not exists mm_stores (
+        id text primary key,
+        name text not null,
+        category text,
+        owner_name text,
+        phone text,
+        address text,
+        verification_status text,
+        created_at timestamptz,
+        updated_at timestamptz,
+        raw_data jsonb not null
+      );
+      create table if not exists mm_products (
+        id text primary key,
+        store_id text,
+        name text not null,
+        category text,
+        price_paise integer not null default 0,
+        stock_qty integer not null default 0,
+        is_active boolean not null default true,
+        created_at timestamptz,
+        updated_at timestamptz,
+        raw_data jsonb not null
+      );
+      create table if not exists mm_orders (
+        id text primary key,
+        customer_id text,
+        status text,
+        payment_status text,
+        razorpay_order_id text,
+        razorpay_payment_id text,
+        subtotal_paise integer not null default 0,
+        platform_fee_paise integer not null default 0,
+        delivery_fee_paise integer not null default 0,
+        tax_paise integer not null default 0,
+        total_paise integer not null default 0,
+        created_at timestamptz,
+        paid_at timestamptz,
+        raw_data jsonb not null
+      );
+      create table if not exists mm_scan_receipts (
+        id text primary key,
+        user_id text,
+        store_id text,
+        token text unique not null,
+        payment_session_id text,
+        payment_status text,
+        status text,
+        total_paise integer not null default 0,
+        created_at timestamptz,
+        verified_at timestamptz,
+        verified_by text,
+        raw_data jsonb not null
+      );
+      create table if not exists mm_stock_events (
+        id text primary key,
+        store_id text,
+        product_id text,
+        event_type text,
+        qty_delta integer not null default 0,
+        stock_after integer not null default 0,
+        reason text,
+        created_at timestamptz,
+        raw_data jsonb not null
+      );
+      create table if not exists mm_delivery_jobs (
+        id text primary key,
+        order_id text,
+        provider text,
+        lane text,
+        status text,
+        estimated_minutes integer,
+        provider_tracking_id text,
+        created_at timestamptz,
+        updated_at timestamptz,
+        raw_data jsonb not null
+      );
+      create table if not exists mm_support_tickets (
+        id text primary key,
+        user_id text,
+        order_id text,
+        type text,
+        refund_percent integer,
+        message text,
+        status text,
+        created_at timestamptz,
+        updated_at timestamptz,
+        raw_data jsonb not null
+      );
+      create table if not exists mm_feedback (
+        id text primary key,
+        user_id text,
+        email text,
+        topic text,
+        message text,
+        status text,
+        created_at timestamptz,
+        raw_data jsonb not null
+      );
+      create table if not exists mm_otp_challenges (
+        id text primary key,
+        channel text,
+        value text,
+        attempts integer not null default 0,
+        consumed boolean not null default false,
+        expires_at timestamptz,
+        created_at timestamptz,
+        raw_data jsonb not null
+      );
+      create index if not exists idx_mm_products_store_id on mm_products(store_id);
+      create index if not exists idx_mm_stock_events_product_id on mm_stock_events(product_id);
+      create index if not exists idx_mm_orders_customer_id on mm_orders(customer_id);
+      create index if not exists idx_mm_scan_receipts_token on mm_scan_receipts(token);
+      create index if not exists idx_mm_support_tickets_user_id on mm_support_tickets(user_id);
+      create index if not exists idx_mm_feedback_topic on mm_feedback(topic);
+    `);
+  } catch (err) {
+    await pool.end().catch(() => {});
+    throw err;
+  }
+  pgPool = pool;
   return pgPool;
 }
 
@@ -1567,7 +1573,11 @@ const routes = {
         await pool.query("select 1");
         dbStatus = "postgresql-connected";
       } catch (err) {
-        dbStatus = "postgresql-error: " + err.message;
+        const detail = err?.message
+          || err?.code
+          || (Array.isArray(err?.errors) ? err.errors.map((e) => e?.message || e?.code).filter(Boolean).join("; ") : "")
+          || String(err || "unknown error");
+        dbStatus = "postgresql-error: " + detail;
       }
     }
     send(res, 200, { ok: true, service: "mallmaze-api", database: dbStatus, time: new Date().toISOString() });
