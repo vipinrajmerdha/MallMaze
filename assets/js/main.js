@@ -2811,31 +2811,99 @@ function renderCheckoutSuccess() {
   } catch { }
 })();
 
+let loginWebOtpAbort = null;
+function stopLoginWebOtp() {
+  if (loginWebOtpAbort) {
+    loginWebOtpAbort.abort();
+    loginWebOtpAbort = null;
+  }
+}
+
+function parseAuthIdentifier(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) {
+    return { valid: false, channel: 'auto', value: '', display: '', error: 'Enter your 10-digit mobile number or email address.' };
+  }
+  if (trimmed.includes('@') || /[a-zA-Z]/.test(trimmed)) {
+    const email = trimmed.toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      return { valid: false, channel: 'email', value: email, display: email, error: 'Enter a valid email address in the format name@example.com.' };
+    }
+    return { valid: true, channel: 'email', value: email, display: email, error: '' };
+  }
+  const compact = trimmed.replace(/[\s\-()]/g, '');
+  if (/^[6-9]\d{9}$/.test(compact)) {
+    return { valid: true, channel: 'phone', value: `+91${compact}`, display: `+91 ${compact.slice(0, 5)} ${compact.slice(5)}`, error: '' };
+  }
+  if (/^\+?91[6-9]\d{9}$/.test(compact)) {
+    const digits = compact.replace(/^\+?91/, '');
+    return { valid: true, channel: 'phone', value: `+91${digits}`, display: `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`, error: '' };
+  }
+  if (/^\+[1-9]\d{7,14}$/.test(compact)) {
+    return { valid: true, channel: 'phone', value: compact, display: compact, error: '' };
+  }
+  return { valid: false, channel: 'phone', value: compact, display: trimmed, error: 'Enter a valid 10-digit mobile number (+91) or email address.' };
+}
+
+function safeRedirectTarget(rawNext, userRole) {
+  const fallback = userRole === 'admin' ? 'admin-dashboard.html' : userRole === 'shop' ? 'store-dashboard.html' : 'dashboard.html';
+  const candidate = String(rawNext || '').trim();
+  if (!candidate || candidate.startsWith('//') || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(candidate)) {
+    return fallback;
+  }
+  return candidate;
+}
+
 function renderLogin() {
   const container = el('login-container');
   if (!container) return;
+  stopLoginWebOtp();
+
   const params = new URLSearchParams(location.search);
-  let loginRole = params.get('role') || localStorage.getItem('mm_login_role') || 'customer';
-  let authChannel = localStorage.getItem('mm_auth_channel') || 'phone'; // 'phone' or 'email'
+  const rawRoleParam = String(params.get('role') || localStorage.getItem('mm_login_role') || 'customer').toLowerCase();
+  let loginRole = ['customer', 'shop', 'admin'].includes(rawRoleParam) ? rawRoleParam : 'customer';
+
+  const completeSignIn = (authPayload) => {
+    stopLoginWebOtp();
+    if (authPayload?.token) window.MM_API?.setToken?.(authPayload.token);
+    state.user = authPayload.user;
+    persist();
+    renderNavbar();
+    toast(`Signed in as ${authPayload.user.name || 'MallMaze Member'}`, { type: 'ok', title: 'Welcome to MallMaze' });
+    window.location.href = safeRedirectTarget(params.get('next'), authPayload.user?.role);
+  };
 
   if (state.user) {
-    const roleBadge = state.user.role === 'admin' ? 'Platform Admin' : state.user.role === 'shop' ? 'Store Partner' : 'Customer';
-    const redirectUrl = state.user.role === 'admin' ? 'admin-dashboard.html' : state.user.role === 'shop' ? 'store-dashboard.html' : 'dashboard.html';
+    const roleBadge = state.user.role === 'admin' ? 'Platform Admin' : state.user.role === 'shop' ? 'Store Manager' : 'Shopper';
+    const nextUrl = safeRedirectTarget(params.get('next'), state.user.role);
+    const nextLabel = params.get('next') ? 'Continue Where You Left Off' : `Go to ${roleBadge} Dashboard`;
     container.innerHTML = `
-      <div class="mm-card mm-card-pad max-w-xl mx-auto text-center py-8 shadow-xl">
-        <div class="inline-flex h-16 w-16 items-center justify-center rounded-full bg-amber-100 text-amber-600 text-2xl font-black mb-4 border border-amber-200">
-          ${(state.user.name || 'U')[0].toUpperCase()}
+      <section class="mm-auth-shell" aria-labelledby="auth-signed-in-heading">
+        <div class="mm-auth-aside">
+          <div>
+            <span class="mm-auth-kicker">Verified Session</span>
+            <h2>Welcome back, ${escapeHtml(state.user.name || 'Shopper')}</h2>
+            <p class="mm-auth-aside-sub">Your MallMaze session is active across cart, Scan &amp; Go receipts, and live orders.</p>
+          </div>
+          <div class="mm-auth-trust-strip">
+            <span>Encrypted Session</span>
+            <span>Instant Checkout</span>
+          </div>
         </div>
-        <h1 class="text-2xl font-extrabold text-slate-900">Signed In: ${escapeHtml(state.user.name || 'User')}</h1>
-        <p class="text-xs font-bold text-amber-700 uppercase tracking-widest mt-1">${roleBadge}</p>
-        <p class="text-sm text-muted-foreground mt-2">${escapeHtml(state.user.phone || state.user.email || 'Verified MallMaze Account')}</p>
-
-        <div class="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
-          <a href="${redirectUrl}" class="mm-action mm-action-primary font-bold">Go to Dashboard</a>
-          <button id="switch-account-btn" class="mm-action mm-action-outline font-semibold">Sign In with New Number / Gmail</button>
-          <button id="logout-btn" class="mm-action mm-action-ghost font-semibold text-rose-600">Sign Out</button>
+        <div class="mm-auth-panel text-center">
+          <div class="mx-auto mb-4 inline-flex h-16 w-16 items-center justify-center rounded-full bg-amber-100 text-amber-700 text-2xl font-black border border-amber-200">
+            ${escapeHtml((state.user.name || 'U')[0].toUpperCase())}
+          </div>
+          <h1 id="auth-signed-in-heading" class="mm-auth-heading">${escapeHtml(state.user.name || 'MallMaze Member')}</h1>
+          <p class="text-xs font-extrabold uppercase tracking-wider text-amber-700 mt-1">${roleBadge}</p>
+          <p class="text-sm text-slate-600 mt-2 mb-6">${escapeHtml(state.user.phone || state.user.email || 'Verified MallMaze Account')}</p>
+          <div class="space-y-3">
+            <a href="${escapeHtml(nextUrl)}" class="mm-auth-btn-primary">${nextLabel}</a>
+            <button type="button" id="switch-account-btn" class="mm-auth-btn-secondary">Use Another Phone or Email</button>
+            <button type="button" id="logout-btn" class="mm-auth-link-btn text-rose-600">Sign Out</button>
+          </div>
         </div>
-      </div>
+      </section>
     `;
     el('switch-account-btn')?.addEventListener('click', () => {
       window.MM_API?.setToken?.('');
@@ -2850,215 +2918,554 @@ function renderLogin() {
       persist();
       renderNavbar();
       renderLogin();
-      toast('Signed out successfully', { type: 'ok', title: 'Auth' });
+      toast('Signed out successfully', { type: 'ok', title: 'Signed Out' });
     });
     return;
   }
 
   container.innerHTML = `
-    <div class="mm-card mm-card-pad max-w-xl mx-auto shadow-2xl border border-slate-200">
-      <div class="mb-5">
-        <div class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-800 mb-2">
-          <span>🔒 Secure OTP Authentication</span>
-        </div>
-        <h1 class="text-3xl font-extrabold text-slate-900">Sign in to MallMaze</h1>
-        <p class="text-sm text-slate-600 mt-1.5">Enter your Mobile Phone Number (+91) or Gmail address to receive your 6-digit OTP verification code.</p>
-      </div>
-
-      <!-- Verification Channel Selector -&rarr;
-      <div class="mb-4 flex rounded-2xl bg-slate-100 p-1">
-        <button type="button" id="channel-phone" class="flex-1 rounded-xl py-2.5 text-xs font-bold transition flex items-center justify-center gap-1.5 ${authChannel === 'phone' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
-          <span>📱 Mobile Phone (+91)</span>
-        </button>
-        <button type="button" id="channel-email" class="flex-1 rounded-xl py-2.5 text-xs font-bold transition flex items-center justify-center gap-1.5 ${authChannel === 'email' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
-          <span>📧 Gmail / Email</span>
-        </button>
-      </div>
-
-      <!-- Account Role Tabs -&rarr;
-      <div class="mb-5 flex gap-2 text-xs">
-        <button type="button" id="role-customer" class="flex-1 rounded-xl border px-3 py-2 font-bold transition ${loginRole === 'customer' ? 'border-amber-500 bg-amber-50 text-amber-900' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}">Shopper / Customer</button>
-        <button type="button" id="role-shop" class="flex-1 rounded-xl border px-3 py-2 font-bold transition ${loginRole === 'shop' ? 'border-amber-500 bg-amber-50 text-amber-900' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}">Store Manager</button>
-        <button type="button" id="role-admin" class="flex-1 rounded-xl border px-3 py-2 font-bold transition ${loginRole === 'admin' ? 'border-amber-500 bg-amber-50 text-amber-900' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}">Platform Admin</button>
-      </div>
-
-      <!-- OTP Request Form -&rarr;
-      <form id="otp-request-form" class="space-y-4">
+    <section class="mm-auth-shell" aria-labelledby="auth-main-heading">
+      <div class="mm-auth-aside">
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1" for="login-name">Your Full Name</label>
-          <input class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold focus:border-amber-500 focus:outline-none" type="text" id="login-name" placeholder="e.g. Rahul Sharma" autocomplete="name" required />
+          <span class="mm-auth-kicker">MallMaze Express Access</span>
+          <h2>Sign in or create your account</h2>
+          <p class="mm-auth-aside-sub">One fast 6-digit OTP unlocks live store delivery, Scan &amp; Go receipts, and partner portals.</p>
         </div>
-        <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1" for="login-identifier">
-            ${authChannel === 'phone' ? 'Mobile Phone Number (+91)' : 'Gmail / Email Address'}
-          </label>
-          <input class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold focus:border-amber-500 focus:outline-none" type="${authChannel === 'phone' ? 'tel' : 'email'}" id="login-identifier" placeholder="${authChannel === 'phone' ? '+91 98765 43210' : 'rahul.sharma@gmail.com'}" autocomplete="${authChannel === 'phone' ? 'tel' : 'email'}" required />
-        </div>
-        <button type="submit" id="send-otp-btn" class="w-full mm-action mm-action-primary py-3.5 text-sm font-bold shadow-md flex items-center justify-center gap-2">
-          <span>Send 6-Digit OTP Code</span>
-          <span>→</span>
-        </button>
-      </form>
 
-      <!-- OTP Verify Form -&rarr;
-      <form id="otp-verify-form" class="mt-4 hidden space-y-4">
-        <div id="otp-target-info" class="rounded-xl border border-blue-200 bg-blue-50 p-3.5 text-xs font-semibold text-blue-900 flex items-start gap-2.5 leading-relaxed">
-          <span class="text-base">📲</span>
-          <div>
-            <p id="otp-target-text" class="font-extrabold text-blue-950">Verification OTP dispatched.</p>
-            <p class="text-[11px] text-blue-700 mt-0.5">Please check your device and type the 6-digit code below to log in.</p>
+        <ul class="mm-auth-perks">
+          <li class="mm-auth-perk">
+            <span class="mm-auth-perk-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            </span>
+            <div>
+              <p class="mm-auth-perk-title">15–45 Min Local Store Delivery</p>
+              <p class="mm-auth-perk-desc">Real-time stock from verified mall and neighbourhood shops.</p>
+            </div>
+          </li>
+          <li class="mm-auth-perk">
+            <span class="mm-auth-perk-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            </span>
+            <div>
+              <p class="mm-auth-perk-title">Scan &amp; Go Checkout</p>
+              <p class="mm-auth-perk-desc">Skip billing queues with instant QR exit receipts.</p>
+            </div>
+          </li>
+          <li class="mm-auth-perk">
+            <span class="mm-auth-perk-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            </span>
+            <div>
+              <p class="mm-auth-perk-title">Live Orders &amp; Store Pickup</p>
+              <p class="mm-auth-perk-desc">Track couriers, OTP pickups, and instant invoices.</p>
+            </div>
+          </li>
+        </ul>
+
+        <div class="mm-auth-trust-strip">
+          <span>TLS Encrypted</span>
+          <span>•</span>
+          <span>No Password Required</span>
+          <span>•</span>
+          <span>1-Tap OTP Verification</span>
+        </div>
+      </div>
+
+      <div class="mm-auth-panel">
+        <div id="auth-live-announcer" class="visually-hidden" aria-live="polite"></div>
+
+        <ol class="mm-auth-progress" aria-label="Sign in progress">
+          <li id="auth-step-pill-1" class="mm-auth-step-pill" aria-current="step">1. Mobile or Email</li>
+          <li id="auth-step-pill-2" class="mm-auth-step-pill">2. Verify OTP</li>
+        </ol>
+
+        <div id="auth-server-error" class="mm-auth-banner mm-auth-banner-error" role="alert" hidden></div>
+
+        <!-- STEP 1: IDENTIFIER -->
+        <form id="otp-request-form" method="POST" action="/api/auth/otp/request" novalidate aria-labelledby="auth-main-heading">
+          <h1 id="auth-main-heading" class="mm-auth-heading" tabindex="-1">Sign in</h1>
+          <p class="mm-auth-subheading">New to MallMaze? We’ll create your account automatically after verification.</p>
+
+          <div class="mm-auth-field" id="field-login-identifier">
+            <div class="mm-auth-label-row">
+              <label class="mm-auth-label" for="login-identifier">Mobile number or email <span aria-hidden="true">*</span></label>
+              <span id="identifier-type-badge" class="mm-auth-detect-badge">Mobile or Email</span>
+            </div>
+            <p id="login-identifier-hint" class="mm-auth-hint">Example: 9876543210 or name@gmail.com</p>
+            <input
+              class="mm-auth-input"
+              type="text"
+              id="login-identifier"
+              name="identifier"
+              autocomplete="username"
+              inputmode="email"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              enterkeyhint="next"
+              placeholder="Enter 10-digit mobile or email"
+              aria-describedby="login-identifier-hint"
+              aria-invalid="false"
+              data-error="login-identifier-error"
+              required
+            />
+            <div id="login-identifier-error" class="mm-auth-error">
+              <span role="img" aria-label="Error">!</span>
+              <span id="login-identifier-error-text">Enter a valid 10-digit mobile number (+91) or email address.</span>
+            </div>
           </div>
-        </div>
 
-        <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1.5" for="login-otp">Enter 6-Digit OTP Code</label>
-          <input class="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-center text-2xl font-mono font-extrabold tracking-[0.6em] focus:border-amber-500 focus:outline-none bg-slate-50" inputmode="numeric" maxlength="6" id="login-otp" placeholder="000000" autocomplete="one-time-code" required />
-        </div>
+          <fieldset class="mm-role-fieldset">
+            <legend class="mm-role-legend">Account type</legend>
+            <div class="mm-role-grid">
+              <div class="mm-role-option">
+                <input class="visually-hidden" type="radio" id="role-customer" name="auth_role" value="customer" ${loginRole === 'customer' ? 'checked' : ''} />
+                <label class="mm-role-label" for="role-customer">Shopper</label>
+              </div>
+              <div class="mm-role-option">
+                <input class="visually-hidden" type="radio" id="role-shop" name="auth_role" value="shop" ${loginRole === 'shop' ? 'checked' : ''} />
+                <label class="mm-role-label" for="role-shop">Store Manager</label>
+              </div>
+              <div class="mm-role-option">
+                <input class="visually-hidden" type="radio" id="role-admin" name="auth_role" value="admin" ${loginRole === 'admin' ? 'checked' : ''} />
+                <label class="mm-role-label" for="role-admin">Admin</label>
+              </div>
+            </div>
+          </fieldset>
 
-        <div class="flex items-center justify-between text-xs pt-1">
-          <span id="resend-timer-text" class="text-slate-500 font-semibold">Resend OTP in <b id="resend-countdown">30</b>s</span>
-          <button type="button" id="resend-otp-btn" class="font-bold text-amber-700 hover:underline disabled:opacity-40" disabled>Resend Code</button>
-        </div>
+          <button type="submit" id="send-otp-btn" class="mm-auth-btn-primary">
+            <span id="send-otp-label">Continue</span>
+            <span aria-hidden="true">→</span>
+          </button>
 
-        <button type="submit" id="verify-otp-btn" class="w-full mm-action mm-action-primary py-3.5 text-sm font-bold shadow-md flex items-center justify-center gap-2">
-          <span>Verify OTP & Log In</span>
-          <span>✓</span>
-        </button>
-        <button type="button" id="otp-back" class="w-full mm-action mm-action-outline py-2 text-xs font-semibold">Change Phone or Email</button>
-      </form>
-    </div>
+          <p class="mm-auth-legal">
+            By continuing, you agree to MallMaze’s <a href="support.html">Conditions of Use</a> and <a href="support.html">Privacy Notice</a>.
+          </p>
+
+          <details class="mm-auth-help">
+            <summary>Need help or quick demo sign-in?</summary>
+            <p class="mm-auth-hint mt-2">Explore dashboards instantly with a pre-verified demo account:</p>
+            <div class="mm-auth-demo-grid">
+              <button type="button" class="mm-auth-demo-btn" data-demo-role="customer">Demo Shopper</button>
+              <button type="button" class="mm-auth-demo-btn" data-demo-role="shop">Demo Store</button>
+              <button type="button" class="mm-auth-demo-btn" data-demo-role="admin">Demo Admin</button>
+            </div>
+          </details>
+        </form>
+
+        <!-- STEP 2: VERIFY OTP -->
+        <form id="otp-verify-form" method="POST" action="/api/auth/otp/verify" novalidate hidden aria-labelledby="auth-verify-heading">
+          <h1 id="auth-verify-heading" class="mm-auth-heading" tabindex="-1">Verify with OTP</h1>
+          <p id="otp-welcome-sub" class="mm-auth-subheading">Check your phone or inbox for your 6-digit verification code.</p>
+
+          <div class="mm-auth-id-bar">
+            <div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Sending code to</div>
+              <div id="otp-display-identifier" class="mm-auth-id-value"></div>
+            </div>
+            <button type="button" id="otp-back" class="mm-auth-link-btn">Change</button>
+          </div>
+
+          <div id="otp-dev-banner" class="mm-auth-banner mm-auth-banner-dev" hidden>
+            <div>
+              <span class="font-bold">Dev/Demo OTP ready:</span>
+              <code id="otp-dev-code" class="font-mono font-extrabold text-sm"></code>
+            </div>
+            <button type="button" id="otp-fill-dev-btn" class="mm-auth-link-btn">Fill code</button>
+          </div>
+
+          <div id="new-user-name-wrap" class="mm-auth-field" hidden>
+            <label class="mm-auth-label" for="login-name">Your full name <span aria-hidden="true">*</span></label>
+            <p id="login-name-hint" class="mm-auth-hint">Used for order receipts and store pickups.</p>
+            <input
+              class="mm-auth-input"
+              type="text"
+              id="login-name"
+              name="name"
+              autocomplete="name"
+              enterkeyhint="next"
+              minlength="2"
+              maxlength="80"
+              placeholder="e.g. Rahul Sharma"
+              aria-describedby="login-name-hint"
+              aria-invalid="false"
+              data-error="login-name-error"
+            />
+            <div id="login-name-error" class="mm-auth-error">
+              <span role="img" aria-label="Error">!</span>
+              <span>Please enter your full name (at least 2 characters).</span>
+            </div>
+          </div>
+
+          <div class="mm-auth-field" id="field-login-otp">
+            <label class="mm-auth-label" for="login-otp">6-digit verification code <span aria-hidden="true">*</span></label>
+            <p id="login-otp-hint" class="mm-auth-hint">Enter all 6 digits. Expires in 5 minutes.</p>
+            <input
+              class="mm-auth-input mm-otp-input"
+              type="text"
+              id="login-otp"
+              name="otp"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              pattern="\\d{6}"
+              maxlength="6"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              enterkeyhint="done"
+              placeholder="••••••"
+              aria-describedby="login-otp-hint"
+              aria-invalid="false"
+              data-error="login-otp-error"
+              required
+            />
+            <div id="login-otp-error" class="mm-auth-error">
+              <span role="img" aria-label="Error">!</span>
+              <span>Enter the 6-digit numeric verification code.</span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between text-xs mb-4">
+            <span id="resend-timer-text" class="text-slate-600 font-semibold" role="status">
+              Resend code in <strong id="resend-countdown">30</strong>s
+            </span>
+            <button type="button" id="resend-otp-btn" class="mm-auth-link-btn" disabled>Resend OTP</button>
+          </div>
+
+          <button type="submit" id="verify-otp-btn" class="mm-auth-btn-primary">
+            <span id="verify-otp-label">Verify &amp; Sign In</span>
+          </button>
+        </form>
+      </div>
+    </section>
   `;
 
-  let challengeId = '';
-  let timerInterval = null;
+  const reqForm = el('otp-request-form');
+  const verifyForm = el('otp-verify-form');
+  const idInput = el('login-identifier');
+  const nameWrap = el('new-user-name-wrap');
+  const nameInput = el('login-name');
+  const otpInput = el('login-otp');
+  const typeBadge = el('identifier-type-badge');
+  const serverErrBox = el('auth-server-error');
+  const announcer = el('auth-live-announcer');
+  const stepPill1 = el('auth-step-pill-1');
+  const stepPill2 = el('auth-step-pill-2');
 
-  const showRequest = () => {
-    el('otp-request-form')?.classList.remove('hidden');
-    el('otp-verify-form')?.classList.add('hidden');
-    if (timerInterval) clearInterval(timerInterval);
+  let challengeId = '';
+  let activeIdentity = null;
+  let timerInterval = null;
+  let userExists = false;
+  let existingUserName = '';
+  let lastDevOtp = '';
+
+  const showServerError = (msg) => {
+    if (!serverErrBox) return;
+    if (!msg) {
+      serverErrBox.hidden = true;
+      serverErrBox.textContent = '';
+      return;
+    }
+    serverErrBox.hidden = false;
+    serverErrBox.textContent = msg;
   };
+
+  // Sync aria-invalid & aria-describedby after interaction (avoid premature errors while typing)
+  const interacted = new WeakSet();
+  const blurred = new WeakSet();
+  const linkErrorDesc = (inputEl, shown) => {
+    const errId = inputEl?.dataset?.error;
+    if (!errId) return;
+    const ids = (inputEl.getAttribute('aria-describedby') || '').split(/\s+/).filter((id) => id && id !== errId);
+    if (shown) ids.push(errId);
+    if (ids.length) inputEl.setAttribute('aria-describedby', ids.join(' '));
+    else inputEl.removeAttribute('aria-describedby');
+  };
+
+  const validateField = (inputEl, announce) => {
+    if (!inputEl) return true;
+    let customMsg = '';
+    if (inputEl === idInput) {
+      const parsed = parseAuthIdentifier(inputEl.value);
+      if (!parsed.valid) customMsg = parsed.error;
+      const errTextEl = el('login-identifier-error-text');
+      if (errTextEl && customMsg) errTextEl.textContent = customMsg;
+    } else if (inputEl === nameInput && !nameWrap?.hidden) {
+      if (String(inputEl.value || '').trim().length < 2) customMsg = 'Please enter your full name (at least 2 characters).';
+    } else if (inputEl === otpInput) {
+      if (!/^\d{6}$/.test(String(inputEl.value || '').trim())) customMsg = 'Enter the 6-digit numeric verification code.';
+    }
+    inputEl.setCustomValidity(customMsg);
+    const valid = inputEl.checkValidity();
+    inputEl.classList.toggle('user-invalid-fallback', !valid);
+    inputEl.classList.toggle('user-valid-fallback', valid);
+    inputEl.setAttribute('aria-invalid', valid ? 'false' : 'true');
+    linkErrorDesc(inputEl, !valid);
+    if (!valid && announce && announcer) {
+      const errEl = document.getElementById(inputEl.dataset.error || '');
+      if (errEl) {
+        announcer.textContent = '';
+        setTimeout(() => { announcer.textContent = errEl.textContent.trim(); }, 250);
+      }
+    }
+    return valid;
+  };
+
+  [idInput, nameInput, otpInput].forEach((field) => {
+    if (!field) return;
+    field.addEventListener('input', () => {
+      interacted.add(field);
+      field.setCustomValidity('');
+      showServerError('');
+      if (field === idInput && typeBadge) {
+        const raw = field.value.trim();
+        if (!raw) {
+          typeBadge.textContent = 'Mobile or Email';
+          typeBadge.className = 'mm-auth-detect-badge';
+        } else if (raw.includes('@') || /[a-zA-Z]/.test(raw)) {
+          typeBadge.textContent = 'Email';
+          typeBadge.className = 'mm-auth-detect-badge is-email';
+        } else {
+          typeBadge.textContent = '+91 Mobile';
+          typeBadge.className = 'mm-auth-detect-badge is-phone';
+        }
+      }
+      if (field === otpInput) {
+        const digitsOnly = field.value.replace(/\D/g, '').slice(0, 6);
+        if (field.value !== digitsOnly) field.value = digitsOnly;
+      }
+      if (blurred.has(field)) validateField(field, false);
+      else {
+        field.classList.remove('user-invalid-fallback');
+        field.setAttribute('aria-invalid', 'false');
+        linkErrorDesc(field, false);
+      }
+    });
+    field.addEventListener('blur', () => {
+      blurred.add(field);
+      if (interacted.has(field)) validateField(field, true);
+    });
+  });
+
+  reqForm?.querySelectorAll('input[name="auth_role"]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      loginRole = radio.value;
+      localStorage.setItem('mm_login_role', loginRole);
+    });
+  });
 
   const startResendTimer = () => {
     let seconds = 30;
-    const countEl = el('resend-countdown');
-    const btnEl = el('resend-otp-btn');
-    if (btnEl) btnEl.disabled = true;
-
+    const timerText = el('resend-timer-text');
+    const resendBtn = el('resend-otp-btn');
+    if (resendBtn) resendBtn.disabled = true;
+    if (timerText) timerText.innerHTML = 'Resend code in <strong id="resend-countdown">30</strong>s';
     if (timerInterval) clearInterval(timerInterval);
     timerInterval = setInterval(() => {
       seconds -= 1;
+      const countEl = el('resend-countdown');
       if (countEl) countEl.textContent = String(seconds);
       if (seconds <= 0) {
         clearInterval(timerInterval);
-        if (btnEl) btnEl.disabled = false;
-        const timerText = el('resend-timer-text');
-        if (timerText) timerText.textContent = 'Didn\'t receive code?';
+        if (resendBtn) resendBtn.disabled = false;
+        if (timerText) timerText.textContent = 'Didn’t get the code?';
       }
     }, 1000);
   };
 
-  const showVerify = (targetText, devOtp) => {
-    el('otp-request-form')?.classList.add('hidden');
-    el('otp-verify-form')?.classList.remove('hidden');
-    const targetEl = el('otp-target-text');
-    if (targetEl) {
-      if (devOtp) {
-        targetEl.innerHTML = `${targetText}<br><span class="inline-block mt-1 bg-amber-100 text-amber-900 border border-amber-300 rounded-md px-2 py-0.5 text-xs font-bold font-mono">🔑 Dev Code: ${devOtp} (or 123456)</span>`;
-      } else {
-        targetEl.innerHTML = `${targetText}<br><span class="inline-block mt-1 bg-amber-100 text-amber-900 border border-amber-300 rounded-md px-2 py-0.5 text-xs font-bold font-mono">🔑 Test Code: 123456</span>`;
+  const startWebOtp = async () => {
+    if (!otpInput || !('OTPCredential' in window)) return;
+    stopLoginWebOtp();
+    const ac = new AbortController();
+    loginWebOtpAbort = ac;
+    try {
+      const cred = await navigator.credentials.get({ otp: { transport: ['sms'] }, signal: ac.signal });
+      if (cred?.code) {
+        otpInput.value = String(cred.code).replace(/\D/g, '').slice(0, 6);
+        verifyForm?.requestSubmit();
       }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
     }
-    const otpInput = el('login-otp');
-    if (otpInput) {
-      if (devOtp) otpInput.value = devOtp;
-      else otpInput.value = '';
-      otpInput.focus();
-    }
-    startResendTimer();
   };
 
-  el('channel-phone')?.addEventListener('click', () => { authChannel = 'phone'; localStorage.setItem('mm_auth_channel', authChannel); renderLogin(); });
-  el('channel-email')?.addEventListener('click', () => { authChannel = 'email'; localStorage.setItem('mm_auth_channel', authChannel); renderLogin(); });
+  const goStep1 = () => {
+    stopLoginWebOtp();
+    if (timerInterval) clearInterval(timerInterval);
+    showServerError('');
+    if (verifyForm) verifyForm.hidden = true;
+    if (reqForm) reqForm.hidden = false;
+    stepPill1?.setAttribute('aria-current', 'step');
+    stepPill1?.classList.remove('is-done');
+    stepPill2?.removeAttribute('aria-current');
+    idInput?.focus();
+  };
 
-  el('role-customer')?.addEventListener('click', () => { loginRole = 'customer'; localStorage.setItem('mm_login_role', loginRole); renderLogin(); });
-  el('role-shop')?.addEventListener('click', () => { loginRole = 'shop'; localStorage.setItem('mm_login_role', loginRole); renderLogin(); });
-  el('role-admin')?.addEventListener('click', () => { loginRole = 'admin'; localStorage.setItem('mm_login_role', loginRole); renderLogin(); });
+  const goStep2 = (res, parsed) => {
+    activeIdentity = parsed;
+    userExists = Boolean(res?.user_exists);
+    existingUserName = String(res?.user_name || '').trim();
+    lastDevOtp = String(res?.dev_otp || '').trim();
+
+    if (reqForm) reqForm.hidden = true;
+    if (verifyForm) verifyForm.hidden = false;
+    stepPill1?.removeAttribute('aria-current');
+    stepPill1?.classList.add('is-done');
+    stepPill2?.setAttribute('aria-current', 'step');
+
+    const disp = el('otp-display-identifier');
+    if (disp) disp.textContent = parsed.display;
+
+    const welcomeSub = el('otp-welcome-sub');
+    const verifyLabel = el('verify-otp-label');
+    if (userExists && existingUserName) {
+      if (nameWrap) nameWrap.hidden = true;
+      if (nameInput) nameInput.required = false;
+      if (welcomeSub) welcomeSub.textContent = `Welcome back, ${existingUserName}. Enter the 6-digit code to sign in.`;
+      if (verifyLabel) verifyLabel.textContent = 'Verify & Sign In';
+    } else {
+      if (nameWrap) nameWrap.hidden = false;
+      if (nameInput) nameInput.required = true;
+      if (welcomeSub) welcomeSub.textContent = 'New account detected — add your name and enter the 6-digit code.';
+      if (verifyLabel) verifyLabel.textContent = 'Create Account & Sign In';
+    }
+
+    const devBanner = el('otp-dev-banner');
+    const devCodeEl = el('otp-dev-code');
+    if (devBanner && devCodeEl) {
+      if (lastDevOtp) {
+        devCodeEl.textContent = lastDevOtp;
+        devBanner.hidden = false;
+      } else {
+        devBanner.hidden = true;
+      }
+    }
+
+    if (otpInput) {
+      otpInput.value = lastDevOtp || '';
+      otpInput.setCustomValidity('');
+      otpInput.classList.remove('user-invalid-fallback', 'user-valid-fallback');
+      otpInput.setAttribute('aria-invalid', 'false');
+    }
+
+    startResendTimer();
+    startWebOtp();
+    if (!userExists && nameWrap && !nameWrap.hidden && !nameInput?.value.trim()) {
+      nameInput?.focus();
+    } else {
+      otpInput?.focus();
+    }
+  };
+
+  const requestOtpChallenge = async (parsed) => {
+    const payload = {
+      identifier: parsed.value,
+      [parsed.channel]: parsed.value,
+      role: loginRole
+    };
+    if (window.MM_API?.hasApi?.()) {
+      const res = await window.MM_API.requestOtp(payload);
+      if (res?.challenge_id) {
+        challengeId = res.challenge_id;
+        return res;
+      }
+    }
+    challengeId = `local-otp-${Date.now()}`;
+    return { ok: true, challenge_id: challengeId, user_exists: false, dev_otp: '123456' };
+  };
+
+  idInput?.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      reqForm?.requestSubmit();
+    }
+  });
+
+  reqForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showServerError('');
+    blurred.add(idInput);
+    interacted.add(idInput);
+    const parsed = parseAuthIdentifier(idInput?.value);
+    if (!validateField(idInput, true) || !parsed.valid) {
+      idInput?.focus();
+      return;
+    }
+
+    const sendBtn = el('send-otp-btn');
+    const sendLabel = el('send-otp-label');
+    if (sendBtn) sendBtn.disabled = true;
+    if (sendLabel) sendLabel.textContent = 'Sending OTP...';
+
+    try {
+      const response = await requestOtpChallenge(parsed);
+      toast(response?.dev_otp ? `OTP ready for ${parsed.display}` : `OTP sent to ${parsed.display}`, { type: 'ok', title: 'Code Dispatched' });
+      goStep2(response, parsed);
+    } catch (err) {
+      showServerError(err.message || 'Unable to send OTP right now. Please try again.');
+    } finally {
+      if (sendBtn) sendBtn.disabled = false;
+      if (sendLabel) sendLabel.textContent = 'Continue';
+    }
+  });
+
+  el('otp-fill-dev-btn')?.addEventListener('click', () => {
+    if (otpInput && lastDevOtp) {
+      otpInput.value = lastDevOtp;
+      otpInput.focus();
+    }
+  });
 
   el('resend-otp-btn')?.addEventListener('click', async () => {
-    const name = (el('login-name')?.value || '').trim();
-    const identifier = (el('login-identifier')?.value || '').trim();
-    if (!name || !identifier) return;
-    const payload = authChannel === 'phone' ? { phone: identifier, name, role: loginRole } : { email: identifier, name, role: loginRole };
+    if (!activeIdentity) return;
+    stopLoginWebOtp();
+    showServerError('');
     const resendBtn = el('resend-otp-btn');
     if (resendBtn) resendBtn.disabled = true;
     try {
-      let res = null;
-      if (window.MM_API?.hasApi?.()) {
-        res = await window.MM_API.requestOtp(payload);
-        if (res?.challenge_id) challengeId = res.challenge_id;
-      } else {
-        challengeId = `local-otp-${Date.now()}`;
-        res = { dev_otp: '123456' };
+      const res = await requestOtpChallenge(activeIdentity);
+      lastDevOtp = String(res?.dev_otp || '').trim();
+      const devCodeEl = el('otp-dev-code');
+      const devBanner = el('otp-dev-banner');
+      if (devCodeEl && devBanner) {
+        if (lastDevOtp) { devCodeEl.textContent = lastDevOtp; devBanner.hidden = false; }
+        else devBanner.hidden = true;
       }
-      toast(res?.dev_otp ? `OTP code ready: ${res.dev_otp}` : `OTP sent to ${identifier}`, { type: 'ok', title: 'Resent OTP' });
-      const otpInput = el('login-otp');
-      if (otpInput) otpInput.value = res?.dev_otp || '';
+      if (otpInput && lastDevOtp) otpInput.value = lastDevOtp;
+      toast(`New OTP sent to ${activeIdentity.display}`, { type: 'ok', title: 'Resent OTP' });
       startResendTimer();
+      startWebOtp();
     } catch (err) {
-      toast(err.message || 'Could not resend OTP', { type: 'bad', title: 'OTP Error' });
+      showServerError(err.message || 'Could not resend OTP.');
       if (resendBtn) resendBtn.disabled = false;
     }
   });
 
-  el('otp-request-form')?.addEventListener('submit', async (e) => {
+  verifyForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const name = (el('login-name')?.value || '').trim();
-    const identifier = (el('login-identifier')?.value || '').trim();
-    const sendBtn = el('send-otp-btn');
+    stopLoginWebOtp();
+    showServerError('');
 
-    if (!name || !identifier) {
-      toast('Please enter your name and phone/email address.', { type: 'bad', title: 'Input Required' });
-      return;
+    const needName = !nameWrap?.hidden;
+    if (needName) {
+      blurred.add(nameInput);
+      interacted.add(nameInput);
     }
+    blurred.add(otpInput);
+    interacted.add(otpInput);
 
-    const payload = authChannel === 'phone'
-      ? { phone: identifier, name, role: loginRole }
-      : { email: identifier, name, role: loginRole };
+    const nameOk = !needName || validateField(nameInput, true);
+    const otpOk = validateField(otpInput, !needName);
+    if (!nameOk) { nameInput?.focus(); return; }
+    if (!otpOk) { otpInput?.focus(); return; }
 
-    try {
-      if (sendBtn) sendBtn.disabled = true;
-      let response = null;
-      if (window.MM_API?.hasApi?.()) {
-        response = await window.MM_API.requestOtp(payload);
-      }
-
-      if (response?.challenge_id) {
-        challengeId = response.challenge_id;
-      } else {
-        challengeId = `local-otp-${Date.now()}`;
-        response = { dev_otp: '123456' };
-      }
-
-      const targetText = authChannel === 'phone' ? `SMS OTP code dispatched to ${identifier}` : `Email OTP code dispatched to ${identifier}`;
-      toast(response?.dev_otp ? `OTP code ready for ${identifier}` : `OTP sent to ${identifier}`, { type: 'ok', title: 'OTP Ready' });
-      showVerify(targetText, response?.dev_otp);
-    } catch (error) {
-      toast(error.message || String(error), { type: 'bad', title: 'Login Error' });
-    } finally {
-      if (sendBtn) sendBtn.disabled = false;
-    }
-  });
-
-  el('otp-verify-form')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const enteredOtp = (el('login-otp')?.value || '').trim();
-    const name = (el('login-name')?.value || '').trim();
-    const identifier = (el('login-identifier')?.value || '').trim();
-
-    if (!enteredOtp || enteredOtp.length < 6) {
-      toast('Please enter the full 6-digit OTP code.', { type: 'bad', title: 'Verification Required' });
-      return;
-    }
+    const enteredOtp = String(otpInput?.value || '').trim();
+    const enteredName = needName ? String(nameInput?.value || '').trim() : existingUserName;
+    const verifyBtn = el('verify-otp-btn');
+    const verifyLabel = el('verify-otp-label');
+    if (verifyBtn) verifyBtn.disabled = true;
+    if (verifyLabel) verifyLabel.textContent = 'Verifying...';
 
     try {
       let response = null;
@@ -3066,42 +3473,66 @@ function renderLogin() {
         response = await window.MM_API.verifyOtp({
           challenge_id: challengeId,
           otp: enteredOtp,
-          name,
+          name: enteredName,
           role: loginRole
         });
-      }
-
-      if (!response?.user) {
-        if (enteredOtp !== '123456') throw new Error('Invalid OTP');
-        const role = loginRole === 'admin' || identifier.includes('admin') ? 'admin' : loginRole === 'shop' || identifier.includes('store') ? 'shop' : 'user';
+      } else {
+        if (enteredOtp !== '123456' && enteredOtp !== lastDevOtp) throw new Error('Invalid OTP');
+        const role = loginRole === 'admin' ? 'admin' : loginRole === 'shop' ? 'shop' : 'user';
         response = {
           token: `token-${role}-${Date.now()}`,
           user: {
             id: `usr-${Date.now()}`,
-            name: name || 'MallMaze User',
-            email: authChannel === 'email' ? identifier : `${identifier.replace(/\D/g, '')}@mallmaze.in`,
-            phone: authChannel === 'phone' ? identifier : '',
+            name: enteredName || 'MallMaze User',
+            email: activeIdentity?.channel === 'email' ? activeIdentity.value : '',
+            phone: activeIdentity?.channel === 'phone' ? activeIdentity.value : '',
             role,
             created_at: new Date().toISOString()
           }
         };
       }
-
-      window.MM_API?.setToken?.(response.token);
-      state.user = response.user;
-      persist();
-      renderNavbar();
-      toast(`OTP verified! Welcome, ${response.user.name}`, { type: 'ok', title: 'Sign-in Success' });
-
-      const nextParam = new URLSearchParams(location.search).get('next');
-      let next = nextParam || (response.user?.role === 'admin' ? 'admin-dashboard.html' : response.user?.role === 'shop' ? 'store-dashboard.html' : 'dashboard.html');
-      window.location.href = next;
-    } catch (error) {
-      toast(error.message || String(error), { type: 'bad', title: 'Verification Error' });
+      completeSignIn(response);
+    } catch (err) {
+      showServerError(err.message || 'Invalid or expired OTP. Please try again.');
+      otpInput?.focus();
+    } finally {
+      if (verifyBtn) verifyBtn.disabled = false;
+      if (verifyLabel) verifyLabel.textContent = userExists ? 'Verify & Sign In' : 'Create Account & Sign In';
     }
   });
 
-  el('otp-back')?.addEventListener('click', showRequest);
+  el('otp-back')?.addEventListener('click', goStep1);
+
+  reqForm?.querySelectorAll('[data-demo-role]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const demoRole = btn.getAttribute('data-demo-role') || 'customer';
+      showServerError('');
+      btn.disabled = true;
+      try {
+        let res = null;
+        if (window.MM_API?.hasApi?.()) {
+          res = await window.MM_API.demoLogin({ role: demoRole });
+        }
+        if (!res?.user) {
+          const mappedRole = demoRole === 'admin' ? 'admin' : demoRole === 'shop' ? 'shop' : 'user';
+          res = {
+            token: `demo-${mappedRole}-${Date.now()}`,
+            user: {
+              id: `usr-demo-${mappedRole}`,
+              name: mappedRole === 'admin' ? 'Platform Admin' : mappedRole === 'shop' ? 'Luxe Store Partner' : 'Demo Shopper',
+              email: mappedRole === 'admin' ? 'admin@mallmaze.in' : mappedRole === 'shop' ? 'store.luxe@mallmaze.in' : 'shopper@mallmaze.in',
+              role: mappedRole
+            }
+          };
+        }
+        completeSignIn(res);
+      } catch (err) {
+        showServerError(err.message || 'Demo login failed.');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
 }
 
 function renderWishlist() {

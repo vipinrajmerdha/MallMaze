@@ -496,36 +496,52 @@ async function syncPgProjection(pool, db) {
   }
 }
 
+let pgFallbackWarned = false;
+function warnPgFallback(err) {
+  if (pgFallbackWarned) return;
+  pgFallbackWarned = true;
+  const msg = err?.message || err?.code || (Array.isArray(err?.errors) ? err.errors.map((e) => e?.message || e?.code).filter(Boolean).join("; ") : "") || "unknown error";
+  console.warn(`[DB FALLBACK] PostgreSQL unreachable (${msg}); using ${DB_FILE} until PostgreSQL connects.`);
+}
+
 async function readDb() {
   if (usePostgres()) {
-    const pool = await getPgPool();
-    const result = await pool.query("select data from app_state where id = $1", ["default"]);
-    if (!result.rows[0]) {
-      const empty = normalizeDb({});
-      await writeDb(empty);
-      return empty;
+    try {
+      const pool = await getPgPool();
+      const result = await pool.query("select data from app_state where id = $1", ["default"]);
+      if (!result.rows[0]) {
+        const empty = normalizeDb({});
+        await writeDb(empty);
+        return empty;
+      }
+      return normalizeDb(result.rows[0].data || {});
+    } catch (err) {
+      warnPgFallback(err);
     }
-    return normalizeDb(result.rows[0].data || {});
   }
   ensureDb();
   return normalizeDb(readJson(DB_FILE, {}));
 }
 
 async function writeDb(db) {
+  const normalized = normalizeDb(db);
   if (usePostgres()) {
-    const pool = await getPgPool();
-    const normalized = normalizeDb(db);
-    await pool.query(
-      `insert into app_state (id, data, updated_at)
-       values ($1, $2::jsonb, now())
-       on conflict (id) do update set data = excluded.data, updated_at = now()`,
-      ["default", JSON.stringify(normalized)]
-    );
-    await syncPgProjection(pool, normalized);
-    return;
+    try {
+      const pool = await getPgPool();
+      await pool.query(
+        `insert into app_state (id, data, updated_at)
+         values ($1, $2::jsonb, now())
+         on conflict (id) do update set data = excluded.data, updated_at = now()`,
+        ["default", JSON.stringify(normalized)]
+      );
+      await syncPgProjection(pool, normalized);
+      return;
+    } catch (err) {
+      warnPgFallback(err);
+    }
   }
   ensureDb();
-  fs.writeFileSync(DB_FILE, JSON.stringify(normalizeDb(db), null, 2));
+  fs.writeFileSync(DB_FILE, JSON.stringify(normalized, null, 2));
 }
 
 function send(res, status, body, headers = {}) {
@@ -694,11 +710,18 @@ function publicUser(user) {
   };
 }
 
-function normalizeIdentity({ email, phone }) {
-  const cleanEmail = String(email || "").trim().toLowerCase();
-  const cleanPhone = String(phone || "").replace(/[^\d+]/g, "");
-  if (cleanEmail) return { channel: "email", value: cleanEmail };
-  if (cleanPhone) return { channel: "phone", value: cleanPhone };
+function normalizeIdentity({ identifier, email, phone } = {}) {
+  const rawId = String(identifier || "").trim();
+  const emailCandidate = String(email || (rawId.includes("@") ? rawId : "")).trim().toLowerCase();
+  if (emailCandidate) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailCandidate)) return null;
+    return { channel: "email", value: emailCandidate };
+  }
+  const phoneRaw = String(phone || rawId).replace(/[\s\-()]/g, "");
+  if (!phoneRaw) return null;
+  if (/^[6-9]\d{9}$/.test(phoneRaw)) return { channel: "phone", value: `+91${phoneRaw}` };
+  if (/^91[6-9]\d{9}$/.test(phoneRaw)) return { channel: "phone", value: `+${phoneRaw}` };
+  if (/^\+[1-9]\d{7,14}$/.test(phoneRaw)) return { channel: "phone", value: phoneRaw };
   return null;
 }
 
@@ -709,8 +732,18 @@ function parseEmailSender(value) {
   return { name: match[1].trim() || "MallMaze", email: match[2].trim() };
 }
 
+function otpOriginHost() {
+  try {
+    return new URL(env.appOrigin).hostname || "";
+  } catch {
+    return "";
+  }
+}
+
 function otpText(otp) {
-  return `Your MallMaze OTP is ${otp}. It expires in 5 minutes. Do not share this code.`;
+  const base = `Your MallMaze verification code is ${otp}. It expires in 5 minutes. Do not share this code.`;
+  const host = otpOriginHost();
+  return host && host !== "localhost" ? `${base}\n\n@${host} #${otp}` : base;
 }
 
 function otpHtml(otp) {
@@ -2030,8 +2063,12 @@ const routes = {
   "POST /api/auth/otp/request": async (req, res) => {
     const body = await readBody(req);
     const identity = normalizeIdentity(body);
-    if (!identity) return send(res, 400, { error: "Valid email or mobile phone (+91) is required" });
+    if (!identity) return send(res, 400, { error: "Enter a valid 10-digit mobile number or email address." });
     const db = await readDb();
+    const existingUser = (db.users || []).find((u) =>
+      (identity.channel === "email" && String(u.email || "").toLowerCase() === identity.value) ||
+      (identity.channel === "phone" && String(u.phone || "").replace(/[\s\-()]/g, "") === identity.value)
+    );
     const now = Date.now();
     const liveChallenges = (db.otp_challenges || []).filter((x) => now < Number(x.expires_at || 0));
     const recent = liveChallenges.find((x) =>
@@ -2046,6 +2083,8 @@ const routes = {
         challenge_id: recent.id,
         channel: identity.channel,
         value: identity.value,
+        user_exists: Boolean(existingUser),
+        user_name: existingUser?.name || "",
         expires_in_seconds: Math.max(1, Math.round((Number(recent.expires_at || now) - now) / 1000)),
         dev_otp: env.otpDevMode ? recent.raw_otp_dev : undefined,
         delivery: { reused: true, provider: "recent_request" },
@@ -2083,6 +2122,8 @@ const routes = {
       challenge_id: challenge.id,
       channel: identity.channel,
       value: identity.value,
+      user_exists: Boolean(existingUser),
+      user_name: existingUser?.name || "",
       expires_in_seconds: 300,
       dev_otp: env.otpDevMode ? otp : undefined,
       delivery,
