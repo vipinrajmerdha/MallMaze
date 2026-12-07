@@ -3,10 +3,10 @@
 
 services:
   - type: web
-    name: mallmaze-live
+    name: mallmaze-5xfi
     runtime: node
     plan: free
-    branch: master
+    branch: main
     autoDeploy: true
     buildCommand: npm install --omit=dev
     startCommand: npm start
@@ -16,14 +16,22 @@ services:
         value: production
       - key: NODE_VERSION
         value: "22.14.0"
+      - key: APP_ORIGIN
+        value: https://mallmaze-5xfi.onrender.com
       - key: JWT_SECRET
         generateValue: true
       - key: OTP_DEV_MODE
         value: "true"
       - key: DELIVERY_PROVIDER
         value: manual_ops
+      # Postgres service dpg-dc78on68bjmc73feftig-a.
+      # Set the Internal Database URL in the Render dashboard. Do not commit the password.
       - key: DATABASE_URL
-        value: ""  # Leave empty for local JSON fallback, or add PostgreSQL URL
+        sync: false
+      - key: SUPABASE_URL
+        value: https://tyorlxcsbkgewmjjensa.supabase.co
+      - key: SUPABASE_ANON_KEY
+        sync: false
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET

@@ -1,6 +1,6 @@
 // MallMaze front‑end – fetch stores & products from the running backend
 // Backend API base – defaults to live site if no env var
-const API_BASE = window.API_BASE_URL || 'https://mallmaze-live.onrender.com';
+const API_BASE = window.API_BASE_URL || 'https://mallmaze-5xfi.onrender.com';
 
 async function fetchJson(url) {
   const resp = await fetch(url);

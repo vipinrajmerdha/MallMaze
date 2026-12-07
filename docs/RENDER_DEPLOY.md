@@ -8,8 +8,8 @@ MallMaze runs as a single Node web service: static pages plus `/api/*` from `npm
 2. Open [Render Dashboard](https://dashboard.render.com/) → **New** → **Blueprint**.
 3. Connect the repo and apply `render.yaml`.
 4. When prompted, enter Razorpay env vars (leave blank for mock payments during testing).
-5. Wait for deploy; open the service URL (e.g. `https://mallmaze.onrender.com`).
-6. Smoke test: `https://your-app.onrender.com/api/health` should return `{"ok":true,...}`.
+5. Wait for deploy; open `https://mallmaze-5xfi.onrender.com`.
+6. Smoke test: `https://mallmaze-5xfi.onrender.com/api/health` should return `{"ok":true,"database":"postgresql-connected",...}`.
 
 The frontend auto-uses `${window.location.origin}/api` in production (`assets/js/config.js`), so no separate API URL config is needed when frontend and API share the same Render service.
 
@@ -26,7 +26,9 @@ The frontend auto-uses `${window.location.origin}/api` in production (`assets/js
 
 | Variable | Value |
 |----------|--------|
-| `DATABASE_URL` | Internal connection string from Render Postgres |
+| `DATABASE_URL` | Internal connection string from Postgres `dpg-dc78on68bjmc73feftig-a` |
+| `SUPABASE_URL` | `https://tyorlxcsbkgewmjjensa.supabase.co` |
+| `SUPABASE_ANON_KEY` | Supabase anon key (same public key already used by the website) |
 | `JWT_SECRET` | Long random string (Render can generate) |
 | `OTP_DEV_MODE` | `true` for pilot (OTP shown in API response); `false` before launch |
 | `RAZORPAY_KEY_ID` | Razorpay public key (optional for mock checkout) |
@@ -46,7 +48,7 @@ Tables are created on first API request when `DATABASE_URL` is set (`backend/ser
 
 After deploy, set the webhook URL in Razorpay:
 
-`https://your-app.onrender.com/api/payments/razorpay/webhook`
+`https://mallmaze-5xfi.onrender.com/api/payments/razorpay/webhook`
 
 Events: `payment.captured`, `order.paid`, `transfer.processed`, `transfer.failed`.
 

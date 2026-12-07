@@ -310,7 +310,7 @@
       return;
     }
 
-    const qrUrl = store.url || `https://mallmaze-live.onrender.com/store.html?id=${encodeURIComponent(store.id || '')}`;
+    const qrUrl = store.url || `${window.location.origin || "https://mallmaze-5xfi.onrender.com"}/store.html?id=${encodeURIComponent(store.id || '')}`;
 
     printWin.document.write(`<!DOCTYPE html>
 <html>

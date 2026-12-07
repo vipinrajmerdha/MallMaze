@@ -21,9 +21,31 @@ const {
 const { saveUpload, uploadStaticTarget, parseDataUrl } = require("./uploads");
 const { defaultImageService } = require("./image-service");
 
-const PORT = Number(process.env.PORT || 4000);
-
 const ROOT = path.resolve(__dirname, "..");
+
+function loadEnvFile(envPath) {
+  if (process.env.JEST_WORKER_ID || process.env.NODE_ENV === "test") return;
+  try {
+    if (!fs.existsSync(envPath)) return;
+    const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const eqIdx = trimmed.indexOf("=");
+      if (eqIdx <= 0) continue;
+      const key = trimmed.slice(0, eqIdx).trim();
+      let val = trimmed.slice(eqIdx + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (process.env[key] === undefined) process.env[key] = val;
+    }
+  } catch { /* ignore */ }
+}
+
+loadEnvFile(path.join(ROOT, ".env"));
+
+const PORT = Number(process.env.PORT || 4000);
 const DATA_DIR = path.join(__dirname, "data");
 const DB_FILE = process.env.MM_DB_FILE || path.join(DATA_DIR, "app-db.json");
 const MOCK_DATA_FILE = path.join(ROOT, "data", "mock-data.json");
@@ -67,7 +89,9 @@ const env = {
   deliveryPartnerAccountRef: process.env.DELIVERY_PARTNER_ACCOUNT_REF || "acc_route_delivery_fleet",
   taxBps: Number(process.env.TAX_BPS || 1800),
   storeCommissionBps: Number(process.env.STORE_COMMISSION_BPS || 1000),
-  payoutHoldHours: Number(process.env.PAYOUT_HOLD_HOURS || 0)
+  payoutHoldHours: Number(process.env.PAYOUT_HOLD_HOURS || 0),
+  supabaseUrl: String(process.env.SUPABASE_URL || "https://tyorlxcsbkgewmjjensa.supabase.co").trim().replace(/\/+$/, ""),
+  supabaseAnonKey: String(process.env.SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR5b3JseGNzYmtnZXdtamplbnNhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyNTg0MDAsImV4cCI6MjA5MTgzNDQwMH0.b2yUGXzkpLlgaXm6wkJHCOGZpix0ooX9NYEOkb4fxwo").trim()
 };
 
 function razorpayCreds() {
@@ -706,8 +730,36 @@ function publicUser(user) {
     name: user.name || "",
     email: user.email || "",
     phone: user.phone || "",
-    role: user.role || "user"
+    role: user.role || "user",
+    has_password: Boolean(user.password_hash),
+    created_at: user.created_at || ""
   };
+}
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(String(password), salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password, storedHash) {
+  const [salt, keyHex] = String(storedHash || "").split(":");
+  if (!salt || !keyHex) return false;
+  try {
+    const derived = crypto.scryptSync(String(password), salt, 64);
+    const storedBuf = Buffer.from(keyHex, "hex");
+    if (derived.length !== storedBuf.length) return false;
+    return crypto.timingSafeEqual(derived, storedBuf);
+  } catch {
+    return false;
+  }
+}
+
+function normalizePhoneValue(phone) {
+  const compact = String(phone || "").replace(/[\s\-()]/g, "");
+  if (/^[6-9]\d{9}$/.test(compact)) return `+91${compact}`;
+  if (/^91[6-9]\d{9}$/.test(compact)) return `+${compact}`;
+  return compact;
 }
 
 function normalizeIdentity({ identifier, email, phone } = {}) {
@@ -723,6 +775,19 @@ function normalizeIdentity({ identifier, email, phone } = {}) {
   if (/^91[6-9]\d{9}$/.test(phoneRaw)) return { channel: "phone", value: `+${phoneRaw}` };
   if (/^\+[1-9]\d{7,14}$/.test(phoneRaw)) return { channel: "phone", value: phoneRaw };
   return null;
+}
+
+function findUserByIdentity(users, identity) {
+  if (!identity) return null;
+  return (users || []).find((u) => {
+    if (identity.channel === "email") {
+      return String(u.email || "").trim().toLowerCase() === identity.value;
+    }
+    if (identity.channel === "phone") {
+      return normalizePhoneValue(u.phone) === identity.value;
+    }
+    return false;
+  }) || null;
 }
 
 function parseEmailSender(value) {
@@ -1029,9 +1094,103 @@ function requireShopAccess(req, db, storeId) {
 }
 
 function storeIsVerified(store) {
-  if (store.mallId) return true;
-  const status = String(store.verification_status || store.verificationStatus || store.status || "verified").toLowerCase();
-  return status === "verified";
+  if (store.mallId || store.mall_id) return true;
+  const verification = String(store.verification_status || store.verificationStatus || "").toLowerCase();
+  const status = String(store.status || "").toLowerCase();
+  if (verification === "verified" || verification === "active" || status === "verified" || status === "active") return true;
+  if (!verification && !status) return true;
+  return false;
+}
+
+function supabaseEnabled() {
+  return !process.env.JEST_WORKER_ID && Boolean(env.supabaseUrl && env.supabaseAnonKey);
+}
+
+async function supabaseSelect(table) {
+  const response = await fetch(`${env.supabaseUrl}/rest/v1/${table}?select=*&limit=1000`, {
+    headers: {
+      apikey: env.supabaseAnonKey,
+      authorization: `Bearer ${env.supabaseAnonKey}`,
+      accept: "application/json"
+    }
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    throw new Error(`${table} ${response.status} ${text.slice(0, 160)}`);
+  }
+  const rows = await response.json();
+  return Array.isArray(rows) ? rows : [];
+}
+
+function mapSupabaseMall(row) {
+  return {
+    ...row,
+    location: row.address || row.city || "",
+    image: row.image_url || row.image || ""
+  };
+}
+
+function mapSupabaseStore(row) {
+  const city = String(row.city || "").trim();
+  return {
+    ...row,
+    mallId: row.mall_id || row.mallId || "",
+    image: row.image_url || row.image || "",
+    banner_url: row.banner_url || row.image_url || "",
+    address: row.address || [row.area, city, row.state].filter(Boolean).join(", "),
+    city
+  };
+}
+
+function mapSupabaseProduct(row) {
+  const stock = row.stock_qty ?? row.stock ?? row.stockCount;
+  return {
+    ...row,
+    mallId: row.mall_id || row.mallId || "",
+    storeId: row.store_id || row.storeId || "",
+    stock_qty: stock == null || stock === "" ? 25 : stock,
+    image: row.image_url || row.image || ""
+  };
+}
+
+let supabaseCatalogCache = { at: 0, data: null, error: "" };
+
+async function readSupabaseCatalog() {
+  if (!supabaseEnabled()) return { data: null, error: "not-configured" };
+  const now = Date.now();
+  if (now - supabaseCatalogCache.at < 20000 && (supabaseCatalogCache.data || supabaseCatalogCache.error)) {
+    return supabaseCatalogCache;
+  }
+  try {
+    const [stores, products, malls] = await Promise.all([
+      supabaseSelect("stores"),
+      supabaseSelect("products"),
+      supabaseSelect("malls")
+    ]);
+    supabaseCatalogCache = {
+      at: now,
+      error: "",
+      data: {
+        stores: stores.map(mapSupabaseStore),
+        products: products.map(mapSupabaseProduct),
+        malls: malls.map(mapSupabaseMall)
+      }
+    };
+  } catch (err) {
+    supabaseCatalogCache = { at: now, data: null, error: err.message || String(err) };
+  }
+  return supabaseCatalogCache;
+}
+
+function mergeById(...lists) {
+  const map = new Map();
+  for (const list of lists) {
+    for (const item of list || []) {
+      if (!item || item.id == null || item.id === "") continue;
+      map.set(String(item.id), item);
+    }
+  }
+  return Array.from(map.values());
 }
 
 function filterPublicCatalog(stores, products, options = {}) {
@@ -1057,10 +1216,15 @@ function filterPublicCatalog(stores, products, options = {}) {
 }
 
 async function catalogResponse(options = {}) {
-  const mock = readJson(MOCK_DATA_FILE, { malls: [], stores: [], products: [], categories: [], flashDeals: [] });
+  const remote = await readSupabaseCatalog();
+  const remoteData = remote.data;
+  const useRemote = Boolean(remoteData && ((remoteData.stores || []).length || (remoteData.products || []).length));
+  const mock = useRemote
+    ? { malls: remoteData.malls || [], stores: [], products: [], categories: [], flashDeals: [] }
+    : readJson(MOCK_DATA_FILE, { malls: [], stores: [], products: [], categories: [], flashDeals: [] });
   const db = await readDb();
-  const stores = [...(mock.stores || []), ...(db.stores || [])];
-  const rawProducts = [...(mock.products || []), ...(db.products || [])];
+  const stores = mergeById(mock.stores, remoteData?.stores, db.stores);
+  const rawProducts = mergeById(mock.products, remoteData?.products, db.products);
   const products = rawProducts.map((p) => publicCatalogProduct(p, stores));
   const filtered = filterPublicCatalog(stores, products, {
     city: options.city || "",
@@ -1069,9 +1233,11 @@ async function catalogResponse(options = {}) {
   const cities = Array.from(new Set(stores.map((s) => String(s.city || cityOfAddress(s.address)).trim()).filter(Boolean))).sort();
   return {
     ...mock,
+    malls: useRemote ? (remoteData.malls || []) : (mock.malls || []),
     stores: filtered.stores,
     products: filtered.products,
-    cities
+    cities,
+    source: useRemote ? "supabase" : "local"
   };
 }
 
@@ -1613,7 +1779,14 @@ const routes = {
         dbStatus = "postgresql-error: " + detail;
       }
     }
-    send(res, 200, { ok: true, service: "mallmaze-api", database: dbStatus, time: new Date().toISOString() });
+    const remote = await readSupabaseCatalog();
+    let supabaseStatus = "not-configured";
+    if (remote.data) {
+      supabaseStatus = `connected stores=${remote.data.stores.length} products=${remote.data.products.length}`;
+    } else if (remote.error && remote.error !== "not-configured") {
+      supabaseStatus = "error: " + remote.error;
+    }
+    send(res, 200, { ok: true, service: "mallmaze-api", database: dbStatus, supabase: supabaseStatus, time: new Date().toISOString() });
   },
   "GET /api/db/overview": async (_req, res) => {
     const db = await readDb();
@@ -2065,10 +2238,7 @@ const routes = {
     const identity = normalizeIdentity(body);
     if (!identity) return send(res, 400, { error: "Enter a valid 10-digit mobile number or email address." });
     const db = await readDb();
-    const existingUser = (db.users || []).find((u) =>
-      (identity.channel === "email" && String(u.email || "").toLowerCase() === identity.value) ||
-      (identity.channel === "phone" && String(u.phone || "").replace(/[\s\-()]/g, "") === identity.value)
-    );
+    const existingUser = findUserByIdentity(db.users, identity);
     const now = Date.now();
     const liveChallenges = (db.otp_challenges || []).filter((x) => now < Number(x.expires_at || 0));
     const recent = liveChallenges.find((x) =>
@@ -2085,6 +2255,7 @@ const routes = {
         value: identity.value,
         user_exists: Boolean(existingUser),
         user_name: existingUser?.name || "",
+        has_password: Boolean(existingUser?.password_hash),
         expires_in_seconds: Math.max(1, Math.round((Number(recent.expires_at || now) - now) / 1000)),
         dev_otp: env.otpDevMode ? recent.raw_otp_dev : undefined,
         delivery: { reused: true, provider: "recent_request" },
@@ -2124,6 +2295,7 @@ const routes = {
       value: identity.value,
       user_exists: Boolean(existingUser),
       user_name: existingUser?.name || "",
+      has_password: Boolean(existingUser?.password_hash),
       expires_in_seconds: 300,
       dev_otp: env.otpDevMode ? otp : undefined,
       delivery,
@@ -2135,17 +2307,34 @@ const routes = {
     const db = await readDb();
     const challenge = (db.otp_challenges || []).find((x) => x.id === body.challenge_id);
     if (!challenge || challenge.consumed || Date.now() > Number(challenge.expires_at || 0)) {
-      return send(res, 400, { error: "OTP expired. Request a new code." });
+      return send(res, 400, { error: "OTP expired or already used. Request a new code." });
+    }
+    if (Number(challenge.attempts || 0) >= 5) {
+      challenge.consumed = true;
+      await writeDb(db);
+      return send(res, 429, { error: "Too many incorrect attempts. Please request a new OTP." });
     }
     challenge.attempts = Number(challenge.attempts || 0) + 1;
-    const hash = crypto.createHash("sha256").update(String(body.otp || "")).digest("hex");
-    const isDevMatch = env.otpDevMode && (String(body.otp) === "123456" || String(body.otp) === String(challenge.raw_otp_dev));
-    if ((challenge.otp_hash !== hash && !isDevMatch) || challenge.attempts > 10) {
+    const otpStr = String(body.otp || "").trim();
+    const hash = crypto.createHash("sha256").update(otpStr).digest("hex");
+    const isDevMatch = env.otpDevMode && (otpStr === "123456" || otpStr === String(challenge.raw_otp_dev));
+    if (challenge.otp_hash !== hash && !isDevMatch) {
+      if (challenge.attempts >= 5) challenge.consumed = true;
       await writeDb(db);
-      return send(res, 400, { error: "Invalid OTP" });
+      const remaining = Math.max(0, 5 - challenge.attempts);
+      return send(res, remaining === 0 ? 429 : 400, {
+        error: remaining === 0
+          ? "Too many incorrect attempts. Please request a new OTP."
+          : `Invalid OTP. ${remaining} attempt${remaining === 1 ? "" : "s"} remaining.`
+      });
+    }
+    const rawPassword = String(body.password || "");
+    if (rawPassword && rawPassword.length < 6) {
+      return send(res, 400, { error: "Password must be at least 6 characters." });
     }
     challenge.consumed = true;
-    const existing = (db.users || []).find((u) => u.email === challenge.value || u.phone === challenge.value);
+    const challengeIdentity = { channel: challenge.channel, value: challenge.value };
+    const existing = findUserByIdentity(db.users, challengeIdentity);
     const requestedRole = String(body.role || "").toLowerCase();
     const userRole = requestedRole === "admin" || requestedRole === "shop" ? requestedRole : "user";
     const user = existing || {
@@ -2156,16 +2345,56 @@ const routes = {
       role: userRole,
       created_at: new Date().toISOString()
     };
+    if (rawPassword) user.password_hash = hashPassword(rawPassword);
     if (String(challenge.value || "").toLowerCase() === "admin@mallmaze.in") user.role = "admin";
-    if (!existing) db.users = [user, ...(db.users || [])];
-    else {
+    if (!existing) {
+      db.users = [user, ...(db.users || [])];
+    } else {
       if (userRole && userRole !== "user") existing.role = userRole;
       if (String(challenge.value || "").toLowerCase() === "admin@mallmaze.in") existing.role = "admin";
-      if (body.name) existing.name = String(body.name).trim();
+      if (body.name && String(body.name).trim()) existing.name = String(body.name).trim();
+      if (challenge.channel === "phone" && existing.phone) existing.phone = normalizePhoneValue(existing.phone);
+      if (rawPassword) existing.password_hash = user.password_hash;
       Object.assign(user, existing);
     }
     await writeDb(db);
     send(res, 200, { ok: true, token: tokenFor(user), user: publicUser(user) });
+  },
+  "POST /api/auth/password/login": async (req, res) => {
+    const body = await readBody(req);
+    const identity = normalizeIdentity(body);
+    if (!identity) return send(res, 400, { error: "Enter a valid 10-digit mobile number or email address." });
+    const password = String(body.password || "");
+    if (!password) return send(res, 400, { error: "Enter your password." });
+    const db = await readDb();
+    const existing = findUserByIdentity(db.users, identity);
+    if (!existing || !existing.password_hash || !verifyPassword(password, existing.password_hash)) {
+      return send(res, 401, { error: "Incorrect mobile/email or password. You can also sign in with OTP." });
+    }
+    const requestedRole = String(body.role || "").toLowerCase();
+    if (requestedRole === "admin" || requestedRole === "shop") {
+      existing.role = requestedRole;
+      await writeDb(db);
+    }
+    send(res, 200, { ok: true, token: tokenFor(existing), user: publicUser(existing) });
+  },
+  "POST /api/auth/password/set": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const body = await readBody(req);
+    const newPassword = String(body.password || body.new_password || "");
+    if (newPassword.length < 6) {
+      return send(res, 400, { error: "Password must be at least 6 characters." });
+    }
+    const user = (db.users || []).find((u) => u.id === gate.user.id || u.id === gate.user.sub);
+    if (!user) return send(res, 404, { error: "User not found" });
+    user.password_hash = hashPassword(newPassword);
+    await writeDb(db);
+    send(res, 200, { ok: true, user: publicUser(user) });
+  },
+  "POST /api/auth/logout": async (_req, res) => {
+    send(res, 200, { ok: true });
   },
   "POST /api/auth/demo-login": async (req, res) => {
     const body = await readBody(req);
