@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -748,7 +748,9 @@
 
   <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
 
+  <script src="assets/js/config.js" defer></script>
   <script src="assets/js/api-client.js" defer></script>
+  <script src="assets/js/auth-guard.js" data-require-role="shop" defer></script>
   <script src="assets/js/pos-mobile.js?v=20261014-v4"></script>
 
 </head>
@@ -1137,23 +1139,25 @@
 
     async function fetchPayouts() {
       try {
-        const res = await fetch('/api/admin/payouts');
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data.payouts) && data.payouts.length > 0) {
-            rawPayoutsData = data.payouts;
-            if (data.summary) {
-              document.getElementById("kpiGross").innerText = "₹" + Number(data.summary.total_gross_inr || 0).toLocaleString('en-IN');
-              document.getElementById("kpiPlatformFee").innerText = "₹" + Number(data.summary.platform_fee_inr || 0).toLocaleString('en-IN');
-              document.getElementById("kpiStorePayouts").innerText = "₹" + Number(data.summary.store_payouts_inr || 0).toLocaleString('en-IN');
+        if (window.MM_API?.hasApi?.() && window.MM_API?.token?.()) {
+          const me = await window.MM_API.me().catch(() => null);
+          if (String(me?.user?.role || '').toLowerCase() === 'admin') {
+            const data = await window.MM_API.adminPayouts();
+            if (Array.isArray(data.payouts) && data.payouts.length > 0) {
+              rawPayoutsData = data.payouts;
+              if (data.summary) {
+                document.getElementById("kpiGross").innerText = "₹" + Number(data.summary.total_gross_inr || 0).toLocaleString('en-IN');
+                document.getElementById("kpiPlatformFee").innerText = "₹" + Number(data.summary.platform_fee_inr || 0).toLocaleString('en-IN');
+                document.getElementById("kpiStorePayouts").innerText = "₹" + Number(data.summary.store_payouts_inr || 0).toLocaleString('en-IN');
+              }
+              renderTable();
+              if (!selectedPayoutId || !rawPayoutsData.some(p => p.id === selectedPayoutId)) {
+                selectPayout(rawPayoutsData[0].id);
+              } else {
+                selectPayout(selectedPayoutId);
+              }
+              return;
             }
-            renderTable();
-            if (!selectedPayoutId || !rawPayoutsData.some(p => p.id === selectedPayoutId)) {
-              selectPayout(rawPayoutsData[0].id);
-            } else {
-              selectPayout(selectedPayoutId);
-            }
-            return;
           }
         }
       } catch (err) {
@@ -1516,9 +1520,14 @@
       btn.innerHTML = '<span>â³ Processing 1-Second 3-Way Split...</span>';
 
       try {
-        const res = await fetch('/api/payments/simulate-instant-split', {
+        const apiBase = window.MM_API?.getConfig?.()?.API_BASE_URL || '/api';
+        const authTok = window.MM_API?.token?.() || '';
+        const res = await fetch(`${apiBase}/payments/simulate-instant-split`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(authTok ? { authorization: `Bearer ${authTok}` } : {})
+          },
           body: JSON.stringify({
             store_id: storeId,
             customer_name: custName,

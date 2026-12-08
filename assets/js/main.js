@@ -617,14 +617,14 @@ function renderNavbar() {
                 <div class="sm-account-head">
                   <p class="sm-account-name">${escapeHtml(state.user.name || 'MallMaze Member')}</p>
                   <p class="sm-account-sub">${escapeHtml(state.user.phone || state.user.email || 'Verified Session')}</p>
-                  <span class="sm-account-role">${state.user.role === 'admin' ? 'Platform Admin' : state.user.role === 'shop' ? 'Store Manager' : 'Shopper'}</span>
+                  <span class="sm-account-role">${state.user.role === 'admin' ? 'Platform Admin' : (state.user.role === 'shop' || state.user.role === 'shop_owner') ? 'Store Manager' : 'Shopper'}</span>
                 </div>
                 <a href="orders.html" class="sm-account-link" role="menuitem"><span>My Orders</span><span>&rarr;</span></a>
                 <a href="wishlist.html" class="sm-account-link" role="menuitem"><span>Saved Wishlist</span><span>&rarr;</span></a>
                 <a href="reservations.html" class="sm-account-link" role="menuitem"><span>Store Reservations</span><span>&rarr;</span></a>
                 <a href="notifications.html" class="sm-account-link" role="menuitem"><span>Notifications</span><span>&rarr;</span></a>
-                ${(state.user.role === 'shop' || state.user.role === 'admin') ? `<a href="store-dashboard.html" class="sm-account-link" role="menuitem"><span>Store Dashboard</span><span>&rarr;</span></a>` : ''}
-                ${(state.user.role === 'shop' || state.user.role === 'admin') ? `<a href="dashboard.html" class="sm-account-link" role="menuitem"><span>Merchant POS</span><span>&rarr;</span></a>` : ''}
+                ${(state.user.role === 'shop' || state.user.role === 'shop_owner' || state.user.role === 'admin') ? `<a href="store-dashboard.html" class="sm-account-link" role="menuitem"><span>Store Dashboard</span><span>&rarr;</span></a>` : ''}
+                ${(state.user.role === 'shop' || state.user.role === 'shop_owner' || state.user.role === 'admin') ? `<a href="dashboard.html" class="sm-account-link" role="menuitem"><span>Merchant POS</span><span>&rarr;</span></a>` : ''}
                 ${state.user.role === 'admin' ? `<a href="admin-dashboard.html" class="sm-account-link" role="menuitem"><span>Admin Console</span><span>&rarr;</span></a>` : ''}
                 <a href="login.html" class="sm-account-link" role="menuitem"><span>Account &amp; Security</span><span>&rarr;</span></a>
                 <button type="button" id="sm-account-signout" class="sm-account-link sm-account-signout" role="menuitem"><span>Sign Out</span></button>
@@ -2883,13 +2883,16 @@ function renderCheckoutSuccess() {
 (function sanitizeUserSession() {
   try {
     const rawUser = localStorage.getItem(STORAGE_KEYS.user) || sessionStorage.getItem(STORAGE_KEYS.user);
+    const tok = localStorage.getItem('mm_auth_token') || sessionStorage.getItem('mm_auth_token') || '';
     if (rawUser) {
       const u = JSON.parse(rawUser);
-      if (!u || typeof u !== 'object') {
+      if (!u || typeof u !== 'object' || !tok) {
         localStorage.removeItem(STORAGE_KEYS.user);
         sessionStorage.removeItem(STORAGE_KEYS.user);
-        localStorage.removeItem('mm_auth_token');
-        sessionStorage.removeItem('mm_auth_token');
+        if (!tok) {
+          localStorage.removeItem('mm_auth_token');
+          sessionStorage.removeItem('mm_auth_token');
+        }
       }
     }
   } catch {
@@ -2933,12 +2936,27 @@ function parseAuthIdentifier(raw) {
 }
 
 function safeRedirectTarget(rawNext, userRole) {
-  const fallback = userRole === 'admin' ? 'admin-dashboard.html' : userRole === 'shop' ? 'store-dashboard.html' : 'index.html';
+  const r = String(userRole || '').toLowerCase();
+  const fallback = r === 'admin' ? 'admin-dashboard.html' : (r === 'shop' || r === 'shop_owner') ? 'store-dashboard.html' : 'index.html';
   const candidate = String(rawNext || '').trim();
   if (!candidate || candidate.startsWith('//') || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(candidate)) {
     return fallback;
   }
   return candidate;
+}
+
+function wirePasswordToggles(root) {
+  (root || document).querySelectorAll('.mm-pw-toggle').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetId = btn.getAttribute('data-pw-target');
+      const input = targetId ? document.getElementById(targetId) : null;
+      if (!input) return;
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+      btn.textContent = show ? 'Hide' : 'Show';
+    });
+  });
 }
 
 function renderLogin() {
@@ -2947,7 +2965,7 @@ function renderLogin() {
   stopLoginWebOtp();
 
   const params = new URLSearchParams(location.search);
-  const rawRoleParam = String(params.get('role') || localStorage.getItem('mm_login_role') || 'customer').toLowerCase();
+  const rawRoleParam = String(params.get('role') || '').toLowerCase();
   let loginRole = ['customer', 'shop', 'admin'].includes(rawRoleParam) ? rawRoleParam : 'customer';
   let keepSignedIn = true;
 
@@ -2957,7 +2975,10 @@ function renderLogin() {
       if (keepSignedIn) sessionStorage.removeItem('mm_session_only');
       else sessionStorage.setItem('mm_session_only', '1');
     } catch { }
-    if (authPayload?.token) window.MM_API?.setToken?.(authPayload.token, keepSignedIn);
+    if (!authPayload?.token || !authPayload?.user) {
+      throw new Error('Authentication server did not issue a valid session.');
+    }
+    window.MM_API?.setToken?.(authPayload.token, keepSignedIn);
     state.user = authPayload.user;
     persist();
     renderNavbar();
@@ -2966,27 +2987,31 @@ function renderLogin() {
     setTimeout(() => { window.location.href = target; }, 220);
   };
 
-  if (state.user) {
-    const roleBadge = state.user.role === 'admin' ? 'Platform Admin' : state.user.role === 'shop' ? 'Store Manager' : 'Shopper';
+  if (state.user && window.MM_API?.token?.()) {
+    const uRole = String(state.user.role || 'user').toLowerCase();
+    const isShop = uRole === 'shop' || uRole === 'shop_owner';
+    const isAdmin = uRole === 'admin';
+    const roleBadge = isAdmin ? 'Platform Admin' : isShop ? 'Store Manager' : 'Verified Shopper';
     const nextUrl = safeRedirectTarget(params.get('next'), state.user.role);
     const nextLabel = params.get('next')
       ? 'Continue Where You Left Off'
-      : (state.user.role === 'admin' || state.user.role === 'shop')
+      : (isAdmin || isShop)
         ? `Go to ${roleBadge} Dashboard`
         : 'Continue Shopping';
     const hasPw = Boolean(state.user.has_password);
+    const missingChannel = !state.user.email ? 'email' : (!state.user.phone ? 'phone' : '');
     container.innerHTML = `
       <section class="mm-auth-shell" aria-labelledby="auth-signed-in-heading">
         <div class="mm-auth-aside">
           <div>
             <span class="mm-auth-kicker">Verified Session</span>
             <h2>Welcome back, ${escapeHtml(state.user.name || 'Shopper')}</h2>
-            <p class="mm-auth-aside-sub">Your MallMaze session is active across cart, Scan &amp; Go receipts, and live orders.</p>
+            <p class="mm-auth-aside-sub">Your MallMaze session is cryptographically authenticated and active across orders, Scan &amp; Go receipts, and partner tools.</p>
           </div>
           <div class="mm-auth-trust-strip">
-            <span>Encrypted Session</span>
+            <span>Signed JWT Session</span>
             <span>&bull;</span>
-            <span>Instant Checkout</span>
+            <span>DB Authorized</span>
           </div>
         </div>
         <div class="mm-auth-panel text-center">
@@ -2995,7 +3020,12 @@ function renderLogin() {
           </div>
           <h1 id="auth-signed-in-heading" class="mm-auth-heading">${escapeHtml(state.user.name || 'MallMaze Member')}</h1>
           <p class="text-xs font-extrabold uppercase tracking-wider text-amber-700 mt-1">${roleBadge}</p>
-          <p class="text-sm text-slate-600 mt-1 mb-5">${escapeHtml(state.user.phone || state.user.email || 'Verified MallMaze Account')}</p>
+          <p class="text-sm text-slate-600 mt-1">${escapeHtml(state.user.phone || state.user.email || 'Verified MallMaze Account')}</p>
+          ${state.user.phone && state.user.email ? `<p class="text-xs text-slate-500 mt-0.5">${escapeHtml(state.user.email)}</p>` : ''}
+          <div class="mt-2 mb-5 flex flex-wrap justify-center gap-1.5">
+            ${state.user.phone ? `<span class="mm-auth-detect-badge is-phone">Mobile Verified</span>` : ''}
+            ${state.user.email ? `<span class="mm-auth-detect-badge is-email">Email Verified</span>` : ''}
+          </div>
 
           <div class="mm-account-quick-grid">
             <a href="orders.html" class="mm-account-quick-card"><span>My Orders</span></a>
@@ -3005,14 +3035,61 @@ function renderLogin() {
 
           <div class="space-y-3 text-left">
             <a href="${escapeHtml(nextUrl)}" class="mm-auth-btn-primary">${nextLabel}</a>
+            ${(isShop || isAdmin) ? `
+              <div class="grid grid-cols-2 gap-2">
+                <a href="store-dashboard.html" class="mm-auth-btn-secondary text-center inline-flex items-center justify-center">Store Dashboard</a>
+                ${isAdmin ? `<a href="admin-dashboard.html" class="mm-auth-btn-secondary text-center inline-flex items-center justify-center">Admin Console</a>` : `<a href="dashboard.html" class="mm-auth-btn-secondary text-center inline-flex items-center justify-center">Merchant POS</a>`}
+              </div>
+            ` : `
+              <a href="register-store.html" class="mm-auth-btn-secondary text-center inline-flex items-center justify-center">Sell on MallMaze &middot; Register Store</a>
+            `}
+
             <details class="mm-auth-help">
-              <summary>${hasPw ? 'Password sign-in enabled — Update password' : 'Security: Set a password for faster sign-in (optional)'}</summary>
+              <summary>Edit Profile${missingChannel ? ` or Add ${missingChannel === 'email' ? 'Email' : 'Mobile'}` : ''}</summary>
+              <form id="account-profile-form" class="mt-3 space-y-2" novalidate>
+                <label class="mm-auth-label" for="account-full-name">Full name</label>
+                <input type="text" id="account-full-name" class="mm-auth-input" minlength="2" maxlength="80" value="${escapeHtml(state.user.name || '')}" required />
+                <div id="account-profile-msg" class="text-xs font-semibold text-slate-600" hidden></div>
+                <button type="submit" id="account-save-profile-btn" class="mm-auth-btn-secondary">Save Name</button>
+              </form>
+              ${missingChannel ? `
+                <form id="account-bind-form" class="mt-4 pt-3 border-t border-slate-200 space-y-2" novalidate>
+                  <label class="mm-auth-label" for="account-bind-input">Add &amp; verify ${missingChannel === 'email' ? 'email address' : 'mobile number'}</label>
+                  <input type="text" id="account-bind-input" class="mm-auth-input" placeholder="${missingChannel === 'email' ? 'name@example.com' : '10-digit mobile number'}" />
+                  <div id="account-bind-otp-wrap" class="space-y-2" hidden>
+                    <div id="account-bind-dev-note" class="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2" hidden></div>
+                    <input type="text" id="account-bind-otp" class="mm-auth-input" inputmode="numeric" maxlength="6" placeholder="Enter 6-digit OTP" />
+                  </div>
+                  <div id="account-bind-msg" class="text-xs font-semibold text-slate-600" hidden></div>
+                  <button type="submit" id="account-bind-btn" class="mm-auth-btn-secondary">Send Verification OTP</button>
+                </form>
+              ` : ''}
+            </details>
+
+            <details class="mm-auth-help">
+              <summary>${hasPw ? 'Login &amp; Security — Change password' : 'Login &amp; Security — Set a password (optional)'}</summary>
               <form id="account-set-pw-form" class="mt-3 space-y-2" novalidate>
-                <input type="password" id="account-new-pw" class="mm-auth-input" minlength="6" placeholder="New password (min 6 characters)" autocomplete="new-password" required />
+                ${hasPw ? `
+                  <div class="mm-pw-wrap">
+                    <input type="password" id="account-cur-pw" class="mm-auth-input mm-pw-input" placeholder="Current password" autocomplete="current-password" required />
+                    <button type="button" class="mm-pw-toggle" data-pw-target="account-cur-pw" aria-pressed="false">Show</button>
+                  </div>
+                ` : ''}
+                <div class="mm-pw-wrap">
+                  <input type="password" id="account-new-pw" class="mm-auth-input mm-pw-input" minlength="6" placeholder="New password (min 6 characters)" autocomplete="new-password" required />
+                  <button type="button" class="mm-pw-toggle" data-pw-target="account-new-pw" aria-pressed="false">Show</button>
+                </div>
                 <div id="account-pw-msg" class="text-xs font-semibold text-slate-600" hidden></div>
                 <button type="submit" id="account-save-pw-btn" class="mm-auth-btn-secondary">${hasPw ? 'Update Password' : 'Save Password'}</button>
               </form>
             </details>
+
+            <details class="mm-auth-help" id="account-sessions-details">
+              <summary>Active Sessions &amp; Devices</summary>
+              <div id="account-sessions-list" class="mt-3 space-y-2 text-xs text-slate-600">Loading active sessions…</div>
+              <button type="button" id="logout-all-btn" class="mt-3 mm-auth-btn-secondary text-rose-600">Sign Out of All Devices</button>
+            </details>
+
             <button type="button" id="switch-account-btn" class="mm-auth-btn-secondary">Use Another Phone or Email</button>
             <div class="text-center">
               <button type="button" id="logout-btn" class="mm-auth-link-btn text-rose-600">Sign Out</button>
@@ -3021,14 +3098,98 @@ function renderLogin() {
         </div>
       </section>
     `;
+    wirePasswordToggles(container);
+
+    el('account-profile-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nameVal = String(el('account-full-name')?.value || '').trim();
+      const msgEl = el('account-profile-msg');
+      const saveBtn = el('account-save-profile-btn');
+      if (nameVal.length < 2) {
+        if (msgEl) { msgEl.hidden = false; msgEl.className = 'text-xs font-semibold text-rose-600'; msgEl.textContent = 'Name must be at least 2 characters.'; }
+        return;
+      }
+      if (saveBtn) saveBtn.disabled = true;
+      try {
+        const res = await window.MM_API.updateProfile({ name: nameVal });
+        if (res?.user) {
+          state.user = res.user;
+          persist();
+          renderNavbar();
+          renderLogin();
+          toast('Profile updated', { type: 'ok', title: 'Profile' });
+        }
+      } catch (err) {
+        if (msgEl) { msgEl.hidden = false; msgEl.className = 'text-xs font-semibold text-rose-600'; msgEl.textContent = err.message || 'Could not update profile.'; }
+      } finally {
+        if (saveBtn) saveBtn.disabled = false;
+      }
+    });
+
+    let bindChallengeId = '';
+    el('account-bind-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const inp = el('account-bind-input');
+      const otpWrap = el('account-bind-otp-wrap');
+      const otpInp = el('account-bind-otp');
+      const devNote = el('account-bind-dev-note');
+      const msgEl = el('account-bind-msg');
+      const btn = el('account-bind-btn');
+      const parsed = parseAuthIdentifier(inp?.value);
+      if (!parsed.valid || parsed.channel !== missingChannel) {
+        if (msgEl) { msgEl.hidden = false; msgEl.className = 'text-xs font-semibold text-rose-600'; msgEl.textContent = `Enter a valid ${missingChannel === 'email' ? 'email address' : '10-digit mobile number'}.`; }
+        return;
+      }
+      if (btn) btn.disabled = true;
+      try {
+        if (!bindChallengeId) {
+          const res = await window.MM_API.requestOtp({ identifier: parsed.value, purpose: 'bind_contact' });
+          bindChallengeId = res.challenge_id;
+          if (otpWrap) otpWrap.hidden = false;
+          if (devNote && res.dev_otp) {
+            devNote.hidden = false;
+            devNote.textContent = `Dev OTP: ${res.dev_otp}`;
+          }
+          if (msgEl) { msgEl.hidden = false; msgEl.className = 'text-xs font-semibold text-emerald-700'; msgEl.textContent = `OTP sent to ${parsed.display}`; }
+          if (btn) btn.textContent = 'Verify & Link';
+          otpInp?.focus();
+        } else {
+          const code = String(otpInp?.value || '').trim();
+          if (!/^\d{6}$/.test(code)) {
+            if (msgEl) { msgEl.hidden = false; msgEl.className = 'text-xs font-semibold text-rose-600'; msgEl.textContent = 'Enter the 6-digit OTP.'; }
+            return;
+          }
+          const res = await window.MM_API.updateProfile({ challenge_id: bindChallengeId, otp: code });
+          if (res?.user) {
+            state.user = res.user;
+            persist();
+            renderNavbar();
+            renderLogin();
+            toast(`${missingChannel === 'email' ? 'Email' : 'Mobile'} verified and linked!`, { type: 'ok', title: 'Security Updated' });
+          }
+        }
+      } catch (err) {
+        if (msgEl) { msgEl.hidden = false; msgEl.className = 'text-xs font-semibold text-rose-600'; msgEl.textContent = err.message || 'Verification failed.'; }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
     el('account-set-pw-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const curInput = el('account-cur-pw');
       const pwInput = el('account-new-pw');
       const msgEl = el('account-pw-msg');
       const saveBtn = el('account-save-pw-btn');
+      const curPw = String(curInput?.value || '');
       const pw = String(pwInput?.value || '');
+      if (hasPw && !curPw) {
+        if (msgEl) { msgEl.hidden = false; msgEl.className = 'text-xs font-semibold text-rose-600'; msgEl.textContent = 'Enter your current password.'; }
+        curInput?.focus();
+        return;
+      }
       if (pw.length < 6) {
-        if (msgEl) { msgEl.hidden = false; msgEl.className = 'text-xs font-semibold text-rose-600'; msgEl.textContent = 'Password must be at least 6 characters.'; }
+        if (msgEl) { msgEl.hidden = false; msgEl.className = 'text-xs font-semibold text-rose-600'; msgEl.textContent = 'New password must be at least 6 characters.'; }
         pwInput?.focus();
         return;
       }
@@ -3038,13 +3199,18 @@ function renderLogin() {
       }
       if (saveBtn) saveBtn.disabled = true;
       try {
-        const res = await window.MM_API.setPassword({ new_password: pw });
+        const res = await window.MM_API.setPassword({
+          current_password: hasPw ? curPw : undefined,
+          new_password: pw
+        });
+        if (res?.token) window.MM_API.setToken(res.token);
         if (res?.user) {
           state.user = res.user;
           persist();
         }
+        if (curInput) curInput.value = '';
         if (pwInput) pwInput.value = '';
-        if (msgEl) { msgEl.hidden = false; msgEl.className = 'text-xs font-semibold text-emerald-700'; msgEl.textContent = 'Password saved! You can now sign in with OTP or Password.'; }
+        if (msgEl) { msgEl.hidden = false; msgEl.className = 'text-xs font-semibold text-emerald-700'; msgEl.textContent = 'Password saved! Other sessions were signed out for your security.'; }
         toast('Password updated for your account', { type: 'ok', title: 'Security Updated' });
       } catch (err) {
         if (msgEl) { msgEl.hidden = false; msgEl.className = 'text-xs font-semibold text-rose-600'; msgEl.textContent = err.message || 'Could not update password.'; }
@@ -3052,6 +3218,28 @@ function renderLogin() {
         if (saveBtn) saveBtn.disabled = false;
       }
     });
+
+    el('account-sessions-details')?.addEventListener('toggle', async (e) => {
+      if (!e.currentTarget.open) return;
+      const listEl = el('account-sessions-list');
+      if (!listEl) return;
+      try {
+        const res = await window.MM_API.sessions();
+        const rows = res?.sessions || [];
+        listEl.innerHTML = rows.length ? rows.map((s) => `
+          <div class="rounded-lg border border-slate-200 bg-slate-50 p-2.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="font-bold text-slate-900 truncate">${escapeHtml(s.channel.toUpperCase())} ${s.current ? '<span class="text-emerald-700">(This device)</span>' : ''}</p>
+              <p class="text-[11px] text-slate-500 truncate">${escapeHtml(s.user_agent || 'Web browser')}</p>
+            </div>
+            <span class="text-[11px] text-slate-500 shrink-0">${s.created_at ? new Date(s.created_at).toLocaleDateString() : ''}</span>
+          </div>
+        `).join('') : '<p>No active sessions.</p>';
+      } catch {
+        listEl.textContent = 'Could not load active sessions.';
+      }
+    });
+
     const clearSessionAndReload = () => {
       window.MM_API?.logout?.().catch(() => {});
       window.MM_API?.setToken?.('');
@@ -3061,6 +3249,18 @@ function renderLogin() {
       renderNavbar();
       renderLogin();
     };
+    el('logout-all-btn')?.addEventListener('click', async () => {
+      try {
+        await window.MM_API.logoutAll();
+      } catch { }
+      window.MM_API?.setToken?.('');
+      try { sessionStorage.removeItem('mm_session_only'); } catch { }
+      state.user = null;
+      persist();
+      renderNavbar();
+      renderLogin();
+      toast('Signed out of all devices', { type: 'ok', title: 'Security' });
+    });
     el('switch-account-btn')?.addEventListener('click', clearSessionAndReload);
     el('logout-btn')?.addEventListener('click', () => {
       clearSessionAndReload();
@@ -3164,23 +3364,29 @@ function renderLogin() {
             </div>
           </div>
 
-          <fieldset class="mm-role-fieldset">
-            <legend class="mm-role-legend">Account type</legend>
-            <div class="mm-role-grid">
-              <div class="mm-role-option">
-                <input class="visually-hidden" type="radio" id="role-customer" name="auth_role" value="customer" ${loginRole === 'customer' ? 'checked' : ''} />
-                <label class="mm-role-label" for="role-customer">Shopper</label>
-              </div>
-              <div class="mm-role-option">
-                <input class="visually-hidden" type="radio" id="role-shop" name="auth_role" value="shop" ${loginRole === 'shop' ? 'checked' : ''} />
-                <label class="mm-role-label" for="role-shop">Store Manager</label>
-              </div>
-              <div class="mm-role-option">
-                <input class="visually-hidden" type="radio" id="role-admin" name="auth_role" value="admin" ${loginRole === 'admin' ? 'checked' : ''} />
-                <label class="mm-role-label" for="role-admin">Admin</label>
-              </div>
-            </div>
-          </fieldset>
+          <div class="mm-auth-portal-note">
+            <details id="auth-portal-details" class="mm-auth-help" ${loginRole !== 'customer' ? 'open' : ''}>
+              <summary>${loginRole === 'admin' ? 'Signing in to Admin Portal' : loginRole === 'shop' ? 'Signing in to Store Manager Portal' : 'Store Partner or Admin sign-in?'}</summary>
+              <p class="mm-auth-hint mt-2">Select your portal. Access is strictly verified against your account permissions in the database.</p>
+              <fieldset class="mm-role-fieldset mt-2 mb-0">
+                <legend class="visually-hidden">Portal</legend>
+                <div class="mm-role-grid">
+                  <div class="mm-role-option">
+                    <input class="visually-hidden" type="radio" id="role-customer" name="auth_role" value="customer" ${loginRole === 'customer' ? 'checked' : ''} />
+                    <label class="mm-role-label" for="role-customer">Shopper</label>
+                  </div>
+                  <div class="mm-role-option">
+                    <input class="visually-hidden" type="radio" id="role-shop" name="auth_role" value="shop" ${loginRole === 'shop' ? 'checked' : ''} />
+                    <label class="mm-role-label" for="role-shop">Store Partner</label>
+                  </div>
+                  <div class="mm-role-option">
+                    <input class="visually-hidden" type="radio" id="role-admin" name="auth_role" value="admin" ${loginRole === 'admin' ? 'checked' : ''} />
+                    <label class="mm-role-label" for="role-admin">Admin</label>
+                  </div>
+                </div>
+              </fieldset>
+            </details>
+          </div>
 
           <label class="mm-auth-checkbox-row" for="keep-signed-in">
             <input type="checkbox" id="keep-signed-in" checked />
@@ -3253,18 +3459,21 @@ function renderLogin() {
             <div class="mt-3">
               <label class="mm-auth-label" for="login-new-password">Password (optional)</label>
               <p id="login-new-password-hint" class="mm-auth-hint">Leave blank to always sign in with OTP, or set 6+ chars.</p>
-              <input
-                class="mm-auth-input"
-                type="password"
-                id="login-new-password"
-                name="new_password"
-                autocomplete="new-password"
-                minlength="6"
-                placeholder="Optional password (min 6 characters)"
-                aria-describedby="login-new-password-hint"
-                aria-invalid="false"
-                data-error="login-new-password-error"
-              />
+              <div class="mm-pw-wrap">
+                <input
+                  class="mm-auth-input mm-pw-input"
+                  type="password"
+                  id="login-new-password"
+                  name="new_password"
+                  autocomplete="new-password"
+                  minlength="6"
+                  placeholder="Optional password (min 6 characters)"
+                  aria-describedby="login-new-password-hint"
+                  aria-invalid="false"
+                  data-error="login-new-password-error"
+                />
+                <button type="button" class="mm-pw-toggle" data-pw-target="login-new-password" aria-pressed="false">Show</button>
+              </div>
               <div id="login-new-password-error" class="mm-auth-error">
                 <span role="img" aria-label="Error">!</span>
                 <span>Password must be at least 6 characters (or leave blank).</span>
@@ -3300,20 +3509,49 @@ function renderLogin() {
           </div>
 
           <div id="password-entry-section" class="mm-auth-field" hidden>
-            <label class="mm-auth-label" for="login-password">Password <span aria-hidden="true">*</span></label>
-            <input
-              class="mm-auth-input"
-              type="password"
-              id="login-password"
-              name="password"
-              autocomplete="current-password"
-              placeholder="Enter your MallMaze password"
-              aria-invalid="false"
-              data-error="login-password-error"
-            />
+            <div class="mm-auth-label-row">
+              <label class="mm-auth-label" for="login-password">Password <span aria-hidden="true">*</span></label>
+              <button type="button" id="forgot-pw-btn" class="mm-auth-link-btn">Forgot password?</button>
+            </div>
+            <div class="mm-pw-wrap">
+              <input
+                class="mm-auth-input mm-pw-input"
+                type="password"
+                id="login-password"
+                name="password"
+                autocomplete="current-password"
+                placeholder="Enter your MallMaze password"
+                aria-invalid="false"
+                data-error="login-password-error"
+              />
+              <button type="button" class="mm-pw-toggle" data-pw-target="login-password" aria-pressed="false">Show</button>
+            </div>
             <div id="login-password-error" class="mm-auth-error">
               <span role="img" aria-label="Error">!</span>
               <span>Please enter your password.</span>
+            </div>
+          </div>
+
+          <div id="reset-password-section" class="mm-auth-field" hidden>
+            <label class="mm-auth-label" for="login-reset-password">New password <span aria-hidden="true">*</span></label>
+            <p class="mm-auth-hint">Set a new password (min 6 characters). Other devices will be signed out.</p>
+            <div class="mm-pw-wrap">
+              <input
+                class="mm-auth-input mm-pw-input"
+                type="password"
+                id="login-reset-password"
+                name="reset_password"
+                autocomplete="new-password"
+                minlength="6"
+                placeholder="Enter new password (min 6 chars)"
+                aria-invalid="false"
+                data-error="login-reset-password-error"
+              />
+              <button type="button" class="mm-pw-toggle" data-pw-target="login-reset-password" aria-pressed="false">Show</button>
+            </div>
+            <div id="login-reset-password-error" class="mm-auth-error">
+              <span role="img" aria-label="Error">!</span>
+              <span>Password must be at least 6 characters.</span>
             </div>
           </div>
 
@@ -3343,11 +3581,15 @@ function renderLogin() {
   const otpEntrySection = el('otp-entry-section');
   const pwEntrySection = el('password-entry-section');
   const pwInput = el('login-password');
+  const resetPwSection = el('reset-password-section');
+  const resetPwInput = el('login-reset-password');
+  const forgotPwBtn = el('forgot-pw-btn');
   const modeSwitchWrap = el('auth-mode-switch-wrap');
   const modeToggleBtn = el('auth-mode-toggle-btn');
   const typeBadge = el('identifier-type-badge');
   const serverErrBox = el('auth-server-error');
   const announcer = el('auth-live-announcer');
+  wirePasswordToggles(container);
   const stepPill1 = el('auth-step-pill-1');
   const stepPill2 = el('auth-step-pill-2');
 
@@ -3409,7 +3651,9 @@ function renderLogin() {
       if (v && v.length < 6) customMsg = 'Password must be at least 6 characters (or leave blank).';
     } else if (inputEl === pwInput && authVerifyMode === 'password') {
       if (!String(inputEl.value || '')) customMsg = 'Please enter your password.';
-    } else if (inputEl === otpInput && authVerifyMode === 'otp') {
+    } else if (inputEl === resetPwInput && authVerifyMode === 'reset') {
+      if (String(inputEl.value || '').length < 6) customMsg = 'Password must be at least 6 characters.';
+    } else if (inputEl === otpInput && (authVerifyMode === 'otp' || authVerifyMode === 'reset')) {
       const code = getOtpValue();
       if (!/^\d{6}$/.test(code)) customMsg = 'Enter all 6 numeric digits of your verification code.';
     }
@@ -3438,7 +3682,7 @@ function renderLogin() {
     keepSignedIn = Boolean(keepChk.checked);
   });
 
-  [idInput, nameInput, newPwInput, pwInput].forEach((field) => {
+  [idInput, nameInput, newPwInput, pwInput, resetPwInput].forEach((field) => {
     if (!field) return;
     field.addEventListener('input', () => {
       interacted.add(field);
@@ -3581,7 +3825,11 @@ function renderLogin() {
   };
 
   const applyVerifyMode = (mode) => {
-    authVerifyMode = mode === 'password' && userHasPassword ? 'password' : 'otp';
+    authVerifyMode = mode === 'password' && userHasPassword
+      ? 'password'
+      : mode === 'reset' && userExists
+        ? 'reset'
+        : 'otp';
     const heading = el('auth-verify-heading');
     const idCaption = el('otp-id-caption');
     const welcomeSub = el('otp-welcome-sub');
@@ -3590,16 +3838,29 @@ function renderLogin() {
     if (authVerifyMode === 'password') {
       if (otpEntrySection) otpEntrySection.hidden = true;
       if (pwEntrySection) pwEntrySection.hidden = false;
+      if (resetPwSection) resetPwSection.hidden = true;
       if (devBanner) devBanner.hidden = true;
       if (heading) heading.textContent = 'Enter your password';
       if (idCaption) idCaption.textContent = 'Signing in as';
-      if (welcomeSub) welcomeSub.textContent = existingUserName ? `Welcome back, ${existingUserName}. Enter your password or switch back to OTP.` : 'Enter your MallMaze password.';
+      if (welcomeSub) welcomeSub.textContent = existingUserName ? `Welcome back, ${existingUserName}. Enter your password or switch to OTP.` : 'Enter your MallMaze password.';
       if (verifyLabel) verifyLabel.textContent = 'Sign In';
       if (modeToggleBtn) modeToggleBtn.textContent = 'Get an OTP instead';
       pwInput?.focus();
+    } else if (authVerifyMode === 'reset') {
+      if (otpEntrySection) otpEntrySection.hidden = false;
+      if (pwEntrySection) pwEntrySection.hidden = true;
+      if (resetPwSection) resetPwSection.hidden = false;
+      if (devBanner) devBanner.hidden = !lastDevOtp;
+      if (heading) heading.textContent = 'Reset your password';
+      if (idCaption) idCaption.textContent = 'Verification code sent to';
+      if (welcomeSub) welcomeSub.textContent = `Enter the 6-digit OTP sent to ${activeIdentity?.display || 'you'} and choose a new password.`;
+      if (verifyLabel) verifyLabel.textContent = 'Reset Password & Sign In';
+      if (modeToggleBtn) modeToggleBtn.textContent = 'Back to Password Sign In';
+      otpBoxes[0]?.focus();
     } else {
       if (otpEntrySection) otpEntrySection.hidden = false;
       if (pwEntrySection) pwEntrySection.hidden = true;
+      if (resetPwSection) resetPwSection.hidden = true;
       if (devBanner) devBanner.hidden = !lastDevOtp;
       if (heading) heading.textContent = 'Verify with OTP';
       if (idCaption) idCaption.textContent = 'Sending code to';
@@ -3615,7 +3876,32 @@ function renderLogin() {
 
   modeToggleBtn?.addEventListener('click', () => {
     showServerError('');
-    applyVerifyMode(authVerifyMode === 'otp' ? 'password' : 'otp');
+    if (authVerifyMode === 'reset') applyVerifyMode('password');
+    else applyVerifyMode(authVerifyMode === 'otp' ? 'password' : 'otp');
+  });
+
+  forgotPwBtn?.addEventListener('click', async () => {
+    if (!activeIdentity) return;
+    showServerError('');
+    try {
+      if (!challengeId) {
+        const res = await requestOtpChallenge(activeIdentity, 'reset_password');
+        lastDevOtp = String(res?.dev_otp || '').trim();
+        const devCodeEl = el('otp-dev-code');
+        const devBanner = el('otp-dev-banner');
+        if (devCodeEl && devBanner) {
+          if (lastDevOtp) { devCodeEl.textContent = lastDevOtp; devBanner.hidden = false; }
+          else devBanner.hidden = true;
+        }
+        startResendTimer();
+      }
+      if (resetPwInput) resetPwInput.value = '';
+      setOtpValue('');
+      applyVerifyMode('reset');
+      toast(`OTP ready to reset password for ${activeIdentity.display}`, { type: 'ok', title: 'Password Reset' });
+    } catch (err) {
+      showServerError(err.message || 'Could not start password reset.');
+    }
   });
 
   const goStep1 = () => {
@@ -3624,6 +3910,7 @@ function renderLogin() {
     showServerError('');
     setOtpValue('');
     if (pwInput) pwInput.value = '';
+    if (resetPwInput) resetPwInput.value = '';
     if (verifyForm) verifyForm.hidden = true;
     if (reqForm) reqForm.hidden = false;
     stepPill1?.setAttribute('aria-current', 'step');
@@ -3670,37 +3957,35 @@ function renderLogin() {
 
     setOtpValue('');
     if (pwInput) pwInput.value = '';
-    applyVerifyMode('otp');
+    if (resetPwInput) resetPwInput.value = '';
+    applyVerifyMode(userExists && userHasPassword ? 'password' : 'otp');
     startResendTimer();
     startWebOtp();
-    if (!userExists && nameWrap && !nameWrap.hidden && !nameInput?.value.trim()) {
+    if (authVerifyMode === 'password') {
+      pwInput?.focus();
+    } else if (!userExists && nameWrap && !nameWrap.hidden && !nameInput?.value.trim()) {
       nameInput?.focus();
     } else {
       otpBoxes[0]?.focus();
     }
   };
 
-  const requestOtpChallenge = async (parsed) => {
+  const requestOtpChallenge = async (parsed, purpose = 'signin') => {
+    if (!window.MM_API?.hasApi?.()) {
+      throw new Error('Authentication server is not configured. Start backend/server.js to sign in.');
+    }
     const payload = {
       identifier: parsed.value,
       [parsed.channel]: parsed.value,
-      role: loginRole
+      role: loginRole,
+      purpose
     };
-    if (window.MM_API?.hasApi?.()) {
-      try {
-        const res = await window.MM_API.requestOtp(payload);
-        if (res?.challenge_id) {
-          challengeId = res.challenge_id;
-          return res;
-        }
-      } catch (err) {
-        const msg = String(err?.message || '');
-        const isNetwork = msg.toLowerCase().includes('failed to fetch') || msg.toLowerCase().includes('network');
-        if (!isNetwork || !window.MM_CONFIG?.ENABLE_LOCAL_FALLBACKS) throw err;
-      }
+    const res = await window.MM_API.requestOtp(payload);
+    if (!res?.challenge_id) {
+      throw new Error('Authentication server did not return a verification challenge.');
     }
-    challengeId = `local-otp-${Date.now()}`;
-    return { ok: true, challenge_id: challengeId, user_exists: false, has_password: false, dev_otp: '123456' };
+    challengeId = res.challenge_id;
+    return res;
   };
 
   idInput?.addEventListener('keydown', (e) => {
@@ -3797,7 +4082,9 @@ function renderLogin() {
         const res = await window.MM_API.loginWithPassword({
           identifier: activeIdentity?.value,
           password: String(pwInput?.value || ''),
-          role: loginRole
+          role: loginRole,
+          portal: loginRole,
+          remember: keepSignedIn
         });
         completeSignIn(res);
       } catch (err) {
@@ -3806,6 +4093,34 @@ function renderLogin() {
       } finally {
         if (verifyBtn) verifyBtn.disabled = false;
         if (verifyLabel) verifyLabel.textContent = 'Sign In';
+      }
+      return;
+    }
+
+    if (authVerifyMode === 'reset') {
+      blurred.add(otpInput);
+      interacted.add(otpInput);
+      blurred.add(resetPwInput);
+      interacted.add(resetPwInput);
+      const otpOk = validateField(otpInput, true);
+      const resetOk = validateField(resetPwInput, !otpOk);
+      if (!otpOk) { otpBoxes[0]?.focus(); return; }
+      if (!resetOk) { resetPwInput?.focus(); return; }
+      if (verifyBtn) verifyBtn.disabled = true;
+      if (verifyLabel) verifyLabel.textContent = 'Resetting Password...';
+      try {
+        const res = await window.MM_API.resetPasswordWithOtp({
+          challenge_id: challengeId,
+          otp: getOtpValue(),
+          new_password: String(resetPwInput?.value || ''),
+          remember: keepSignedIn
+        });
+        completeSignIn(res);
+      } catch (err) {
+        showServerError(err.message || 'Could not reset password. Please check your OTP and try again.');
+      } finally {
+        if (verifyBtn) verifyBtn.disabled = false;
+        if (verifyLabel) verifyLabel.textContent = 'Reset Password & Sign In';
       }
       return;
     }
@@ -3836,31 +4151,18 @@ function renderLogin() {
     if (verifyLabel) verifyLabel.textContent = 'Verifying...';
 
     try {
-      let response = null;
-      if (window.MM_API?.hasApi?.() && challengeId && !challengeId.startsWith('local-')) {
-        response = await window.MM_API.verifyOtp({
-          challenge_id: challengeId,
-          otp: enteredOtp,
-          name: enteredName,
-          password: enteredNewPw || undefined,
-          role: loginRole
-        });
-      } else {
-        if (enteredOtp !== '123456' && enteredOtp !== lastDevOtp) throw new Error('Invalid OTP');
-        const role = loginRole === 'admin' ? 'admin' : loginRole === 'shop' ? 'shop' : 'user';
-        response = {
-          token: `token-${role}-${Date.now()}`,
-          user: {
-            id: `usr-${Date.now()}`,
-            name: enteredName || 'MallMaze User',
-            email: activeIdentity?.channel === 'email' ? activeIdentity.value : '',
-            phone: activeIdentity?.channel === 'phone' ? activeIdentity.value : '',
-            role,
-            has_password: Boolean(enteredNewPw),
-            created_at: new Date().toISOString()
-          }
-        };
+      if (!window.MM_API?.hasApi?.() || !challengeId) {
+        throw new Error('Authentication server connection is required to verify OTP.');
       }
+      const response = await window.MM_API.verifyOtp({
+        challenge_id: challengeId,
+        otp: enteredOtp,
+        name: enteredName,
+        password: enteredNewPw || undefined,
+        role: loginRole,
+        portal: loginRole,
+        remember: keepSignedIn
+      });
       completeSignIn(response);
     } catch (err) {
       showServerError(err.message || 'Invalid or expired OTP. Please try again.');
@@ -3879,28 +4181,10 @@ function renderLogin() {
       showServerError('');
       btn.disabled = true;
       try {
-        let res = null;
-        if (window.MM_API?.hasApi?.()) {
-          try {
-            res = await window.MM_API.demoLogin({ role: demoRole });
-          } catch (err) {
-            const msg = String(err?.message || '');
-            const isNetwork = msg.toLowerCase().includes('failed to fetch') || msg.toLowerCase().includes('network');
-            if (!isNetwork || !window.MM_CONFIG?.ENABLE_LOCAL_FALLBACKS) throw err;
-          }
+        if (!window.MM_API?.hasApi?.()) {
+          throw new Error('Backend API is required for demo sign-in.');
         }
-        if (!res?.user) {
-          const mappedRole = demoRole === 'admin' ? 'admin' : demoRole === 'shop' ? 'shop' : 'user';
-          res = {
-            token: `demo-${mappedRole}-${Date.now()}`,
-            user: {
-              id: `usr-demo-${mappedRole}`,
-              name: mappedRole === 'admin' ? 'Platform Admin' : mappedRole === 'shop' ? 'Luxe Store Partner' : 'Demo Shopper',
-              email: mappedRole === 'admin' ? 'admin@mallmaze.in' : mappedRole === 'shop' ? 'store.luxe@mallmaze.in' : 'shopper@mallmaze.in',
-              role: mappedRole
-            }
-          };
-        }
+        const res = await window.MM_API.demoLogin({ role: demoRole });
         completeSignIn(res);
       } catch (err) {
         showServerError(err.message || 'Demo login failed.');
@@ -8278,10 +8562,27 @@ async function init() {
   } catch { }
   initPwaUx();
 
-  // Verify active JWT session with backend so expired/invalid tokens are cleaned up cleanly
+  // Verify active JWT session with backend BEFORE rendering auth-sensitive pages
+  const file = location.pathname.split('/').pop() || 'index.html';
+  const clearExpiredClientSession = () => {
+    window.MM_API?.setToken?.('');
+    try { sessionStorage.removeItem('mm_session_only'); } catch { }
+    state.user = null;
+    persist();
+    renderNavbar();
+    if (file === 'login.html') renderLogin();
+  };
+  window.addEventListener('mm:auth-expired', clearExpiredClientSession);
+
+  if (state.user && !window.MM_API?.token?.()) {
+    state.user = null;
+    persist();
+    renderNavbar();
+  }
+
   try {
     if (window.MM_API?.token?.() && window.MM_API?.hasApi?.()) {
-      window.MM_API.me()
+      const verifyPromise = window.MM_API.me()
         .then((res) => {
           if (res?.user) {
             state.user = res.user;
@@ -8292,20 +8593,21 @@ async function init() {
         .catch((err) => {
           const msg = String(err?.message || '');
           if (msg.includes('Login required') || msg.includes('(401)')) {
-            window.MM_API.setToken('');
-            try { sessionStorage.removeItem('mm_session_only'); } catch { }
-            state.user = null;
-            persist();
-            renderNavbar();
-            if ((location.pathname.split('/').pop() || '') === 'login.html') renderLogin();
+            clearExpiredClientSession();
           }
         });
+      const authSensitivePages = new Set([
+        'login.html', 'cart.html', 'orders.html', 'order.html', 'support.html',
+        'notifications.html', 'reservations.html', 'scan-receipt.html',
+        'verify-receipt.html', 'admin-dashboard.html', 'store-dashboard.html', 'register-store.html'
+      ]);
+      if (authSensitivePages.has(file)) {
+        await Promise.race([verifyPromise, new Promise((r) => setTimeout(r, 4000))]);
+      }
     }
   } catch { }
 
   // Location modal intentionally disabled.
-
-  const file = location.pathname.split('/').pop() || 'index.html';
   // Light prefetching of key pages
   try {
     if (file === 'index.html') prefetchPages(['products.html', 'scan.html', 'compare.html', 'autoshelf.html']);

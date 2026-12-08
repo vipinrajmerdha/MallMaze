@@ -336,6 +336,19 @@ create table if not exists mm_reservations (
   raw_data jsonb not null
 );
 
+create table if not exists mm_sessions (
+  id text primary key,
+  user_id text,
+  role text,
+  channel text,
+  revoked_at timestamptz,
+  expires_at timestamptz,
+  created_at timestamptz,
+  last_seen_at timestamptz,
+  raw_data jsonb not null
+);
+
+create index if not exists idx_mm_sessions_user_id on mm_sessions(user_id);
 create index if not exists idx_mm_reservations_store_id on mm_reservations(store_id);
 create index if not exists idx_mm_stock_events_product_id on mm_stock_events(product_id);
 create index if not exists idx_mm_orders_customer_id on mm_orders(customer_id);

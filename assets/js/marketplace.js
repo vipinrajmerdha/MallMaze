@@ -8,8 +8,9 @@
 
   async function ensureLogin() {
     if (window.MM_API?.token?.()) return true;
-    toast?.("Please login first.", { type: "bad", title: "Login" });
-    setTimeout(() => { window.location.href = "login.html"; }, 600);
+    toast?.("Please sign in first.", { type: "bad", title: "Sign In Required" });
+    const next = `${location.pathname.split("/").pop() || "index.html"}${location.search || ""}`;
+    setTimeout(() => { window.location.href = `login.html?next=${encodeURIComponent(next)}`; }, 500);
     return false;
   }
 
@@ -125,6 +126,7 @@
   }
 
   async function reserveProduct(product, options) {
+    if (!(await ensureLogin())) return;
     const price = Number(product.price || 600);
     const tokenAmount = Math.max(10, Math.round(price * 0.07));
     const balanceDue = price - tokenAmount;

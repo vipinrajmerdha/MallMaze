@@ -1232,7 +1232,9 @@
 
   <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
 
+  <script src="assets/js/config.js" defer></script>
   <script src="assets/js/api-client.js" defer></script>
+  <script src="assets/js/auth-guard.js" data-require-role="admin" defer></script>
 
 <style>
   /* Ensure mobile dock is NEVER visible on desktop */
@@ -1884,7 +1886,7 @@
       aiDividerHandle.style.left = pct + '%';
     }
 
-    aiCanvasArea.addEventListener('mousedown', (e) => {
+    aiCanvasArea?.addEventListener('mousedown', (e) => {
       if (activeAiView !== 'split' || !currentStudioPhoto) return;
       aiDragging = true;
       handleSplitMove(e.clientX);

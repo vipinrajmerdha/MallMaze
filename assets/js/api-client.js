@@ -10,13 +10,20 @@
   }
 
   function token() {
-    try { return localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; }
+    try {
+      return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || "";
+    } catch { return ""; }
   }
 
-  function setToken(value) {
+  function setToken(value, remember) {
     try {
-      if (value) localStorage.setItem(TOKEN_KEY, value);
-      else localStorage.removeItem(TOKEN_KEY);
+      const keep = remember !== undefined ? remember : sessionStorage.getItem("mm_session_only") !== "1";
+      localStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
+      if (value) {
+        if (keep === false) sessionStorage.setItem(TOKEN_KEY, value);
+        else localStorage.setItem(TOKEN_KEY, value);
+      }
     } catch {}
   }
 
@@ -32,7 +39,15 @@
       body: options?.body && typeof options.body !== "string" ? JSON.stringify(options.body) : options?.body
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || `API request failed (${response.status})`);
+    if (!response.ok) {
+      if (response.status === 401 && auth && !path.startsWith("/auth/password/login") && !path.startsWith("/auth/otp/")) {
+        setToken("");
+        try {
+          window.dispatchEvent(new CustomEvent("mm:auth-expired", { detail: { path } }));
+        } catch {}
+      }
+      throw new Error(data.error || `API request failed (${response.status})`);
+    }
     return data;
   }
 
@@ -73,7 +88,15 @@
     },
     requestOtp: (payload) => request("/auth/otp/request", { method: "POST", body: payload }),
     verifyOtp: (payload) => request("/auth/otp/verify", { method: "POST", body: payload }),
+    loginWithPassword: (payload) => request("/auth/password/login", { method: "POST", body: payload }),
+    resetPasswordWithOtp: (payload) => request("/auth/password/reset", { method: "POST", body: payload }),
+    setPassword: (payload) => request("/auth/password/set", { method: "POST", body: payload }),
+    updateProfile: (payload) => request("/auth/profile", { method: "POST", body: payload }),
+    sessions: () => request("/auth/sessions"),
+    logout: () => request("/auth/logout", { method: "POST", body: {} }),
+    logoutAll: () => request("/auth/logout-all", { method: "POST", body: {} }),
     demoLogin: (payload) => request("/auth/demo-login", { method: "POST", body: payload }),
+    adminSetUserRole: (payload) => request("/admin/users/role", { method: "POST", body: payload }),
     ragSearch: (payload) => request("/rag/search", { method: "POST", body: payload }),
     trackDelivery: (orderId) => request(`/delivery/track?order_id=${encodeURIComponent(String(orderId || ""))}`),
     registerStore: (payload) => request("/stores/register", { method: "POST", body: payload }),

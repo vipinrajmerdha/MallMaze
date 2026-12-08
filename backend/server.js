@@ -71,6 +71,9 @@ const env = {
   appOrigin: process.env.APP_ORIGIN || process.env.RENDER_EXTERNAL_URL || "http://localhost:8080",
   jwtSecret: process.env.JWT_SECRET || "dev-change-me",
   otpDevMode: String(process.env.OTP_DEV_MODE || "true").toLowerCase() !== "false",
+  allowDemoLogin: String(process.env.ALLOW_DEMO_LOGIN || (String(process.env.OTP_DEV_MODE || "true").toLowerCase() !== "false" ? "true" : "false")).toLowerCase() === "true",
+  adminEmails: String(process.env.ADMIN_EMAILS || "admin@mallmaze.in").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean),
+  adminPhonesRaw: String(process.env.ADMIN_PHONES || "").split(",").map((x) => x.trim()).filter(Boolean),
   otpEmailFrom: process.env.OTP_EMAIL_FROM || "MallMaze <no-reply@mallmaze.in>",
   resendApiKey: process.env.RESEND_API_KEY || "",
   sendgridApiKey: process.env.SENDGRID_API_KEY || "",
@@ -103,6 +106,7 @@ function ensureDb() {
   if (!fs.existsSync(DB_FILE)) {
     fs.writeFileSync(DB_FILE, JSON.stringify({
       users: [],
+      sessions: [],
       otp_challenges: [],
       orders: [],
       payments: [],
@@ -276,6 +280,18 @@ async function getPgPool() {
         created_at timestamptz,
         raw_data jsonb not null
       );
+      create table if not exists mm_sessions (
+        id text primary key,
+        user_id text,
+        role text,
+        channel text,
+        revoked_at timestamptz,
+        expires_at timestamptz,
+        created_at timestamptz,
+        last_seen_at timestamptz,
+        raw_data jsonb not null
+      );
+      create index if not exists idx_mm_sessions_user_id on mm_sessions(user_id);
       create index if not exists idx_mm_products_store_id on mm_products(store_id);
       create index if not exists idx_mm_stock_events_product_id on mm_stock_events(product_id);
       create index if not exists idx_mm_orders_customer_id on mm_orders(customer_id);
@@ -293,7 +309,7 @@ async function getPgPool() {
 
 function normalizeDb(db) {
   const safe = db && typeof db === "object" ? db : {};
-  for (const key of ["users", "otp_challenges", "orders", "payments", "delivery_jobs", "support_tickets", "feedback", "scan_receipts", "stock_events", "stores", "products", "reservations"]) {
+  for (const key of ["users", "sessions", "otp_challenges", "orders", "payments", "delivery_jobs", "support_tickets", "feedback", "scan_receipts", "stock_events", "stores", "products", "reservations", "store_payouts"]) {
     if (!Array.isArray(safe[key])) safe[key] = [];
   }
   return safe;
@@ -328,7 +344,7 @@ async function syncPgProjection(pool, db) {
   const raw = (value) => JSON.stringify(value || {});
   try {
     await client.query("begin");
-    await client.query("truncate mm_otp_challenges, mm_feedback, mm_support_tickets, mm_delivery_jobs, mm_stock_events, mm_scan_receipts, mm_orders, mm_products, mm_stores, mm_users");
+    await client.query("truncate mm_sessions, mm_otp_challenges, mm_feedback, mm_support_tickets, mm_delivery_jobs, mm_stock_events, mm_scan_receipts, mm_orders, mm_products, mm_stores, mm_users");
 
     for (const user of data.users) {
       await client.query(
@@ -511,6 +527,24 @@ async function syncPgProjection(pool, db) {
       );
     }
 
+    for (const sess of data.sessions) {
+      await client.query(
+        `insert into mm_sessions (id, user_id, role, channel, revoked_at, expires_at, created_at, last_seen_at, raw_data)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)`,
+        [
+          sess.id,
+          sess.user_id || "",
+          sess.role || "user",
+          sess.channel || "",
+          toPgTime(sess.revoked_at),
+          toPgTime(sess.expires_at),
+          toPgTime(sess.created_at),
+          toPgTime(sess.last_seen_at),
+          raw(sess)
+        ]
+      );
+    }
+
     await client.query("commit");
   } catch (error) {
     await client.query("rollback");
@@ -526,6 +560,13 @@ function warnPgFallback(err) {
   pgFallbackWarned = true;
   const msg = err?.message || err?.code || (Array.isArray(err?.errors) ? err.errors.map((e) => e?.message || e?.code).filter(Boolean).join("; ") : "") || "unknown error";
   console.warn(`[DB FALLBACK] PostgreSQL unreachable (${msg}); using ${DB_FILE} until PostgreSQL connects.`);
+}
+
+let dbLockChain = Promise.resolve();
+function withDbLock(task) {
+  const next = dbLockChain.then(() => task(), () => task());
+  dbLockChain = next.catch(() => {});
+  return next;
 }
 
 async function readDb() {
@@ -565,15 +606,34 @@ async function writeDb(db) {
     }
   }
   ensureDb();
-  fs.writeFileSync(DB_FILE, JSON.stringify(normalized, null, 2));
+  const tmpFile = `${DB_FILE}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(normalized, null, 2));
+  fs.renameSync(tmpFile, DB_FILE);
+}
+
+function resolveCorsOrigin(reqOrigin, reqHost = "") {
+  if (env.appOrigin === "*") return "*";
+  const origin = String(reqOrigin || "").trim();
+  if (!origin) return env.appOrigin;
+  if (origin === env.appOrigin) return origin;
+  if (reqHost) {
+    try {
+      if (new URL(origin).host === reqHost) return origin;
+    } catch { /* ignore invalid origin */ }
+  }
+  if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin)) {
+    return origin;
+  }
+  return env.appOrigin;
 }
 
 function send(res, status, body, headers = {}) {
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
-    "access-control-allow-origin": env.appOrigin === "*" ? "*" : env.appOrigin,
-    "access-control-allow-methods": "GET,POST,DELETE,OPTIONS",
+    "access-control-allow-origin": resolveCorsOrigin(res._reqOrigin, res._reqHost),
+    "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
     "access-control-allow-headers": "content-type,authorization,x-razorpay-signature",
+    "vary": "Origin",
     ...headers
   });
   res.end(JSON.stringify(body));
@@ -693,23 +753,97 @@ function readBody(req) {
   });
 }
 
-function tokenFor(user) {
+const rateLimitStore = new Map();
+function checkRateLimit(bucketKey, maxHits, windowMs) {
+  const now = Date.now();
+  const hits = (rateLimitStore.get(bucketKey) || []).filter((ts) => now - ts < windowMs);
+  if (hits.length >= maxHits) {
+    const retryAfter = Math.max(1, Math.ceil((windowMs - (now - hits[0])) / 1000));
+    return { allowed: false, retryAfter };
+  }
+  hits.push(now);
+  rateLimitStore.set(bucketKey, hits);
+  return { allowed: true, retryAfter: 0 };
+}
+
+function clientIp(req) {
+  const fwd = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return fwd || req.socket?.remoteAddress || "local";
+}
+
+function isShopRole(role) {
+  const r = String(role || "").toLowerCase();
+  return r === "shop" || r === "shop_owner" || r === "merchant" || r === "admin";
+}
+
+function isConfiguredAdmin(identity) {
+  if (!identity) return false;
+  if (identity.channel === "email") {
+    return env.adminEmails.includes(String(identity.value || "").toLowerCase());
+  }
+  if (identity.channel === "phone") {
+    const normalized = normalizePhoneValue(identity.value);
+    return env.adminPhonesRaw.map(normalizePhoneValue).includes(normalized);
+  }
+  return false;
+}
+
+function tokenFor(user, sessionId = "", ttlSeconds = 60 * 60 * 24 * 30) {
   const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
   const payload = Buffer.from(JSON.stringify({
     sub: user.id,
+    jti: sessionId || undefined,
+    tv: Number(user.token_version || 1),
     name: user.name || "",
     email: user.email || "",
     phone: user.phone || "",
     role: user.role || "user",
-    exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30
+    exp: Math.floor(Date.now() / 1000) + ttlSeconds
   })).toString("base64url");
   const sig = crypto.createHmac("sha256", env.jwtSecret).update(`${header}.${payload}`).digest("base64url");
   return `${header}.${payload}.${sig}`;
 }
 
+function createUserSession(db, user, req, { channel = "otp", remember = true } = {}) {
+  const now = Date.now();
+  const ttlSeconds = remember === false ? 60 * 60 * 12 : 60 * 60 * 24 * 30;
+  const sessionId = `sess-${now}-${crypto.randomBytes(8).toString("hex")}`;
+  const session = {
+    id: sessionId,
+    user_id: user.id,
+    role: user.role || "user",
+    channel,
+    remember: remember !== false,
+    user_agent: String(req?.headers?.["user-agent"] || "").slice(0, 180),
+    ip: req ? clientIp(req) : "",
+    created_at: new Date(now).toISOString(),
+    last_seen_at: new Date(now).toISOString(),
+    expires_at: now + ttlSeconds * 1000,
+    revoked_at: null
+  };
+  const existing = (db.sessions || []).filter((s) =>
+    !s.revoked_at && Number(s.expires_at || 0) > now
+  );
+  const userSessions = existing.filter((s) => s.user_id === user.id).slice(0, 19);
+  const otherSessions = existing.filter((s) => s.user_id !== user.id);
+  db.sessions = [session, ...userSessions, ...otherSessions];
+  return { session, token: tokenFor(user, sessionId, ttlSeconds) };
+}
+
+function revokeAllUserSessions(db, user) {
+  const nowIso = new Date().toISOString();
+  user.token_version = Number(user.token_version || 1) + 1;
+  db.sessions = (db.sessions || []).map((s) =>
+    s.user_id === user.id && !s.revoked_at ? { ...s, revoked_at: nowIso } : s
+  );
+}
+
 function verifyToken(authHeader) {
-  const raw = String(authHeader || "").replace(/^Bearer\s+/i, "");
-  const [header, payload, sig] = raw.split(".");
+  const raw = String(authHeader || "").replace(/^Bearer\s+/i, "").trim();
+  if (!raw) return null;
+  const parts = raw.split(".");
+  if (parts.length !== 3) return null;
+  const [header, payload, sig] = parts;
   if (!header || !payload || !sig) return null;
   const expected = crypto.createHmac("sha256", env.jwtSecret).update(`${header}.${payload}`).digest("base64url");
   if (Buffer.byteLength(sig) !== Buffer.byteLength(expected)) return null;
@@ -732,6 +866,8 @@ function publicUser(user) {
     phone: user.phone || "",
     role: user.role || "user",
     has_password: Boolean(user.password_hash),
+    email_verified: Boolean(user.email && user.email_verified_at),
+    phone_verified: Boolean(user.phone && user.phone_verified_at),
     created_at: user.created_at || ""
   };
 }
@@ -1088,7 +1224,7 @@ function requireShopAccess(req, db, storeId) {
   const gate = requireAuth(req, db);
   if (gate.error) return gate;
   const uid = gate.user.sub || gate.user.id;
-  const role = String(gate.user.role || "");
+  const role = String(gate.user.role || "").toLowerCase();
   if (role === "admin" || storeOwnedBy(db, storeId, uid)) return gate;
   return { error: "Store owner access required", status: 403 };
 }
@@ -1248,9 +1384,15 @@ function cityOfAddress(address) {
 
 function authUser(req, db) {
   const auth = verifyToken(req.headers.authorization);
-  if (!auth) return null;
+  if (!auth || !auth.sub) return null;
   const user = (db.users || []).find((item) => item.id === auth.sub);
-  return user ? { ...auth, ...user } : auth;
+  if (!user) return null;
+  if (Number(auth.tv || 1) !== Number(user.token_version || 1)) return null;
+  if (auth.jti) {
+    const sess = (db.sessions || []).find((s) => s.id === auth.jti && s.user_id === user.id);
+    if (!sess || sess.revoked_at || Date.now() > Number(sess.expires_at || 0)) return null;
+  }
+  return { ...auth, ...user, sub: user.id, session_id: auth.jti || "" };
 }
 
 function requireAuth(req, db) {
@@ -1262,7 +1404,7 @@ function requireAuth(req, db) {
 function requireAdmin(req, db) {
   const gate = requireAuth(req, db);
   if (gate.error) return gate;
-  if (String(gate.user.role || "") !== "admin") return { error: "Admin access required", status: 403 };
+  if (String(gate.user.role || "").toLowerCase() !== "admin") return { error: "Admin access required", status: 403 };
   return gate;
 }
 
@@ -1795,11 +1937,15 @@ const routes = {
     for (const t of tables) counts[t] = Array.isArray(db[t]) ? db[t].length : 0;
     send(res, 200, { ok: true, engine: usePostgres() ? "postgresql" : "local-json", counts });
   },
-  "GET /api/db/table": async (_req, res, parsed) => {
+  "GET /api/db/table": async (req, res, parsed) => {
     const allowed = new Set(["stores", "products", "orders", "users", "stock_events", "delivery_jobs", "reservations", "support_tickets", "feedback", "scan_receipts"]);
     const name = String(parsed.searchParams.get("name") || "stores").trim();
     if (!allowed.has(name)) return send(res, 400, { error: `Unknown table: ${name}` });
     const db = await readDb();
+    if (["users", "orders", "support_tickets", "scan_receipts"].includes(name)) {
+      const gate = requireAdmin(req, db);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+    }
     const rawRows = Array.isArray(db[name]) ? db[name] : [];
     const rows = rawRows.slice(0, 200).map((row) => {
       if (!row || typeof row !== "object") return row;
@@ -1852,11 +1998,28 @@ const routes = {
     send(res, 200, { ok: true, city: best, supported_cities: cities });
   },
   "GET /api/auth/me": async (req, res) => {
-    const auth = verifyToken(req.headers.authorization);
-    if (!auth) return send(res, 401, { error: "Login required" });
     const db = await readDb();
-    const user = (db.users || []).find((item) => item.id === auth.sub) || auth;
-    send(res, 200, { user: publicUser({ id: auth.sub, ...user }) });
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    send(res, 200, { ok: true, user: publicUser(gate.user), session_id: gate.user.session_id || "" });
+  },
+  "GET /api/auth/sessions": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const now = Date.now();
+    const sessions = (db.sessions || [])
+      .filter((s) => s.user_id === gate.user.id && !s.revoked_at && Number(s.expires_at || 0) > now)
+      .map((s) => ({
+        id: s.id,
+        channel: s.channel || "otp",
+        user_agent: s.user_agent || "Browser session",
+        created_at: s.created_at,
+        last_seen_at: s.last_seen_at,
+        expires_at: s.expires_at ? new Date(s.expires_at).toISOString() : "",
+        current: s.id === gate.user.session_id
+      }));
+    send(res, 200, { ok: true, sessions });
   },
   "GET /api/recommendations": async (_req, res, parsed) => {
     const catalog = await catalogResponse();
@@ -1877,6 +2040,8 @@ const routes = {
     try {
       const body = await readBody(req);
       const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { ok: false, error: gate.error });
 
       const storeName = String(body.name || body.storeName || "").trim();
       if (!storeName) return send(res, 400, { ok: false, error: "Store / Shop name is required" });
@@ -1914,6 +2079,13 @@ const routes = {
       };
 
       const normalized = normalizeStorePayload(storePayload);
+      const uid = gate.user.sub || gate.user.id;
+      if (existing && String(gate.user.role) !== "admin" && String(existing.owner_user_id || "") !== String(uid)) {
+        return send(res, 403, { ok: false, error: "Store owner access required" });
+      }
+      normalized.owner_user_id = existing?.owner_user_id || String(uid);
+      const ownerUser = (db.users || []).find((u) => u.id === uid);
+      if (ownerUser && ownerUser.role !== "admin") ownerUser.role = "shop";
 
       // STEP: IMMEDIATELY REGISTER THIS SHOP ADDRESS WITH SHIPROCKET AS A PICKUP LOCATION
       // Courier will pick up orders FROM THIS SHOP ADDRESS, not the platform owner's address
@@ -1991,7 +2163,7 @@ const routes = {
     }
     const uid = auth?.sub || auth?.id || "";
     const owner = (db.users || []).find((u) => u.id === uid);
-    if (owner && owner.role !== "admin") owner.role = "shop_owner";
+    if (owner && owner.role !== "admin") owner.role = "shop";
     db.stores = upsertById(db.stores, store);
     await writeDb(db);
     send(res, 200, { ok: true, store: publicStore({ ...store, products: (db.products || []).filter((p) => p.store_id === store.id) }) });
@@ -2088,6 +2260,9 @@ const routes = {
     const body = await readBody(req);
     const productId = String(body.product_id || "");
     const prod = (db.products || []).find((p) => String(p.id) === productId);
+    const storeId = String(body.store_id || prod?.store_id || "");
+    const gate = storeId ? requireShopAccess(req, db, storeId) : requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
     const currentStock = Math.max(0, Number(prod?.stock_qty || 0));
     const qtyDelta = Number(body.qty_delta || 0);
     const stockAfter = Number.isFinite(body.stock_after) ? Math.max(0, Number(body.stock_after)) : Math.max(0, currentStock + qtyDelta);
@@ -2116,6 +2291,8 @@ const routes = {
     const storeId = String(body.store_id || "");
     const items = Array.isArray(body.items) ? body.items : [];
     if (!storeId || !items.length) return send(res, 400, { error: "store_id and items are required" });
+    const gate = requireShopAccess(req, db, storeId);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
 
     const now = new Date();
     const invoiceNo = `INV-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}-${crypto.randomInt(1000, 9999)}`;
@@ -2198,6 +2375,8 @@ const routes = {
     const storeId = String(body.store_id || "");
     const items = Array.isArray(body.items) ? body.items : [];
     if (!storeId || !items.length) return send(res, 400, { error: "store_id and items are required" });
+    const gate = requireShopAccess(req, db, storeId);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
 
     const now = new Date().toISOString();
     const supplier = String(body.supplier_name || "General Wholesale Supplier").trim();
@@ -2237,128 +2416,167 @@ const routes = {
     const body = await readBody(req);
     const identity = normalizeIdentity(body);
     if (!identity) return send(res, 400, { error: "Enter a valid 10-digit mobile number or email address." });
-    const db = await readDb();
-    const existingUser = findUserByIdentity(db.users, identity);
-    const now = Date.now();
-    const liveChallenges = (db.otp_challenges || []).filter((x) => now < Number(x.expires_at || 0));
-    const recent = liveChallenges.find((x) =>
-      !x.consumed &&
-      x.channel === identity.channel &&
-      x.value === identity.value &&
-      now - new Date(x.created_at || 0).getTime() < 30 * 1000
-    );
-    if (recent) {
-      return send(res, 200, {
-        ok: true,
-        challenge_id: recent.id,
+
+    const ipLimit = checkRateLimit(`otp-req-ip:${clientIp(req)}`, 30, 15 * 60 * 1000);
+    if (!ipLimit.allowed) {
+      return send(res, 429, { error: `Too many OTP requests. Please wait ${ipLimit.retryAfter}s and try again.` });
+    }
+
+    return withDbLock(async () => {
+      const db = await readDb();
+      const existingUser = findUserByIdentity(db.users, identity);
+      const purpose = String(body.purpose || "signin").toLowerCase();
+      if (purpose === "reset_password" && !existingUser) {
+        return send(res, 404, { error: "No MallMaze account found with this mobile number or email." });
+      }
+      const now = Date.now();
+      const liveChallenges = (db.otp_challenges || []).filter((x) => now < Number(x.expires_at || 0));
+      const recent = liveChallenges.find((x) =>
+        !x.consumed &&
+        x.channel === identity.channel &&
+        x.value === identity.value &&
+        (x.purpose || "signin") === purpose &&
+        now - new Date(x.created_at || 0).getTime() < 30 * 1000
+      );
+      if (recent) {
+        return send(res, 200, {
+          ok: true,
+          challenge_id: recent.id,
+          channel: identity.channel,
+          value: identity.value,
+          purpose,
+          user_exists: Boolean(existingUser),
+          user_name: existingUser?.name || "",
+          has_password: Boolean(existingUser?.password_hash),
+          expires_in_seconds: Math.max(1, Math.round((Number(recent.expires_at || now) - now) / 1000)),
+          dev_otp: env.otpDevMode ? recent.raw_otp_dev : undefined,
+          delivery: { reused: true, provider: "recent_request" },
+          message: `OTP already sent to ${identity.value}. Please wait before requesting another code.`
+        });
+      }
+
+      const otp = String(crypto.randomInt(100000, 999999));
+      let delivery;
+      try {
+        delivery = await dispatchOtp(identity, otp);
+      } catch (error) {
+        return send(res, 503, { error: error.message || "Could not send OTP. Please try again." });
+      }
+
+      const challenge = {
+        id: `otp-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
         channel: identity.channel,
         value: identity.value,
+        purpose,
+        otp_hash: crypto.createHash("sha256").update(otp).digest("hex"),
+        raw_otp_dev: env.otpDevMode ? otp : undefined,
+        expires_at: Date.now() + 5 * 60 * 1000,
+        attempts: 0,
+        consumed: false,
+        created_at: new Date().toISOString()
+      };
+      db.otp_challenges = [
+        ...liveChallenges.filter((x) => x.channel !== identity.channel || x.value !== identity.value || x.consumed),
+        challenge
+      ];
+      await writeDb(db);
+
+      send(res, 200, {
+        ok: true,
+        challenge_id: challenge.id,
+        channel: identity.channel,
+        value: identity.value,
+        purpose,
         user_exists: Boolean(existingUser),
         user_name: existingUser?.name || "",
         has_password: Boolean(existingUser?.password_hash),
-        expires_in_seconds: Math.max(1, Math.round((Number(recent.expires_at || now) - now) / 1000)),
-        dev_otp: env.otpDevMode ? recent.raw_otp_dev : undefined,
-        delivery: { reused: true, provider: "recent_request" },
-        message: `OTP already sent to ${identity.value}. Please wait before requesting another code.`
+        expires_in_seconds: 300,
+        dev_otp: env.otpDevMode ? otp : undefined,
+        delivery,
+        message: `Verification OTP dispatched to ${identity.value}`
       });
-    }
-
-    const otp = String(crypto.randomInt(100000, 999999));
-    let delivery;
-    try {
-      delivery = await dispatchOtp(identity, otp);
-    } catch (error) {
-      return send(res, 503, { error: error.message || "Could not send OTP. Please try again." });
-    }
-
-    const challenge = {
-      id: `otp-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
-      channel: identity.channel,
-      value: identity.value,
-      otp_hash: crypto.createHash("sha256").update(otp).digest("hex"),
-      raw_otp_dev: env.otpDevMode ? otp : undefined,
-      expires_at: Date.now() + 5 * 60 * 1000,
-      attempts: 0,
-      consumed: false,
-      created_at: new Date().toISOString()
-    };
-    db.otp_challenges = [
-      ...liveChallenges.filter((x) => x.channel !== identity.channel || x.value !== identity.value || x.consumed),
-      challenge
-    ];
-    await writeDb(db);
-
-    send(res, 200, {
-      ok: true,
-      challenge_id: challenge.id,
-      channel: identity.channel,
-      value: identity.value,
-      user_exists: Boolean(existingUser),
-      user_name: existingUser?.name || "",
-      has_password: Boolean(existingUser?.password_hash),
-      expires_in_seconds: 300,
-      dev_otp: env.otpDevMode ? otp : undefined,
-      delivery,
-      message: `Verification OTP dispatched to ${identity.value}`
     });
   },
   "POST /api/auth/otp/verify": async (req, res) => {
     const body = await readBody(req);
-    const db = await readDb();
-    const challenge = (db.otp_challenges || []).find((x) => x.id === body.challenge_id);
-    if (!challenge || challenge.consumed || Date.now() > Number(challenge.expires_at || 0)) {
-      return send(res, 400, { error: "OTP expired or already used. Request a new code." });
-    }
-    if (Number(challenge.attempts || 0) >= 5) {
+    return withDbLock(async () => {
+      const db = await readDb();
+      const challenge = (db.otp_challenges || []).find((x) => x.id === body.challenge_id);
+      if (!challenge || challenge.consumed || Date.now() > Number(challenge.expires_at || 0)) {
+        return send(res, 400, { error: "OTP expired or already used. Request a new code." });
+      }
+      if (Number(challenge.attempts || 0) >= 5) {
+        challenge.consumed = true;
+        await writeDb(db);
+        return send(res, 429, { error: "Too many incorrect attempts. Please request a new OTP." });
+      }
+      challenge.attempts = Number(challenge.attempts || 0) + 1;
+      const otpStr = String(body.otp || "").trim();
+      const hash = crypto.createHash("sha256").update(otpStr).digest("hex");
+      const isDevMatch = env.otpDevMode && (otpStr === "123456" || otpStr === String(challenge.raw_otp_dev));
+      if (challenge.otp_hash !== hash && !isDevMatch) {
+        if (challenge.attempts >= 5) challenge.consumed = true;
+        await writeDb(db);
+        const remaining = Math.max(0, 5 - challenge.attempts);
+        return send(res, remaining === 0 ? 429 : 400, {
+          error: remaining === 0
+            ? "Too many incorrect attempts. Please request a new OTP."
+            : `Invalid OTP. ${remaining} attempt${remaining === 1 ? "" : "s"} remaining.`
+        });
+      }
+      const rawPassword = String(body.password || "");
+      if (rawPassword && rawPassword.length < 6) {
+        return send(res, 400, { error: "Password must be at least 6 characters." });
+      }
+      const challengeIdentity = { channel: challenge.channel, value: challenge.value };
+      const existing = findUserByIdentity(db.users, challengeIdentity);
+      const requestedPortal = String(body.portal || body.role || "").toLowerCase();
+      const isAllowlistedAdmin = isConfiguredAdmin(challengeIdentity);
+      const resolvedRole = isAllowlistedAdmin
+        ? "admin"
+        : (existing?.role || "user");
+
+      if (requestedPortal === "admin" && resolvedRole !== "admin") {
+        challenge.consumed = true;
+        await writeDb(db);
+        return send(res, 403, { error: "This account does not have Administrator access." });
+      }
+
       challenge.consumed = true;
-      await writeDb(db);
-      return send(res, 429, { error: "Too many incorrect attempts. Please request a new OTP." });
-    }
-    challenge.attempts = Number(challenge.attempts || 0) + 1;
-    const otpStr = String(body.otp || "").trim();
-    const hash = crypto.createHash("sha256").update(otpStr).digest("hex");
-    const isDevMatch = env.otpDevMode && (otpStr === "123456" || otpStr === String(challenge.raw_otp_dev));
-    if (challenge.otp_hash !== hash && !isDevMatch) {
-      if (challenge.attempts >= 5) challenge.consumed = true;
-      await writeDb(db);
-      const remaining = Math.max(0, 5 - challenge.attempts);
-      return send(res, remaining === 0 ? 429 : 400, {
-        error: remaining === 0
-          ? "Too many incorrect attempts. Please request a new OTP."
-          : `Invalid OTP. ${remaining} attempt${remaining === 1 ? "" : "s"} remaining.`
+      const nowIso = new Date().toISOString();
+      const user = existing || {
+        id: `usr-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+        name: String(body.name || "").trim() || (challenge.channel === "email" ? challenge.value.split("@")[0] : challenge.value),
+        email: challenge.channel === "email" ? challenge.value : "",
+        phone: challenge.channel === "phone" ? challenge.value : "",
+        role: resolvedRole,
+        token_version: 1,
+        created_at: nowIso
+      };
+      user.role = resolvedRole;
+      user.failed_login_attempts = 0;
+      user.locked_until = null;
+      user.last_login_at = nowIso;
+      if (challenge.channel === "email") user.email_verified_at = user.email_verified_at || nowIso;
+      if (challenge.channel === "phone") user.phone_verified_at = user.phone_verified_at || nowIso;
+      if (rawPassword) user.password_hash = hashPassword(rawPassword);
+
+      if (!existing) {
+        db.users = [user, ...(db.users || [])];
+      } else {
+        if (body.name && String(body.name).trim()) existing.name = String(body.name).trim();
+        if (challenge.channel === "phone" && existing.phone) existing.phone = normalizePhoneValue(existing.phone);
+        Object.assign(existing, user);
+        Object.assign(user, existing);
+      }
+
+      const { session, token } = createUserSession(db, user, req, {
+        channel: `${challenge.channel}_otp`,
+        remember: body.remember !== false
       });
-    }
-    const rawPassword = String(body.password || "");
-    if (rawPassword && rawPassword.length < 6) {
-      return send(res, 400, { error: "Password must be at least 6 characters." });
-    }
-    challenge.consumed = true;
-    const challengeIdentity = { channel: challenge.channel, value: challenge.value };
-    const existing = findUserByIdentity(db.users, challengeIdentity);
-    const requestedRole = String(body.role || "").toLowerCase();
-    const userRole = requestedRole === "admin" || requestedRole === "shop" ? requestedRole : "user";
-    const user = existing || {
-      id: `usr-${Date.now()}`,
-      name: String(body.name || "").trim() || (challenge.channel === "email" ? challenge.value.split("@")[0] : challenge.value),
-      email: challenge.channel === "email" ? challenge.value : "",
-      phone: challenge.channel === "phone" ? challenge.value : "",
-      role: userRole,
-      created_at: new Date().toISOString()
-    };
-    if (rawPassword) user.password_hash = hashPassword(rawPassword);
-    if (String(challenge.value || "").toLowerCase() === "admin@mallmaze.in") user.role = "admin";
-    if (!existing) {
-      db.users = [user, ...(db.users || [])];
-    } else {
-      if (userRole && userRole !== "user") existing.role = userRole;
-      if (String(challenge.value || "").toLowerCase() === "admin@mallmaze.in") existing.role = "admin";
-      if (body.name && String(body.name).trim()) existing.name = String(body.name).trim();
-      if (challenge.channel === "phone" && existing.phone) existing.phone = normalizePhoneValue(existing.phone);
-      if (rawPassword) existing.password_hash = user.password_hash;
-      Object.assign(user, existing);
-    }
-    await writeDb(db);
-    send(res, 200, { ok: true, token: tokenFor(user), user: publicUser(user) });
+      await writeDb(db);
+      send(res, 200, { ok: true, token, session_id: session.id, user: publicUser(user) });
+    });
   },
   "POST /api/auth/password/login": async (req, res) => {
     const body = await readBody(req);
@@ -2366,56 +2584,245 @@ const routes = {
     if (!identity) return send(res, 400, { error: "Enter a valid 10-digit mobile number or email address." });
     const password = String(body.password || "");
     if (!password) return send(res, 400, { error: "Enter your password." });
-    const db = await readDb();
-    const existing = findUserByIdentity(db.users, identity);
-    if (!existing || !existing.password_hash || !verifyPassword(password, existing.password_hash)) {
-      return send(res, 401, { error: "Incorrect mobile/email or password. You can also sign in with OTP." });
+
+    const ipLimit = checkRateLimit(`pw-login-ip:${clientIp(req)}`, 40, 15 * 60 * 1000);
+    if (!ipLimit.allowed) {
+      return send(res, 429, { error: `Too many login attempts. Please wait ${ipLimit.retryAfter}s and try again.` });
     }
-    const requestedRole = String(body.role || "").toLowerCase();
-    if (requestedRole === "admin" || requestedRole === "shop") {
-      existing.role = requestedRole;
+
+    return withDbLock(async () => {
+      const db = await readDb();
+      const existing = findUserByIdentity(db.users, identity);
+      if (!existing) {
+        return send(res, 401, { error: "Incorrect mobile/email or password. You can also sign in with OTP." });
+      }
+      if (existing.locked_until && Date.now() < Number(existing.locked_until)) {
+        const waitMin = Math.max(1, Math.ceil((Number(existing.locked_until) - Date.now()) / 60000));
+        return send(res, 429, { error: `Account temporarily locked due to failed attempts. Try again in ${waitMin} min or sign in with OTP.` });
+      }
+      if (!existing.password_hash || !verifyPassword(password, existing.password_hash)) {
+        existing.failed_login_attempts = Number(existing.failed_login_attempts || 0) + 1;
+        if (existing.failed_login_attempts >= 5) {
+          existing.locked_until = Date.now() + 15 * 60 * 1000;
+          await writeDb(db);
+          return send(res, 429, { error: "Too many incorrect password attempts. Account locked for 15 minutes or sign in with OTP." });
+        }
+        await writeDb(db);
+        return send(res, 401, { error: "Incorrect mobile/email or password. You can also sign in with OTP." });
+      }
+
+      const requestedPortal = String(body.portal || body.role || "").toLowerCase();
+      if (requestedPortal === "admin" && String(existing.role || "").toLowerCase() !== "admin") {
+        return send(res, 403, { error: "This account does not have Administrator access." });
+      }
+
+      existing.failed_login_attempts = 0;
+      existing.locked_until = null;
+      existing.last_login_at = new Date().toISOString();
+      const { session, token } = createUserSession(db, existing, req, {
+        channel: "password",
+        remember: body.remember !== false
+      });
       await writeDb(db);
+      send(res, 200, { ok: true, token, session_id: session.id, user: publicUser(existing) });
+    });
+  },
+  "POST /api/auth/password/reset": async (req, res) => {
+    const body = await readBody(req);
+    const newPassword = String(body.new_password || body.password || "");
+    if (newPassword.length < 6) {
+      return send(res, 400, { error: "New password must be at least 6 characters." });
     }
-    send(res, 200, { ok: true, token: tokenFor(existing), user: publicUser(existing) });
+    return withDbLock(async () => {
+      const db = await readDb();
+      const challenge = (db.otp_challenges || []).find((x) => x.id === body.challenge_id);
+      if (!challenge || challenge.consumed || Date.now() > Number(challenge.expires_at || 0)) {
+        return send(res, 400, { error: "OTP expired or already used. Request a new code." });
+      }
+      if (Number(challenge.attempts || 0) >= 5) {
+        challenge.consumed = true;
+        await writeDb(db);
+        return send(res, 429, { error: "Too many incorrect attempts. Please request a new OTP." });
+      }
+      challenge.attempts = Number(challenge.attempts || 0) + 1;
+      const otpStr = String(body.otp || "").trim();
+      const hash = crypto.createHash("sha256").update(otpStr).digest("hex");
+      const isDevMatch = env.otpDevMode && (otpStr === "123456" || otpStr === String(challenge.raw_otp_dev));
+      if (challenge.otp_hash !== hash && !isDevMatch) {
+        if (challenge.attempts >= 5) challenge.consumed = true;
+        await writeDb(db);
+        const remaining = Math.max(0, 5 - challenge.attempts);
+        return send(res, remaining === 0 ? 429 : 400, {
+          error: remaining === 0
+            ? "Too many incorrect attempts. Please request a new OTP."
+            : `Invalid OTP. ${remaining} attempt${remaining === 1 ? "" : "s"} remaining.`
+        });
+      }
+      const challengeIdentity = { channel: challenge.channel, value: challenge.value };
+      const user = findUserByIdentity(db.users, challengeIdentity);
+      if (!user) {
+        return send(res, 404, { error: "Account not found." });
+      }
+      challenge.consumed = true;
+      user.password_hash = hashPassword(newPassword);
+      user.failed_login_attempts = 0;
+      user.locked_until = null;
+      user.last_login_at = new Date().toISOString();
+      revokeAllUserSessions(db, user);
+      const { session, token } = createUserSession(db, user, req, {
+        channel: `${challenge.channel}_reset`,
+        remember: body.remember !== false
+      });
+      await writeDb(db);
+      send(res, 200, { ok: true, token, session_id: session.id, user: publicUser(user) });
+    });
   },
   "POST /api/auth/password/set": async (req, res) => {
-    const db = await readDb();
-    const gate = requireAuth(req, db);
-    if (gate.error) return send(res, gate.status, { error: gate.error });
     const body = await readBody(req);
     const newPassword = String(body.password || body.new_password || "");
     if (newPassword.length < 6) {
       return send(res, 400, { error: "Password must be at least 6 characters." });
     }
-    const user = (db.users || []).find((u) => u.id === gate.user.id || u.id === gate.user.sub);
-    if (!user) return send(res, 404, { error: "User not found" });
-    user.password_hash = hashPassword(newPassword);
-    await writeDb(db);
-    send(res, 200, { ok: true, user: publicUser(user) });
+    return withDbLock(async () => {
+      const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+      const user = (db.users || []).find((u) => u.id === gate.user.id || u.id === gate.user.sub);
+      if (!user) return send(res, 404, { error: "User not found" });
+      if (user.password_hash) {
+        const currentPw = String(body.current_password || "");
+        if (!currentPw || !verifyPassword(currentPw, user.password_hash)) {
+          return send(res, 403, { error: "Current password is required and must match your existing password." });
+        }
+      }
+      user.password_hash = hashPassword(newPassword);
+      revokeAllUserSessions(db, user);
+      const { session, token } = createUserSession(db, user, req, { channel: "password_update", remember: true });
+      await writeDb(db);
+      send(res, 200, { ok: true, token, session_id: session.id, user: publicUser(user) });
+    });
   },
-  "POST /api/auth/logout": async (_req, res) => {
+  "POST /api/auth/profile": async (req, res) => {
+    const body = await readBody(req);
+    return withDbLock(async () => {
+      const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+      const user = (db.users || []).find((u) => u.id === gate.user.id || u.id === gate.user.sub);
+      if (!user) return send(res, 404, { error: "User not found" });
+
+      if (body.name !== undefined) {
+        const nextName = String(body.name || "").trim();
+        if (nextName.length < 2 || nextName.length > 80) {
+          return send(res, 400, { error: "Full name must be between 2 and 80 characters." });
+        }
+        user.name = nextName;
+      }
+
+      if (body.challenge_id && body.otp) {
+        const challenge = (db.otp_challenges || []).find((x) => x.id === body.challenge_id);
+        if (!challenge || challenge.consumed || Date.now() > Number(challenge.expires_at || 0)) {
+          return send(res, 400, { error: "Verification OTP expired or already used." });
+        }
+        const otpStr = String(body.otp || "").trim();
+        const hash = crypto.createHash("sha256").update(otpStr).digest("hex");
+        const isDevMatch = env.otpDevMode && (otpStr === "123456" || otpStr === String(challenge.raw_otp_dev));
+        if (challenge.otp_hash !== hash && !isDevMatch) {
+          return send(res, 400, { error: "Invalid verification code." });
+        }
+        const conflict = findUserByIdentity(db.users, { channel: challenge.channel, value: challenge.value });
+        if (conflict && conflict.id !== user.id) {
+          return send(res, 409, { error: `This ${challenge.channel} is already linked to another account.` });
+        }
+        challenge.consumed = true;
+        const nowIso = new Date().toISOString();
+        if (challenge.channel === "email") {
+          user.email = challenge.value;
+          user.email_verified_at = nowIso;
+        } else if (challenge.channel === "phone") {
+          user.phone = challenge.value;
+          user.phone_verified_at = nowIso;
+        }
+      }
+
+      user.updated_at = new Date().toISOString();
+      await writeDb(db);
+      send(res, 200, { ok: true, user: publicUser(user) });
+    });
+  },
+  "POST /api/auth/logout": async (req, res) => {
+    const auth = verifyToken(req.headers.authorization);
+    if (auth?.jti) {
+      await withDbLock(async () => {
+        const db = await readDb();
+        const sess = (db.sessions || []).find((s) => s.id === auth.jti && s.user_id === auth.sub);
+        if (sess && !sess.revoked_at) {
+          sess.revoked_at = new Date().toISOString();
+          await writeDb(db);
+        }
+      });
+    }
     send(res, 200, { ok: true });
   },
+  "POST /api/auth/logout-all": async (req, res) => {
+    return withDbLock(async () => {
+      const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+      const user = (db.users || []).find((u) => u.id === gate.user.id || u.id === gate.user.sub);
+      if (!user) return send(res, 404, { error: "User not found" });
+      revokeAllUserSessions(db, user);
+      await writeDb(db);
+      send(res, 200, { ok: true, message: "Signed out of all devices." });
+    });
+  },
   "POST /api/auth/demo-login": async (req, res) => {
+    if (!env.allowDemoLogin) {
+      return send(res, 403, { error: "Demo sign-in is disabled in this environment." });
+    }
     const body = await readBody(req);
     const role = String(body.role || "customer").toLowerCase();
-    const db = await readDb();
-    let demoUser = null;
-    if (role === "admin") {
-      demoUser = { id: "usr-demo-admin", name: "Platform Admin", email: "admin@mallmaze.in", phone: "+91 99999 00000", role: "admin", created_at: new Date().toISOString() };
-    } else if (role === "shop" || role === "store" || role === "merchant") {
-      demoUser = { id: "usr-demo-shop", name: "Luxe Store Partner", email: "store.luxe@mallmaze.in", phone: "+91 98888 11111", role: "shop", created_at: new Date().toISOString() };
-    } else {
-      demoUser = { id: "usr-demo-customer", name: "Demo Shopper", email: "shopper@mallmaze.in", phone: "+91 97777 22222", role: "user", created_at: new Date().toISOString() };
+    return withDbLock(async () => {
+      const db = await readDb();
+      let demoUser = null;
+      if (role === "admin") {
+        demoUser = { id: "usr-demo-admin", name: "Platform Admin", email: "admin@mallmaze.in", phone: "+919999900000", role: "admin", token_version: 1, created_at: new Date().toISOString() };
+      } else if (role === "shop" || role === "store" || role === "merchant") {
+        demoUser = { id: "usr-demo-shop", name: "Luxe Store Partner", email: "store.luxe@mallmaze.in", phone: "+919888811111", role: "shop", token_version: 1, created_at: new Date().toISOString() };
+      } else {
+        demoUser = { id: "usr-demo-customer", name: "Demo Shopper", email: "shopper@mallmaze.in", phone: "+919777722222", role: "user", token_version: 1, created_at: new Date().toISOString() };
+      }
+      const existing = (db.users || []).find((u) => u.id === demoUser.id || u.email === demoUser.email);
+      if (!existing) {
+        db.users = [demoUser, ...(db.users || [])];
+      } else {
+        existing.role = demoUser.role;
+        existing.last_login_at = new Date().toISOString();
+        demoUser = existing;
+      }
+      const { session, token } = createUserSession(db, demoUser, req, { channel: "demo", remember: true });
+      await writeDb(db);
+      send(res, 200, { ok: true, token, session_id: session.id, user: publicUser(demoUser) });
+    });
+  },
+  "POST /api/admin/users/role": async (req, res) => {
+    const body = await readBody(req);
+    const targetUserId = String(body.user_id || "").trim();
+    const nextRole = String(body.role || "").toLowerCase();
+    if (!targetUserId || !["user", "shop", "admin"].includes(nextRole)) {
+      return send(res, 400, { error: "Valid user_id and role (user, shop, admin) are required." });
     }
-    const existing = (db.users || []).find((u) => u.id === demoUser.id || u.email === demoUser.email);
-    if (!existing) {
-      db.users = [demoUser, ...(db.users || [])];
-    } else {
-      demoUser = { ...existing, role: demoUser.role };
-    }
-    await writeDb(db);
-    send(res, 200, { ok: true, token: tokenFor(demoUser), user: publicUser(demoUser) });
+    return withDbLock(async () => {
+      const db = await readDb();
+      const gate = requireAdmin(req, db);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+      const target = (db.users || []).find((u) => String(u.id) === targetUserId);
+      if (!target) return send(res, 404, { error: "User not found" });
+      target.role = nextRole;
+      target.updated_at = new Date().toISOString();
+      await writeDb(db);
+      send(res, 200, { ok: true, user: publicUser(target) });
+    });
   },
   "POST /api/rag/search": async (req, res) => {
     const body = await readBody(req);
@@ -2591,7 +2998,15 @@ const routes = {
   },
   "GET /api/db/export": async (req, res) => {
     const db = await readDb();
+    const gate = requireAdmin(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
     const mode = usePostgres() ? "postgresql" : "local_json_db";
+    const safeDb = {
+      ...db,
+      users: (db.users || []).map((u) => publicUser(u)),
+      otp_challenges: undefined,
+      sessions: undefined
+    };
     send(res, 200, {
       ok: true,
       database_mode: mode,
@@ -2605,7 +3020,7 @@ const routes = {
         orders: (db.orders || []).length,
         otp_challenges: (db.otp_challenges || []).length
       },
-      data: db
+      data: safeDb
     });
   },
   "GET /api/catalog/all": async (req, res, parsed) => {
@@ -2648,6 +3063,8 @@ const routes = {
     if (!body.name || !body.store_id) {
       return send(res, 400, { error: "Product name and store_id are required" });
     }
+    const gate = requireShopAccess(req, db, String(body.store_id));
+    if (gate.error) return send(res, gate.status, { error: gate.error });
     const priceInr = Math.round(Number(body.price_inr || body.price || 0));
     const pricePaise = body.price_paise ? Number(body.price_paise) : priceInr * 100;
     const product = {
@@ -2677,13 +3094,14 @@ const routes = {
     send(res, 200, { ok: true, product });
   },
   "POST /api/payments/razorpay/order": async (req, res) => {
-    const auth = verifyToken(req.headers.authorization);
-    if (!auth) return send(res, 401, { error: "Login required" });
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const auth = gate.user;
     const body = await readBody(req);
     const orderType = String(body.order_type || body.orderType || "delivery").toLowerCase();
     const totals = computeTotals(body.items || [], { order_type: orderType });
     if (!totals.totalPaise) return send(res, 400, { error: "Cart is empty" });
-    const db = await readDb();
     const splits = computeStoreSplits(totals.lineItems, env.storeCommissionBps);
     if (!splits.length) return send(res, 400, { error: "Each cart item must belong to a store for automated payouts" });
     const payoutReady = assertStoresPayoutReady(db, splits.map((s) => s.store_id));
@@ -2760,12 +3178,13 @@ const routes = {
     send(res, 200, { ok: true, qr });
   },
   "POST /api/payments/razorpay/verify": async (req, res) => {
-    const auth = verifyToken(req.headers.authorization);
-    if (!auth) return send(res, 401, { error: "Login required" });
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const auth = gate.user;
     const body = await readBody(req);
     const ok = verifyRazorpaySignature(body.razorpay_order_id, body.razorpay_payment_id, body.razorpay_signature);
     if (!ok) return send(res, 400, { error: "Payment signature verification failed" });
-    const db = await readDb();
     const order = (db.orders || []).find((o) => o.razorpay_order_id === body.razorpay_order_id && o.customer_id === auth.sub);
     if (!order) return send(res, 404, { error: "Order not found" });
     const result = markOrderPaid(order, db, body.razorpay_payment_id);
@@ -2797,28 +3216,31 @@ const routes = {
     send(res, 200, { ok: true });
   },
   "GET /api/orders": async (req, res) => {
-    const auth = verifyToken(req.headers.authorization);
-    if (!auth) return send(res, 401, { error: "Login required" });
     const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const auth = gate.user;
     const orders = (db.orders || [])
       .filter((o) => o.customer_id === auth.sub)
       .map((order) => publicOrder(db, order));
     send(res, 200, { orders });
   },
   "GET /api/orders/detail": async (req, res, parsed) => {
-    const auth = verifyToken(req.headers.authorization);
-    if (!auth) return send(res, 401, { error: "Login required" });
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const auth = gate.user;
     const id = String(parsed.searchParams.get("id") || "");
     if (!id) return send(res, 400, { error: "Order id is required" });
-    const db = await readDb();
     const order = (db.orders || []).find((o) => String(o.id) === id && (o.customer_id === auth.sub || auth.role === "admin"));
     if (!order) return send(res, 404, { error: "Order not found" });
     send(res, 200, { order: publicOrder(db, order), events: orderEvents(db, order) });
   },
   "GET /api/notifications": async (req, res) => {
-    const auth = verifyToken(req.headers.authorization);
-    if (!auth) return send(res, 401, { error: "Login required" });
     const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const auth = gate.user;
     const userOrders = (db.orders || []).filter((order) => order.customer_id === auth.sub || auth.role === "admin");
     const events = userOrders.flatMap((order) => orderEvents(db, order)).slice(0, 60);
     const receipts = (db.scan_receipts || [])
@@ -2833,8 +3255,10 @@ const routes = {
     send(res, 200, { events, receipts, tickets });
   },
   "POST /api/scan/receipts": async (req, res) => {
-    const auth = verifyToken(req.headers.authorization);
-    if (!auth) return send(res, 401, { error: "Login required" });
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const auth = gate.user;
     const body = await readBody(req);
     const totals = computeScanTotals(body.items || []);
     if (!totals.totalPaise) return send(res, 400, { error: "Scan cart is empty or contains only zero-price items" });
@@ -2854,18 +3278,18 @@ const routes = {
       verified_at: null,
       verified_by: ""
     };
-    const db = await readDb();
     db.scan_receipts = [receipt, ...(db.scan_receipts || [])];
     await writeDb(db);
     send(res, 200, { ok: true, receipt: publicScanReceipt(receipt) });
   },
   "GET /api/scan/receipts": async (req, res, parsed) => {
-    const auth = verifyToken(req.headers.authorization);
-    if (!auth) return send(res, 401, { error: "Login required" });
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const auth = gate.user;
     const token = String(parsed.searchParams.get("token") || "");
     const sessionId = String(parsed.searchParams.get("session_id") || "");
     if (!token && !sessionId) return send(res, 400, { error: "token or session_id is required" });
-    const db = await readDb();
     const receipt = (db.scan_receipts || []).find((row) => (
       (token && row.token === token) || (sessionId && row.payment_session_id === sessionId)
     ) && (row.user_id === auth.sub || auth.role === "admin"));
@@ -2873,14 +3297,21 @@ const routes = {
     send(res, 200, { receipt: publicScanReceipt(receipt) });
   },
   "POST /api/scan/receipts/verify": async (req, res) => {
-    const auth = verifyToken(req.headers.authorization);
-    if (!auth) return send(res, 401, { error: "Login required" });
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const auth = gate.user;
+    if (!isShopRole(auth.role)) {
+      return send(res, 403, { error: "Store staff or admin access required to verify exit receipts" });
+    }
     const body = await readBody(req);
     const token = String(body.token || "").trim();
     if (!token) return send(res, 400, { error: "Receipt token is required" });
-    const db = await readDb();
     const receipt = (db.scan_receipts || []).find((row) => row.token === token);
     if (!receipt) return send(res, 404, { error: "Receipt not found" });
+    if (receipt.store_id && String(auth.role).toLowerCase() !== "admin" && !storeOwnedBy(db, receipt.store_id, auth.sub)) {
+      return send(res, 403, { error: "You are not authorized to verify receipts for this store" });
+    }
     if (!receipt.verified_at) {
       receipt.verified_at = new Date().toISOString();
       receipt.verified_by = auth.sub;
@@ -2890,17 +3321,20 @@ const routes = {
     send(res, 200, { ok: true, receipt: publicScanReceipt(receipt) });
   },
   "GET /api/support/tickets": async (req, res) => {
-    const auth = verifyToken(req.headers.authorization);
-    if (!auth) return send(res, 401, { error: "Login required" });
     const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const auth = gate.user;
     const tickets = (db.support_tickets || [])
       .filter((ticket) => ticket.user_id === auth.sub || auth.role === "admin")
       .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
     send(res, 200, { tickets });
   },
   "POST /api/support/tickets": async (req, res) => {
-    const auth = verifyToken(req.headers.authorization);
-    if (!auth) return send(res, 401, { error: "Login required" });
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const auth = gate.user;
     const body = await readBody(req);
     const ticket = {
       id: `TKT-${Date.now()}`,
@@ -2914,7 +3348,6 @@ const routes = {
       updated_at: new Date().toISOString()
     };
     if (!ticket.message) return send(res, 400, { error: "Message is required" });
-    const db = await readDb();
     db.support_tickets = [ticket, ...(db.support_tickets || [])];
     await writeDb(db);
     send(res, 200, { ok: true, ticket });
@@ -2950,19 +3383,13 @@ const routes = {
   },
   "POST /api/reservations": async (req, res) => {
     const db = await readDb();
-    let customerId = "cust_guest";
-    let customerName = "MallMaze Customer";
-    let customerPhone = "9876543210";
-
     const gate = requireAuth(req, db);
-    if (!gate.error && gate.user) {
-      customerId = gate.user.sub || gate.user.id || customerId;
-      customerName = gate.user.name || customerName;
-      customerPhone = gate.user.phone || customerPhone;
-    }
+    if (gate.error) return send(res, gate.status, { ok: false, error: gate.error });
+    const customerId = gate.user.sub || gate.user.id;
+    let customerName = gate.user.name || "MallMaze Customer";
+    let customerPhone = gate.user.phone || "";
 
     const body = await readBody(req);
-    customerId = String(body.customer_id || customerId);
     customerName = String(body.customer_name || customerName).trim();
     customerPhone = String(body.customer_phone || customerPhone).trim();
 
@@ -3043,6 +3470,8 @@ const routes = {
 
   "POST /api/reservations/verify-pickup": async (req, res) => {
     const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { ok: false, error: gate.error });
     const body = await readBody(req);
     const reservationId = String(body.reservation_id || body.id || "").trim();
     const otp = String(body.otp_code || body.otp || "").trim();
@@ -3050,9 +3479,14 @@ const routes = {
     const reservation = (db.reservations || []).find(r => String(r.id) === reservationId);
     if (!reservation) return send(res, 404, { ok: false, error: "Reservation not found" });
 
+    const uid = gate.user.sub || gate.user.id;
+    if (String(gate.user.role || "").toLowerCase() !== "admin" && !storeOwnedBy(db, reservation.store_id, uid)) {
+      return send(res, 403, { ok: false, error: "Store owner or admin access required to verify pickup" });
+    }
+
     // Verify OTP or QR token
     if (reservation.otp_code !== otp && !body.qr_verified) {
-      return send(res, 400, { ok: false, error: `Invalid 4-digit Pickup OTP. Customer OTP is: ${reservation.otp_code}` });
+      return send(res, 400, { ok: false, error: "Invalid 4-digit Pickup OTP. Please confirm the code with the customer." });
     }
 
     if (reservation.status === "completed") {
@@ -3079,30 +3513,21 @@ const routes = {
   "GET /api/reservations": async (req, res, parsed) => {
     const db = await readDb();
     const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { ok: false, error: gate.error });
     const storeId = String(parsed.searchParams.get("store_id") || "").trim();
-    const customerIdParam = String(parsed.searchParams.get("customer_id") || "").trim();
     let rows = db.reservations || [];
 
-    if (!gate.error && gate.user) {
-      const uid = gate.user.sub || gate.user.id;
-      const role = String(gate.user.role || "");
-      if (role === "admin") {
-        // admin sees all
-      } else if (storeId) {
-        rows = rows.filter((r) => String(r.store_id) === storeId);
-      } else {
-        rows = rows.filter((r) => String(r.customer_id) === String(uid) || r.customer_id === "cust_guest");
+    const uid = gate.user.sub || gate.user.id;
+    const role = String(gate.user.role || "").toLowerCase();
+    if (role === "admin") {
+      if (storeId) rows = rows.filter((r) => String(r.store_id) === storeId);
+    } else if (storeId) {
+      if (!storeOwnedBy(db, storeId, uid)) {
+        return send(res, 403, { ok: false, error: "Store owner access required" });
       }
+      rows = rows.filter((r) => String(r.store_id) === storeId);
     } else {
-      // Unauthenticated / Guest / Demo mode:
-      if (storeId) {
-        rows = rows.filter((r) => String(r.store_id) === storeId);
-      } else if (customerIdParam) {
-        rows = rows.filter((r) => String(r.customer_id) === customerIdParam);
-      } else {
-        // Return active reservations for guest / demo display
-        rows = rows.slice(0, 50);
-      }
+      rows = rows.filter((r) => String(r.customer_id) === String(uid));
     }
     send(res, 200, { ok: true, reservations: rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))) });
   },
@@ -3231,10 +3656,8 @@ const routes = {
   },
   "GET /api/admin/payouts": async (req, res) => {
     const db = await readDb();
-    const auth = authUser(req, db);
-    if (!env.otpDevMode && auth && auth.role !== "admin") {
-      return send(res, 403, { error: "Admin access required" });
-    }
+    const gate = requireAdmin(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
     const payouts = (db.store_payouts || []).map((p) => {
       const store = (db.stores || []).find((s) => String(s.id) === String(p.store_id));
       return {
@@ -3273,6 +3696,9 @@ const routes = {
     });
   },
   "POST /api/payments/simulate-instant-split": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAdmin(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
     const body = await readBody(req);
     const amountInr = Math.max(1, Number(body.amount_inr || body.amount || 2999));
     const includeDelivery = body.include_delivery !== false;
@@ -3281,7 +3707,6 @@ const routes = {
     const grossPaise = Math.round(amountInr * 100);
     const totalOrderPaise = grossPaise + deliveryFeePaise;
     const totalOrderInr = amountInr + deliveryFeeInr;
-    const db = await readDb();
     const storeId = String(body.store_id || (db.stores && db.stores[0] ? db.stores[0].id : "s1"));
     const store = (db.stores || []).find((s) => String(s.id) === storeId) || db.stores?.[0] || {
       id: storeId,
@@ -3942,6 +4367,8 @@ const routes = {
 };
 
 const server = http.createServer(async (req, res) => {
+  res._reqOrigin = req.headers.origin || "";
+  res._reqHost = req.headers.host || "";
   try {
     if (req.method === "OPTIONS") return send(res, 204, {});
     const parsed = new URL(req.url, `http://${req.headers.host}`);

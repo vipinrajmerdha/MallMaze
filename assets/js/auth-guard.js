@@ -1,0 +1,81 @@
+(function () {
+  const scriptEl = document.currentScript;
+  const requiredRole = String(scriptEl?.getAttribute("data-require-role") || "auth").toLowerCase();
+  const pageFile = location.pathname.split("/").pop() || "index.html";
+  const nextUrl = `${pageFile}${location.search || ""}`;
+  const portalParam = requiredRole === "admin" ? "admin" : requiredRole === "shop" ? "shop" : "customer";
+  const loginUrl = `login.html?role=${encodeURIComponent(portalParam)}&next=${encodeURIComponent(nextUrl)}`;
+
+  function isAuthorized(user) {
+    const role = String(user?.role || "").toLowerCase();
+    if (requiredRole === "admin") return role === "admin";
+    if (requiredRole === "shop") return role === "admin" || role === "shop" || role === "shop_owner" || role === "merchant";
+    return Boolean(user && user.id);
+  }
+
+  function showGateOverlay({ title, message, showRegisterStore, showSwitchAccount }) {
+    const existing = document.getElementById("mm-auth-gate-overlay");
+    if (existing) existing.remove();
+    const overlay = document.createElement("div");
+    overlay.id = "mm-auth-gate-overlay";
+    overlay.style.cssText = [
+      "position:fixed", "inset:0", "z-index:999999", "background:rgba(9,13,22,0.94)",
+      "backdrop-filter:blur(8px)", "display:flex", "align-items:center", "justify-content:center",
+      "padding:20px", "font-family:Inter,system-ui,-apple-system,sans-serif"
+    ].join(";");
+    overlay.innerHTML = `
+      <div style="max-width:440px;width:100%;background:#ffffff;color:#0f172a;border-radius:18px;padding:28px;box-shadow:0 24px 60px rgba(0,0,0,0.45);text-align:center;">
+        <div style="width:52px;height:52px;margin:0 auto 14px;border-radius:14px;background:#fef3c7;color:#b45309;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:22px;">!</div>
+        <h2 style="margin:0 0 8px;font-size:20px;font-weight:800;">${title}</h2>
+        <p style="margin:0 0 20px;font-size:14px;line-height:1.5;color:#475569;">${message}</p>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <a href="${loginUrl}" style="display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;background:#f5a900;color:#0f172a;font-weight:800;font-size:14px;text-decoration:none;padding:0 16px;">${showSwitchAccount ? "Sign in with Authorized Account" : "Sign In to Continue"}</a>
+          ${showRegisterStore ? `<a href="register-store.html" style="display:inline-flex;align-items:center;justify-content:center;min-height:42px;border-radius:10px;border:1px solid #cbd5e1;color:#0f172a;font-weight:700;font-size:13px;text-decoration:none;padding:0 16px;">Register a Store on MallMaze</a>` : ""}
+          <a href="index.html" style="display:inline-flex;align-items:center;justify-content:center;min-height:38px;color:#475569;font-weight:600;font-size:13px;text-decoration:underline;">Back to MallMaze Home</a>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+  }
+
+  async function verifyAccess() {
+    if (!window.MM_API?.token?.()) {
+      showGateOverlay({
+        title: "Authentication Required",
+        message: `Please sign in to access ${requiredRole === "admin" ? "the Admin Console" : "the Store Partner Dashboard"}.`,
+        showRegisterStore: false,
+        showSwitchAccount: false
+      });
+      return;
+    }
+    try {
+      const res = await window.MM_API.me();
+      const user = res?.user || null;
+      if (!user) throw new Error("Login required");
+      if (!isAuthorized(user)) {
+        showGateOverlay({
+          title: "403 · Access Restricted",
+          message: requiredRole === "admin"
+            ? `Your account (${user.email || user.phone || user.name}) has role "${user.role}". Administrator privileges are required.`
+            : `Your account (${user.email || user.phone || user.name}) is a Shopper account. Register your store or sign in as a Store Partner to access this dashboard.`,
+          showRegisterStore: requiredRole === "shop",
+          showSwitchAccount: true
+        });
+      }
+    } catch {
+      window.MM_API?.setToken?.("");
+      showGateOverlay({
+        title: "Session Expired",
+        message: "Your sign-in session is no longer valid. Please sign in again.",
+        showRegisterStore: false,
+        showSwitchAccount: false
+      });
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", verifyAccess);
+  } else {
+    verifyAccess();
+  }
+})();
