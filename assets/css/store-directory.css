@@ -8,6 +8,13 @@
   color: #142035;
 }
 
+body.sd-view,
+body.sd-view #app {
+  width: 100vw;
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
 .sd-shell {
   box-sizing: border-box;
   width: 100%;
