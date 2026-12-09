@@ -171,6 +171,7 @@ body.sd-view #app {
 
 @media (max-width: 620px) {
   .sd-page { padding-top: 24px; }
+  .sd-shell { width: calc(100vw - 32px); max-width: none; padding-inline: 0; }
   .sd-page-head { align-items: stretch; flex-direction: column; gap: 16px; margin-bottom: 20px; }
   .sd-register-link { align-self: flex-start; }
   .sd-toolbar { align-items: stretch; flex-direction: column; gap: 8px; }
