@@ -19,7 +19,7 @@ var read = window.read || ((k, f) => {
 });
 var write = window.write || ((k, v) => localStorage.setItem(k, JSON.stringify(v)));
 var el = window.el || ((id) => document.getElementById(id));
-var money = window.money || ((n) => `₹${Math.round(Number(n || 0)).toLocaleString('en-IN')}`);
+var money = window.money || ((n) => String.fromCharCode(8377) + Math.round(Number(n || 0)).toLocaleString('en-IN'));
 window.read = read;
 window.write = write;
 window.el = el;
@@ -402,7 +402,7 @@ async function loadAppData() {
         image: p.image_url || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=500',
         category: p.category || '',
         brand: p.brand || p.brand_name || p.manufacturer || '',
-        rating: Number(p.rating ?? p.rating_avg ?? 4.5),
+        rating: Number(p.rating ?? p.rating_avg ?? 0),
         reviews: Number(p.reviews || p.review_count || 0),
         inStock: stockCount > 0,
         stockCount,
@@ -542,11 +542,207 @@ function icon(name) {
   return x[name] || '';
 }
 
+function isShopperExperiencePage(file) {
+  const customerOrderView = new URLSearchParams(location.search).get('view') === 'customer';
+  const shopperPages = new Set([
+    'index.html', 'products.html', 'product.html', 'malls.html', 'mall.html', 'deals.html',
+    'compare.html', 'cart.html', 'checkout-success.html', 'login.html', 'wishlist.html',
+    'scan.html', 'scan-receipt.html', 'verify-receipt.html', 'reservations.html', 'support.html',
+    'notifications.html', 'store.html'
+  ]);
+  if (file === 'orders.html' || file === 'order.html') return customerOrderView;
+  if (file === 'autoshelf.html') return new URLSearchParams(location.search).get('view') === 'stores' || new URLSearchParams(location.search).has('store');
+  return shopperPages.has(file);
+}
+
+function enableShopperExperience(file) {
+  if (!isShopperExperiencePage(file)) return false;
+  document.body.classList.add('mm-shopper-experience');
+  const styles = [
+    { href: 'assets/css/tokens.css?v=ux-20261209-1', id: 'mm-shopper-tokens' },
+    { href: 'assets/css/shopper-experience.css?v=ux-20261209-1', id: 'mm-shopper-experience-styles' }
+  ];
+  styles.forEach(({ href, id }) => {
+    if (document.getElementById(id)) return;
+    const link = document.createElement('link');
+    link.id = id;
+    link.rel = 'stylesheet';
+    link.href = href;
+    document.head.appendChild(link);
+  });
+  return true;
+}
+
+function cartQuantity() {
+  return state.cart.reduce((sum, item) => sum + Math.max(0, Number(item.quantity || 1)), 0);
+}
+
+function updateCartDock() {
+  if (!document.body.classList.contains('mm-shopper-experience')) return;
+  let dock = document.getElementById('mm-cart-dock');
+  if (!dock) {
+    dock = document.createElement('aside');
+    dock.id = 'mm-cart-dock';
+    dock.className = 'mm-cart-dock';
+    dock.setAttribute('aria-label', 'Shopping cart');
+    dock.setAttribute('aria-live', 'polite');
+    dock.innerHTML = '<div class="mm-cart-dock-copy"><span data-cart-dock-summary></span><span class="mm-cart-dock-sub" data-cart-dock-sub></span></div><a href="cart.html">View cart <span aria-hidden="true">&rarr;</span></a>';
+    document.body.appendChild(dock);
+  }
+  const file = location.pathname.split('/').pop() || 'index.html';
+  const hiddenPage = file === 'cart.html' || file === 'product.html' || file === 'checkout-success.html';
+  const quantity = cartQuantity();
+  dock.hidden = hiddenPage || quantity === 0;
+  dock.querySelector('[data-cart-dock-summary]').textContent = `${quantity} ${quantity === 1 ? 'item' : 'items'} | ${money(state.cart.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 1), 0))}`;
+  dock.querySelector('[data-cart-dock-sub]').textContent = 'Your local finds are ready when you are';
+}
+
+function updateCartIndicators() {
+  const quantity = cartQuantity();
+  const cartLink = document.querySelector('.sm-header a[aria-label="Shopping Cart"]');
+  let badge = cartLink?.querySelector('.sm-badge-num');
+  if (quantity && cartLink && !badge) {
+    badge = document.createElement('span');
+    badge.className = 'sm-badge-num';
+    cartLink.appendChild(badge);
+  }
+  if (badge) {
+    badge.textContent = String(quantity);
+    badge.setAttribute('aria-label', `${quantity} items`);
+    badge.hidden = quantity === 0;
+  }
+  updateCartDock();
+}
+
+function productCartCount(productId) {
+  return Number(state.cart.find((item) => String(item.id) === String(productId))?.quantity || 0);
+}
+
+function adjustCartQuantity(product, delta) {
+  if (!product || !delta) return;
+  if (delta > 0) {
+    addToCart(product);
+    return;
+  }
+  const index = state.cart.findIndex((item) => String(item.id) === String(product.id));
+  if (index < 0) return;
+  if (Number(state.cart[index].quantity || 1) <= 1) state.cart.splice(index, 1);
+  else state.cart[index].quantity -= 1;
+  persist();
+  updateCartIndicators();
+  syncProductCardActions(product.id);
+  updatePdpStickyBar();
+}
+
+function updatePdpStickyBar() {
+  const host = document.querySelector('.mm-pdp-sticky-bar');
+  if (!host) return;
+  const id = new URLSearchParams(location.search).get('id');
+  const product = (window.appData?.products || []).find((item) => String(item.id) === String(id));
+  if (!product) return;
+  const count = productCartCount(product.id);
+  const slot = host.querySelector('[data-pdp-sticky-quantity]');
+  if (!slot) return;
+  slot.innerHTML = count
+    ? `<div class="mm-pdp-sticky-stepper"><button type="button" data-pdp-step="-1" aria-label="Decrease quantity">−</button><output aria-live="polite">${count}</output><button type="button" data-pdp-step="1" aria-label="Increase quantity">+</button></div>`
+    : `<button type="button" id="p-sticky-add" class="mm-pdp-sticky-add" ${product.inStock === false ? 'disabled' : ''}>${product.inStock === false ? 'Unavailable' : 'Add to cart'}</button>`;
+}
+
+function productCardAction(product) {
+  const quantity = productCartCount(product.id);
+  if (quantity > 0) return `<div class="mm-card-stepper" role="group" aria-label="${escapeHtml(product.name)} quantity"><button type="button" class="card-qty-btn" data-id="${escapeHtml(product.id)}" data-step="-1" aria-label="Decrease ${escapeHtml(product.name)} quantity">−</button><output aria-live="polite">${quantity}</output><button type="button" class="card-qty-btn" data-id="${escapeHtml(product.id)}" data-step="1" aria-label="Increase ${escapeHtml(product.name)} quantity">+</button></div>`;
+  return `<button class="add-to-cart-btn" type="button" data-id="${escapeHtml(product.id)}" aria-label="Add ${escapeHtml(product.name)} to cart" ${product.inStock === false ? 'disabled' : ''}>${icon('cart')} <span>${product.inStock === false ? 'Unavailable' : 'Add'}</span></button>`;
+}
+
+function syncProductCardActions(productId) {
+  document.querySelectorAll('.mm-card-product[data-product-id]').forEach((card) => {
+    if (String(card.dataset.productId) !== String(productId)) return;
+    const product = (window.appData?.products || []).find((item) => String(item.id) === String(productId));
+    const action = card.querySelector('.mm-card-cta');
+    if (product && action) action.innerHTML = productCardAction(product);
+  });
+}
+
+function initShopperSearch(data) {
+  const nav = document.querySelector('nav.sm-header');
+  const form = document.getElementById('sm-nav-search-form');
+  const input = document.getElementById('sm-nav-search-input');
+  if (!nav || !form || !input || form.dataset.suggestionsReady) return;
+  form.dataset.suggestionsReady = 'true';
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-expanded', 'false');
+  const products = (scoped(data || {}).products || []).slice();
+  const stores = (scoped(data || {}).stores || []).slice();
+  const key = 'mm_recent_searches';
+  const readRecent = () => { try { return JSON.parse(localStorage.getItem(key) || '[]').filter((value) => typeof value === 'string').slice(0, 8); } catch { return []; } };
+  const writeRecent = (query) => {
+    if (!query) return;
+    const recent = [query, ...readRecent().filter((value) => value.toLowerCase() !== query.toLowerCase())].slice(0, 8);
+    try { localStorage.setItem(key, JSON.stringify(recent)); } catch { }
+  };
+  const normalizeSearchText = (value) => String(value || '').toLocaleLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\b([a-z0-9]*[^s\s])s\b/g, '$1').replace(/\s+/g, ' ').trim();
+  const panel = document.createElement('div');
+  panel.id = 'mm-search-suggestions';
+  panel.className = 'mm-search-suggestions';
+  panel.hidden = true;
+  panel.setAttribute('role', 'region');
+  panel.setAttribute('aria-label', 'Search suggestions');
+  nav.appendChild(panel);
+  const close = () => { panel.hidden = true; input.setAttribute('aria-expanded', 'false'); };
+  const submitQuery = (value) => {
+    const query = String(value || '').trim();
+    if (!query) { input.focus(); return; }
+    writeRecent(query);
+    window.location.href = `products.html?${new URLSearchParams({ search: query }).toString()}`;
+  };
+  const syncPanelPosition = () => nav.style.setProperty('--shopper-header-bottom', `${Math.max(0, nav.getBoundingClientRect().bottom)}px`);
+  const paint = () => {
+    const query = input.value.trim();
+    const needle = normalizeSearchText(query);
+    const recent = readRecent();
+    const matchingProducts = query.length >= 2 ? products.filter((product) => normalizeSearchText([product.name, product.brand, product.category, product.storeName].join(' ')).includes(needle)).slice(0, 5) : [];
+    const matchingStores = query.length >= 2 ? stores.filter((store) => normalizeSearchText([store.name, store.category, store.address, store.city].join(' ')).includes(needle)).slice(0, 3) : [];
+    const categories = query.length >= 2 ? [...new Set(products.map((product) => String(product.category || '')).filter((category) => normalizeSearchText(category).includes(needle)))].slice(0, 3) : [];
+    const renderGroup = (label, rows) => rows.length ? `<section class="mm-search-suggestion-group"><p class="mm-search-suggestion-label">${label}</p>${rows.join('')}</section>` : '';
+    const productRows = matchingProducts.map((product) => `<a class="mm-search-suggestion-row" href="product.html?id=${encodeURIComponent(String(product.id))}"><img src="${escapeHtml(product.image || 'assets/media/hero-mall.jpg')}" alt="" loading="lazy"><span class="mm-search-suggestion-copy">${escapeHtml(product.name)}</span><span class="mm-search-suggestion-meta">${money(product.price)}</span></a>`);
+    const storeRows = matchingStores.map((store) => `<a class="mm-search-suggestion-row" href="store.html?id=${encodeURIComponent(String(store.id || store.store_id || ''))}"><img src="${escapeHtml(store.image || store.image_url || 'assets/media/hero-mall.jpg')}" alt="" loading="lazy"><span class="mm-search-suggestion-copy">${escapeHtml(store.name || store.store_name || 'Local store')}</span><span class="mm-search-suggestion-meta">Store</span></a>`);
+    const categoryRows = categories.map((category) => `<a class="mm-search-suggestion-row" href="products.html?${new URLSearchParams({ category }).toString()}"><span aria-hidden="true">Search</span><span class="mm-search-suggestion-copy">${escapeHtml(category)}</span><span class="mm-search-suggestion-meta">Category</span></a>`);
+    if (query.length < 2) {
+      const recentRows = recent.length ? `<div class="mm-search-recent">${recent.map((value) => `<button type="button" data-search-query="${escapeHtml(value)}">${escapeHtml(value)}</button>`).join('')}<button class="mm-search-clear-recent" type="button" data-clear-recent>Clear</button></div>` : '<p class="mm-search-suggestion-meta">Your recent searches will appear here.</p>';
+      const trending = products.slice(0, 4).map((product) => `<button type="button" data-search-query="${escapeHtml(product.name)}">${escapeHtml(product.name)}</button>`);
+      panel.innerHTML = renderGroup('Recent searches', [recentRows]) + renderGroup('Trending near you', [`<div class="mm-search-recent">${trending.join('')}</div>`]);
+    } else {
+      panel.innerHTML = renderGroup('Products', productRows) + renderGroup('Stores', storeRows) + renderGroup('Categories', categoryRows);
+      if (!matchingProducts.length && !matchingStores.length && !categories.length) panel.innerHTML = `<section class="mm-search-suggestion-group"><p class="mm-search-suggestion-label">No quick matches</p><a class="mm-search-suggestion-row" href="products.html?${new URLSearchParams({ search: query }).toString()}"><span aria-hidden="true">⌕</span><span class="mm-search-suggestion-copy">Search all products for “${escapeHtml(query)}”</span><span class="mm-search-suggestion-meta">View results</span></a></section>`;
+    }
+    syncPanelPosition();
+    panel.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+  };
+  form.addEventListener('submit', (event) => { event.preventDefault(); submitQuery(input.value); });
+  input.addEventListener('input', paint);
+  input.addEventListener('focus', paint);
+  input.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); });
+  panel.addEventListener('click', (event) => {
+    const clearButton = event.target.closest('[data-clear-recent]');
+    if (clearButton) { try { localStorage.removeItem(key); } catch { } paint(); return; }
+    const suggestion = event.target.closest('[data-search-query]');
+    if (suggestion) submitQuery(suggestion.getAttribute('data-search-query'));
+  });
+  document.addEventListener('click', (event) => { if (!nav.contains(event.target)) close(); });
+  window.addEventListener('resize', syncPanelPosition, { passive: true });
+  window.addEventListener('scroll', syncPanelPosition, { passive: true });
+  const initialSearch = new URLSearchParams(location.search).get('search');
+  if (initialSearch && location.pathname.endsWith('/products.html')) input.value = initialSearch;
+}
+
 function renderNavbar() {
   const nav = document.querySelector('nav');
   if (!nav) return;
   const file = location.pathname.split('/').pop() || 'index.html';
   const isStoreDirectory = file === 'autoshelf.html' && new URLSearchParams(location.search).get('view') === 'stores';
+  const isShopperPage = isShopperExperiencePage(file);
   const normalizeNavCity = (value) => {
     const city = String(value || '').trim();
     if (!city) return 'Hyderabad';
@@ -618,7 +814,7 @@ function renderNavbar() {
           </a>
           <a href="cart.html" class="sm-action-icon-link" aria-label="Shopping Cart" title="Cart">
             ${icon('cart')}
-            ${state.cart.length > 0 ? `<span class="sm-badge-num">${state.cart.length}</span>` : ''}
+            ${cartQuantity() > 0 ? `<span class="sm-badge-num" aria-label="${cartQuantity()} items">${cartQuantity()}</span>` : ''}
           </a>
           ${state.user ? `
             <div class="sm-account-wrap">
@@ -715,9 +911,9 @@ function renderNavbar() {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
       <span>Home</span>
     </a>
-    <a href="products.html" class="mm-bottom-nav-item ${(file === 'products.html' || file === 'product.html') ? 'active' : ''}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" x2="21" y1="6" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
-      <span>Shop</span>
+    <a href="index.html#shop-categories" class="mm-bottom-nav-item ${file === 'index.html' && location.hash === '#shop-categories' ? 'active' : ''}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      <span>Categories</span>
     </a>
     <a href="deals.html" class="mm-bottom-nav-item ${file === 'deals.html' ? 'active' : ''}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -727,9 +923,9 @@ function renderNavbar() {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18l-1.5-6h-15L3 10Z"/><path d="M5 10v10h14V10M9 20v-6h6v6"/><path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/></svg>
       <span>Stores</span>
     </a>
-    <a href="login.html" class="mm-bottom-nav-item ${file === 'login.html' ? 'active' : ''}">
+    <a href="${state.user ? 'orders.html?view=customer' : `login.html?next=${encodeURIComponent(`${file}${location.search || ''}`)}`}" class="mm-bottom-nav-item ${file === 'login.html' || file === 'orders.html' || file === 'reservations.html' ? 'active' : ''}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-      <span>${state.user ? escapeHtml(String(state.user.name || 'Account').trim().split(/\s+/)[0]) : 'Sign In'}</span>
+      <span>Account</span>
     </a>
   `;
 
@@ -843,30 +1039,11 @@ function renderNavbar() {
     }, () => toast('Location permission denied.', { type: 'bad', title: 'Location' }), { enableHighAccuracy: false, timeout: 12000 });
   });
 
-  // Bind Navbar search form
-  const navSearchForm = nav.querySelector('#sm-nav-search-form');
-  const navSearchInput = nav.querySelector('#sm-nav-search-input');
-  if (navSearchForm && navSearchInput) {
-    navSearchForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const q = String(navSearchInput.value || '').trim();
-      if (!q) { navSearchInput.focus(); return; }
-      if (location.pathname.endsWith('products.html')) {
-        const pageSearch = document.getElementById('product-search-input') || document.getElementById('search-input');
-        if (pageSearch) {
-          pageSearch.value = q;
-          const pageForm = pageSearch.closest('form');
-          if (pageForm?.requestSubmit) pageForm.requestSubmit();
-          else {
-            pageSearch.dispatchEvent(new Event('input', { bubbles: true }));
-            pageForm?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-          }
-          return;
-        }
-      }
-      window.location.href = `products.html?search=${encodeURIComponent(q)}`;
-    });
+  if (isShopperPage) {
+    updateCartIndicators();
+    if (window.appData) initShopperSearch(window.appData);
   }
+
 }
 
 async function trySyncAuthFromLegacyRemote() {
@@ -1068,6 +1245,33 @@ function productCard(p) {
       </div>
     </a>
   `;
+}
+
+function productCard(p) {
+  const discountPct = p.originalPrice > p.price ? Math.round(((p.originalPrice - p.price) / p.originalPrice) * 100) : 0;
+  const wishActive = state.wishlist.some((w) => String(w.id) === String(p.id));
+  const ratingVal = Number(p.rating || p.rating_avg || 0);
+  const storeLabel = escapeHtml(p.storeName || 'Local store');
+  return `
+    <article class="mm-card-product" data-product-id="${escapeHtml(p.id)}">
+      <a href="product.html?id=${encodeURIComponent(String(p.id))}" class="mm-card-media-link" aria-label="View ${escapeHtml(p.name)}">
+        <div class="mm-card-media">
+          ${discountPct > 0 ? `<span class="mm-card-discount-pill">${discountPct}% OFF</span>` : ''}
+          <img src="${escapeHtml(p.image || 'assets/media/hero-mall.jpg')}" alt="${escapeHtml(p.name)}" width="360" height="360" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='assets/media/hero-mall.jpg'" />
+        </div>
+      </a>
+      <button class="mm-card-wish-btn wishlist-toggle ${wishActive ? 'active' : ''}" type="button" aria-pressed="${wishActive ? 'true' : 'false'}" aria-label="${wishActive ? 'Remove from wishlist' : 'Save to wishlist'}: ${escapeHtml(p.name)}" data-id="${escapeHtml(p.id)}">${icon('heart')}</button>
+      <div class="mm-card-body">
+        <div class="mm-card-store-line" title="${storeLabel}">${icon('pin')}<span>${storeLabel}</span></div>
+        <a href="product.html?id=${encodeURIComponent(String(p.id))}" class="mm-card-name-link"><h3 class="mm-card-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</h3></a>
+        <div class="mm-card-price-row">
+          <div class="mm-card-price-wrap"><span class="mm-card-current-price">${money(p.price)}</span>${p.originalPrice > p.price ? `<span class="mm-card-mrp-price">${money(p.originalPrice)}</span>` : ''}</div>
+          ${discountPct > 0 ? `<span class="mm-card-discount-text">${discountPct}% off</span>` : ''}
+        </div>
+        ${ratingVal > 0 ? `<div class="mm-card-rating-row"><span class="mm-card-rating-chip">${ratingVal.toFixed(1)} rating</span>${p.ratingCount || p.reviewCount ? `<span class="mm-card-rating-count">(${escapeHtml(p.ratingCount || p.reviewCount)} ratings)</span>` : ''}</div>` : ''}
+        <div class="mm-card-cta">${productCardAction(p)}</div>
+      </div>
+    </article>`;
 }
 
 function parseHmsToSeconds(value) {
@@ -1426,7 +1630,9 @@ function addToCart(product) {
     state.cart.push({ id: product.id, name: product.name, price: product.price, image: product.image, quantity: 1, trustKey: trust.key, trustLabel: trust.label, deliveryPromise: trust.promise });
   }
   persist();
-  renderNavbar();
+  updateCartIndicators();
+  syncProductCardActions(product.id);
+  updatePdpStickyBar();
 }
 
 function toggleWishlist(product) {
@@ -1569,10 +1775,12 @@ function renderRecentlyViewedRail(allProducts) {
   const products = Array.isArray(allProducts) ? allProducts : [];
   const items = ids.map((x) => products.find((p) => String(p.id) === String(x.id))).filter(Boolean).slice(0, 12);
   if (!items.length) {
-    rail.className = 'block';
-    rail.innerHTML = `<div class="mm-card mm-card-pad w-full"><p class="font-extrabold">No history yet</p><p class="mm-page-sub">Open a product and it will appear here.</p></div>`;
+    const section = rail.closest('section');
+    if (section) section.hidden = true;
     return;
   }
+  const section = rail.closest('section');
+  if (section) section.hidden = false;
   rail.className = 'product-grid';
   rail.innerHTML = items.map(productCard).join('');
 }
@@ -1580,6 +1788,8 @@ function renderRecentlyViewedRail(allProducts) {
 function removeFromCart(index) {
   state.cart.splice(index, 1);
   persist();
+  updateCartIndicators();
+  document.querySelectorAll('.mm-card-product[data-product-id]').forEach((card) => syncProductCardActions(card.dataset.productId));
 }
 
 function renderIndex(data) {
@@ -1592,6 +1802,19 @@ function renderIndex(data) {
   const smartMallProducts = displayProducts.filter((product) => product.virtualSource || String(product.mallId || '') === 'smartmall-local-stores' || !String(product.mallId || '').trim());
   const visibleStores = displayStores.length ? displayStores : smartMallStores;
   const visibleProducts = displayProducts.length ? displayProducts : smartMallProducts;
+  const popularSearches = new Map();
+  visibleProducts.forEach((product) => {
+    const category = String(product.category || '').trim();
+    if (category) popularSearches.set(category, (popularSearches.get(category) || 0) + 1);
+  });
+  const popularSearchHost = el('hero-popular-searches');
+  if (popularSearchHost) {
+    const categories = [...popularSearches.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5);
+    popularSearchHost.hidden = categories.length === 0;
+    popularSearchHost.innerHTML = categories.length
+      ? `<span class="font-semibold text-slate-300">Popular categories:</span>${categories.map(([category]) => `<a href="products.html?${new URLSearchParams({ category }).toString()}" class="rounded-full bg-white/10 px-3 py-1 text-xs text-slate-100 transition hover:bg-white/20">${escapeHtml(category)}</a>`).join('')}`
+      : '';
+  }
   const heroSearch = el('search-hero');
   const heroForm = heroSearch?.closest('form');
   if (heroForm && !heroForm.dataset.boundSearch) {
@@ -1621,6 +1844,8 @@ function renderIndex(data) {
     `).join('');
   }
   if (el('malls-near-list')) {
+    const mallsSection = el('malls-near-list').closest('section');
+    if (mallsSection) mallsSection.hidden = !displayMalls.length;
     el('malls-near-list').innerHTML = displayMalls.length ? displayMalls.slice(0, 4).map((m) => `
       <a class="mm-mall-card" href="mall.html?id=${encodeURIComponent(String(m.id))}">
         <div class="mm-mall-image"><img src="${escapeHtml(m.image || 'assets/media/hero-mall.jpg')}" alt="${escapeHtml(m.name)}" loading="lazy" decoding="async" /></div>
@@ -1630,27 +1855,40 @@ function renderIndex(data) {
   }
   if (el('flash-deals-list')) {
     const deals = Array.isArray(s.flashDeals) ? s.flashDeals : [];
+    const dealsSection = el('flash-deals-list').closest('section');
+    if (dealsSection) dealsSection.hidden = deals.length === 0;
     el('flash-deals-list').innerHTML = deals.slice(0, 3).map(flashDealCard).join('');
     bindFlashCountdown();
   }
   if (el('top-deals-rail')) {
-    const deals = (displayProducts || []).filter((p) => Number(p.originalPrice || 0) > Number(p.price || 0)).slice(0, 8);
-    const targetDeals = deals.length ? deals : (displayProducts || []).slice(0, 8);
-    el('top-deals-rail').innerHTML = targetDeals.map(productCard).join('');
+    const usedIds = new Set((visibleProducts || []).slice(0, 8).map((product) => String(product.id)));
+    const deals = (displayProducts || []).filter((p) => !usedIds.has(String(p.id)) && Number(p.originalPrice || 0) > Number(p.price || 0)).slice(0, 8);
+    const dealsSection = el('top-deals-rail').closest('section');
+    if (dealsSection) dealsSection.hidden = deals.length === 0;
+    el('top-deals-rail').innerHTML = deals.map(productCard).join('');
+    el('top-deals-rail').classList.add('home-product-rail');
   }
   if (el('categories-list')) {
-    const counts = new Map((displayCategories || []).map((c) => [c.name, c.count]));
-    const ordered = [
-      'Fashion',
-      'Electronics',
-      'Beauty',
-      'Sports',
-      'Home & Living',
-      'Books',
-      'Kids',
-      'Food & Dining'
-    ].map((name) => ({ name, count: counts.get(name) || 0 }));
+    const categoryCounts = new Map();
+    (visibleProducts || []).forEach((product) => {
+      const name = String(product.category || '').trim();
+      if (name) categoryCounts.set(name, (categoryCounts.get(name) || 0) + 1);
+    });
+    (displayCategories || []).forEach((category) => {
+      const name = String(category.name || '').trim();
+      if (name && !categoryCounts.has(name) && Number(category.count || 0) > 0) categoryCounts.set(name, Number(category.count));
+    });
+    const preferredOrder = ['Fashion', 'Electronics', 'Beauty', 'Sports', 'Home & Living', 'Books', 'Kids', 'Food & Dining'];
+    const ordered = [...categoryCounts.entries()]
+      .sort((a, b) => {
+        const ai = preferredOrder.indexOf(a[0]); const bi = preferredOrder.indexOf(b[0]);
+        return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || a[0].localeCompare(b[0]);
+      })
+      .slice(0, 8)
+      .map(([name, count]) => ({ name, count }));
     el('categories-list').innerHTML = ordered.map(categoryCard).join('');
+    const categoriesSection = el('categories-list').closest('section');
+    if (categoriesSection) categoriesSection.hidden = ordered.length === 0;
   }
   bindPriceComparison(displayProducts || []);
   if (el('malls-list')) {
@@ -1680,8 +1918,7 @@ function renderIndex(data) {
           <div class="flex items-center justify-between gap-2">
             <div class="mb-2"><span class="text-lg font-extrabold text-slate-900">${itemCount || Number(store.productCount || 0)} items</span></div>
             <div class="text-right text-xs font-semibold text-slate-600">
-              <span>4.9 ★</span>
-              <span class="block text-[10px] font-medium text-amber-600">Verified Seller</span>
+              <span>${escapeHtml(store.verificationStatus || 'Local seller')}</span>
             </div>
           </div>
           <div class="sm-trust-line">
@@ -1697,18 +1934,41 @@ function renderIndex(data) {
       </div>
     `;
   ['smartmall-stores-list', 'mallmaze-stores-list'].forEach((id) => {
-    if (el(id)) el(id).innerHTML = storeListHtml;
+    if (el(id)) {
+      el(id).innerHTML = storeListHtml;
+      if (id === 'mallmaze-stores-list' && el(id).closest('section')) el(id).closest('section').hidden = visibleStores.length === 0;
+    }
   });
   const productListHtml = visibleProducts.length ? visibleProducts.slice(0, 12).map(productCard).join('') : `
       <div class="rounded-2xl border border-dashed border-border bg-muted p-6 text-sm text-muted-foreground">
         Products uploaded inside local stores will appear here.
       </div>
     `;
+  const recommended = visibleProducts.slice(0, 8);
+  const recommendedIds = new Set(recommended.map((product) => String(product.id)));
+  const dealPicks = visibleProducts.filter((product) => !recommendedIds.has(String(product.id)) && Number(product.originalPrice || 0) > Number(product.price || 0)).slice(0, 8);
+  const consumedIds = new Set([...recommendedIds, ...dealPicks.map((product) => String(product.id))]);
+  const bestSellers = visibleProducts.filter((product) => !consumedIds.has(String(product.id))).slice(0, 10);
   ['smartmall-products-list', 'mallmaze-products-list'].forEach((id) => {
-    if (el(id)) el(id).innerHTML = productListHtml;
+    if (!el(id)) return;
+    el(id).innerHTML = recommended.length ? recommended.map(productCard).join('') : productListHtml;
+    el(id).classList.add('home-product-rail');
+    if (id === 'mallmaze-products-list' && el(id).closest('section')) el(id).closest('section').hidden = recommended.length === 0;
   });
-  if (el('products-list')) el('products-list').innerHTML = displayProducts.slice(0, 10).map(productCard).join('');
-  if (el('top-deals-list')) el('top-deals-list').innerHTML = displayProducts.filter((p) => p.originalPrice > p.price).slice(0, 8).map(productCard).join('');
+  if (el('products-list')) {
+    el('products-list').innerHTML = bestSellers.length ? bestSellers.map(productCard).join('') : '';
+    el('products-list').classList.add('home-product-rail');
+    if (el('products-list').closest('section')) el('products-list').closest('section').hidden = bestSellers.length === 0;
+  }
+  if (el('top-deals-rail')) {
+    el('top-deals-rail').innerHTML = dealPicks.map(productCard).join('');
+    if (el('top-deals-rail').closest('section')) el('top-deals-rail').closest('section').hidden = dealPicks.length === 0;
+  }
+  if (el('top-deals-list')) el('top-deals-list').innerHTML = dealPicks.map(productCard).join('');
+  document.querySelector('.spc-wrap')?.closest('section')?.setAttribute('hidden', '');
+  document.querySelector('.mm-benefits-grid')?.closest('section')?.setAttribute('hidden', '');
+  document.querySelector('.deal-banners-grid')?.closest('section')?.setAttribute('hidden', '');
+  document.querySelector('.partner-cta-section')?.classList.add('mm-partner-footer');
   renderRecentlyViewedRail(displayProducts || []);
 }
 
@@ -2007,6 +2267,9 @@ function renderProductDetail(data) {
   const discountPct = p.originalPrice > p.price ? Math.round(((p.originalPrice - p.price) / p.originalPrice) * 100) : 0;
   const wishActive = state.wishlist.some((w) => w.id === p.id);
   const trust = trustForProduct(p);
+  const productImages = [...new Set([p.image, ...(Array.isArray(p.images) ? p.images : [])].filter(Boolean))].slice(0, 4);
+  const rating = Number(p.rating || p.rating_avg || 0);
+  const stock = productStockCount(p);
   const deliverCity = cityOf(state.location || '') || String(state.location || 'Hyderabad');
   const etaText = (() => {
     const raw = String(p.deliveryTime || '').trim();
@@ -2019,32 +2282,27 @@ function renderProductDetail(data) {
   container.innerHTML = `
     <div class="mm-pdp">
       <div class="mm-pdp-media">
-        <img src="${p.image}" alt="${escapeHtml(p.name)}" loading="lazy" />
+        <img id="pdp-main-image" src="${escapeHtml(productImages[0] || 'assets/media/hero-mall.jpg')}" alt="${escapeHtml(p.name)}" width="720" height="720" loading="eager" decoding="async" onerror="this.onerror=null;this.src='assets/media/hero-mall.jpg'" />
         <div class="p-3 border-t border-border bg-card">
           <div class="flex gap-2 overflow-x-auto">
-            ${[p.image, p.image, p.image].map((src, idx) => `
-              <button type="button" class="shrink-0 rounded-xl border border-border bg-muted overflow-hidden w-[72px] h-[72px]" data-mm-thumb="${idx}">
-                <img src="${src}" alt="${escapeHtml(p.name)} thumbnail ${idx + 1}" class="w-full h-full object-cover" loading="lazy" />
+            ${productImages.map((src, idx) => `
+              <button type="button" class="shrink-0 rounded-xl border border-border bg-muted overflow-hidden w-[64px] h-[64px]" data-mm-thumb="${idx}" aria-label="Show product image ${idx + 1}">
+                <img src="${escapeHtml(src)}" alt="" class="w-full h-full object-contain" loading="lazy" />
               </button>
             `).join('')}
           </div>
         </div>
       </div>
       <div class="mm-pdp-buy">
-        <p class="text-sm text-muted-foreground mb-1">${p.storeName} . ${p.mallName}</p>
-        <h1 class="text-3xl font-bold mb-2">${p.name}</h1>
+        <p class="text-sm text-muted-foreground mb-1">${escapeHtml(p.storeName || 'Local store')}${p.mallName ? ` · ${escapeHtml(p.mallName)}` : ''}</p>
+        <h1 class="text-3xl font-bold mb-2">${escapeHtml(p.name)}</h1>
+        ${rating > 0 ? `<div class="mm-pdp-rating"><span class="mm-pdp-rating-pill">${rating.toFixed(1)} ★</span><span>${p.ratingCount || p.reviewCount ? `${escapeHtml(p.ratingCount || p.reviewCount)} ratings` : 'Customer rating'}</span></div>` : ''}
         <div class="sm-pdp-trust trust-${trust.tone}">
           <div class="sm-pdp-trust-head">
             ${trustBadge(trust)}
             <span>${escapeHtml(trust.action)}</span>
           </div>
           <p>${escapeHtml(trust.promise)} through ${escapeHtml(trust.source)}.</p>
-          <div class="sm-trust-formula">
-            <span>${trust.stockCount} stock</span>
-            <span>${trust.reservations} reserved</span>
-            <span>${trust.buffer} buffer</span>
-            <span>${trust.sellableStock} sellable</span>
-          </div>
         </div>
         <div class="mm-pdp-row">
           <div class="mm-pdp-price">${money(p.price)}</div>
@@ -2065,23 +2323,23 @@ function renderProductDetail(data) {
           </div>
         ` : ''}
         <div class="mm-pdp-cta">
-          <button id="p-add" class="mm-btn primary" ${p.inStock ? '' : 'disabled'}>${p.inStock ? 'Add to Cart' : 'Out of stock'}</button>
-          <button id="p-buy" class="mm-btn outline" ${p.inStock ? '' : 'disabled'}>${p.inStock ? 'Buy & Deliver' : 'Unavailable'}</button>
+          <button id="p-add" class="mm-btn primary" ${p.inStock ? '' : 'disabled'}>${p.inStock ? 'Add to cart' : 'Unavailable'}</button>
+          <button id="p-buy" class="mm-btn outline" ${p.inStock ? '' : 'disabled'}>${p.inStock ? 'Buy now' : 'Unavailable'}</button>
           <button id="p-reserve" class="mm-btn outline" ${p.inStock ? '' : 'disabled'}>Reserve at Store</button>
           <button id="p-wish" class="mm-btn outline">${wishActive ? 'Saved' : 'Save'}</button>
         </div>
         <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm">
-          <div class="rounded-xl border border-border bg-card p-3"><p class="font-extrabold">Availability truth</p><p class="text-xs text-muted-foreground mt-1">${escapeHtml(trust.label)} shown before checkout</p></div>
-          <div class="rounded-xl border border-border bg-card p-3"><p class="font-extrabold">Easy returns</p><p class="text-xs text-muted-foreground mt-1">Create ticket from Orders</p></div>
-          <div class="rounded-xl border border-border bg-card p-3"><p class="font-extrabold">Secure checkout</p><p class="text-xs text-muted-foreground mt-1">Razorpay order verification</p></div>
+          <div class="mm-pdp-detail-card"><p class="font-extrabold">Store availability</p><p class="text-xs text-muted-foreground mt-1">${stock > 0 ? 'Available from this local seller' : 'Check back for availability'}</p></div>
+          <div class="mm-pdp-detail-card"><p class="font-extrabold">Order support</p><p class="text-xs text-muted-foreground mt-1">Get help from your orders page.</p></div>
+          <div class="mm-pdp-detail-card"><p class="font-extrabold">Secure checkout</p><p class="text-xs text-muted-foreground mt-1">Choose an available payment option at checkout.</p></div>
         </div>
         <div class="mt-4 grid gap-3">
           <div class="rounded-xl border border-border bg-muted p-4 text-sm">
             <p class="font-semibold mb-2">Why this is a great deal</p>
             <ul class="list-disc pl-4 space-y-1 text-muted-foreground">
               ${discountPct ? `<li>Save ${discountPct}% vs original price</li>` : `<li>Top pick from ${escapeHtml(p.storeName || 'store')}</li>`}
-              <li>${productStockCount(p) > 0 ? `${productStockCount(p)} units tracked before buffers` : 'Currently out of stock'}</li>
-              <li>Trusted mall inventory</li>
+              <li>${stock > 0 ? 'Available from a nearby local seller' : 'Currently unavailable'}</li>
+              <li>Shop directly from ${escapeHtml(p.storeName || 'this store')}</li>
             </ul>
           </div>
           <div class="rounded-xl border border-border bg-card p-4 text-sm">
@@ -2098,6 +2356,25 @@ function renderProductDetail(data) {
       </div>
     </div>
   `;
+  const stickyBar = document.createElement('div');
+  stickyBar.className = 'mm-pdp-sticky-bar';
+  stickyBar.innerHTML = `<div data-pdp-sticky-quantity></div><button type="button" id="p-sticky-buy" class="mm-pdp-sticky-buy" ${p.inStock ? '' : 'disabled'}>${p.inStock ? 'Buy now' : 'Unavailable'}</button>`;
+  container.appendChild(stickyBar);
+  const shopperMeta = container.querySelector('.mm-pdp-meta');
+  if (shopperMeta) shopperMeta.innerHTML = `${rating > 0 ? `<span class="mm-pdp-rating-pill">${rating.toFixed(1)} ★</span> · ` : ''}<span>${stock > 0 ? (stock <= 3 ? `Only ${stock} left` : 'In stock') : 'Currently unavailable'}</span> · Deliver to <b>${escapeHtml(deliverCity)}</b> · <b>${escapeHtml(etaText)}</b>`;
+  container.querySelector('.sm-pdp-trust')?.setAttribute('hidden', '');
+  updatePdpStickyBar();
+  stickyBar.addEventListener('click', (event) => {
+    const stepButton = event.target.closest('[data-pdp-step]');
+    if (stepButton) { adjustCartQuantity(p, Number(stepButton.dataset.pdpStep || 0)); return; }
+    if (event.target.closest('#p-sticky-add')) { addToCart(p); toast('Added to cart', { type: 'ok', title: 'Cart' }); }
+    if (event.target.closest('#p-sticky-buy')) { addToCart(p); window.location.href = 'cart.html'; }
+  });
+  container.querySelectorAll('[data-mm-thumb]').forEach((button, index) => button.addEventListener('click', () => {
+    const image = container.querySelector('#pdp-main-image');
+    if (image && productImages[index]) image.src = productImages[index];
+    container.querySelectorAll('[data-mm-thumb]').forEach((item) => item.classList.toggle('is-active', item === button));
+  }));
   el('p-add')?.addEventListener('click', () => { addToCart(p); toast('Added to cart', { type: 'ok', title: 'Cart' }); });
   el('p-buy')?.addEventListener('click', () => {
     addToCart(p);
@@ -2586,9 +2863,8 @@ function renderCart() {
   const couponsKey = 'mm_coupons';
   const coupon = (() => { try { return JSON.parse(localStorage.getItem(couponsKey) || '{}'); } catch { return {}; } })();
   const available = [
-    { code: 'FIRST50', title: 'FIRST50', desc: 'Rs 50 off on orders above Rs 499', min: 499, flat: 50 },
-    { code: 'SAVE10', title: 'SAVE10', desc: '10% off up to Rs 120', min: 999, pct: 10, cap: 120 },
-    { code: 'FREESHIP', title: 'FREESHIP', desc: 'No delivery fee (demo)', min: 299, flat: 0 }
+    { code: 'FIRST50', title: 'FIRST50', desc: `${money(50)} off on orders above ${money(499)}`, min: 499, flat: 50 },
+    { code: 'SAVE10', title: 'SAVE10', desc: `10% off up to ${money(120)}`, min: 999, pct: 10, cap: 120 }
   ];
   const addrKey = 'mm_delivery_address';
   const addrBookKey = 'mm_address_book';
@@ -2598,8 +2874,8 @@ function renderCart() {
   const addr = selected || (() => { try { return JSON.parse(localStorage.getItem(addrKey) || '{}'); } catch { return {}; } })();
   const applyCoupon = (code) => {
     const c = available.find((x) => x.code === code) || null;
-    if (!c) return { code: '', off: 0 };
-    if (grand < c.min) return { code: c.code, off: 0, err: `Add ${money(c.min - grand)} more to use ${c.code}.` };
+    if (!c) return { code: '', off: 0, err: 'This offer is no longer available.' };
+    if (total < c.min) return { code: '', off: 0, err: `Add ${money(c.min - total)} more to unlock ${c.code}.` };
     if (c.flat != null) return { code: c.code, off: Number(c.flat || 0) };
     if (c.pct != null) return { code: c.code, off: Math.min(Number(c.cap || 999999), Math.round((grand * Number(c.pct || 0)) / 100)) };
     return { code: c.code, off: 0 };
@@ -2683,8 +2959,8 @@ function renderCart() {
                 <div class="flex items-center gap-2.5">
                   <input type="radio" name="delivery_speed" value="zepto_flash" ${currentSpeed === 'zepto_flash' ? 'checked' : ''} onchange="localStorage.setItem('mm_delivery_speed', 'zepto_flash'); renderCart();" class="accent-emerald-600">
                   <div>
-                    <div class="text-xs font-bold text-slate-900 flex items-center gap-1">⚡ Zepto Flash (5–15 Mins) <span class="bg-emerald-100 text-emerald-800 text-[10px] px-1.5 py-0.5 rounded-full font-bold">Fastest</span></div>
-                    <div class="text-[11px] text-slate-500">Dedicated local shelf EV runner direct to doorstep</div>
+                    <div class="text-xs font-bold text-slate-900 flex items-center gap-1">Express Delivery <span class="bg-emerald-100 text-emerald-800 text-[10px] px-1.5 py-0.5 rounded-full font-bold">Fastest</span></div>
+                    <div class="text-[11px] text-slate-500">Priority delivery from a nearby store</div>
                   </div>
                 </div>
                 <div class="text-xs font-extrabold text-emerald-700">₹29</div>
@@ -2694,8 +2970,8 @@ function renderCart() {
                 <div class="flex items-center gap-2.5">
                   <input type="radio" name="delivery_speed" value="rapid_hyperlocal" ${currentSpeed === 'rapid_hyperlocal' ? 'checked' : ''} onchange="localStorage.setItem('mm_delivery_speed', 'rapid_hyperlocal'); renderCart();" class="accent-sky-600">
                   <div>
-                    <div class="text-xs font-bold text-slate-900">🚀 Rapid Local (30–45 Mins)</div>
-                    <div class="text-[11px] text-slate-500">Shadowfax / Dunzo Express Local Fleet</div>
+                    <div class="text-xs font-bold text-slate-900">Priority Local Delivery</div>
+                    <div class="text-[11px] text-slate-500">Tracked delivery from a nearby store</div>
                   </div>
                 </div>
                 <div class="text-xs font-extrabold text-sky-700">₹39</div>
@@ -2705,8 +2981,8 @@ function renderCart() {
                 <div class="flex items-center gap-2.5">
                   <input type="radio" name="delivery_speed" value="standard_surface" ${currentSpeed === 'standard_surface' ? 'checked' : ''} onchange="localStorage.setItem('mm_delivery_speed', 'standard_surface'); renderCart();" class="accent-indigo-600">
                   <div>
-                    <div class="text-xs font-bold text-slate-900">🚚 Standard Domestic (2–3 Days)</div>
-                    <div class="text-[11px] text-slate-500">Delhivery Surface / DTDC (Amazon Speed)</div>
+                    <div class="text-xs font-bold text-slate-900">Standard Delivery</div>
+                    <div class="text-[11px] text-slate-500">Tracked delivery to your address</div>
                   </div>
                 </div>
                 <div class="text-xs font-extrabold text-indigo-700">${total > 499 ? '<span class="text-emerald-600">FREE</span>' : '₹45'}</div>
@@ -2721,17 +2997,18 @@ function renderCart() {
           </div>
           <div class="grid gap-2">
             ${available.map((c) => `
-              <button type="button" class="w-full text-left rounded-xl border border-border bg-card p-3 hover:bg-muted" data-coupon="${c.code}">
+              <button type="button" class="w-full text-left rounded-xl border border-border bg-card p-3 hover:bg-muted" data-coupon="${c.code}" ${total < c.min ? 'disabled aria-disabled="true"' : ''}>
                 <div class="flex items-start justify-between gap-3">
                   <div class="min-w-0">
                     <p class="font-extrabold">${c.title}</p>
                     <p class="text-xs text-muted-foreground mt-1">${c.desc}</p>
+                    ${total < c.min ? `<p class="text-xs font-semibold text-slate-500 mt-1">Add ${money(c.min - total)} more to unlock</p>` : ''}
                   </div>
-                  <span class="text-xs font-extrabold text-primary">Apply</span>
+                  <span class="text-xs font-extrabold ${total < c.min ? 'text-slate-400' : 'text-primary'}">${total < c.min ? 'Locked' : 'Apply'}</span>
                 </div>
               </button>
             `).join('')}
-            ${applied?.code ? `<button type="button" id="coupon-remove" class="rounded-xl border px-4 py-2 text-sm font-semibold hover:bg-muted">Remove coupon (${escapeHtml(applied.code)})</button>` : ''}
+            ${coupon?.code ? `<button type="button" id="coupon-remove" class="rounded-xl border px-4 py-2 text-sm font-semibold hover:bg-muted">Remove coupon (${escapeHtml(coupon.code)})</button>` : ''}
             ${applied?.err ? `<p class="text-xs text-rose-600 font-semibold">${escapeHtml(applied.err)}</p>` : ''}
           </div>
         </div>
@@ -2882,6 +3159,8 @@ function renderCart() {
 
   container.querySelectorAll('[data-coupon]').forEach((b) => b.addEventListener('click', () => {
     const code = String(b.getAttribute('data-coupon') || '');
+    const result = applyCoupon(code);
+    if (result.err) { toast(result.err, { type: 'bad', title: 'Offer' }); return; }
     localStorage.setItem(couponsKey, JSON.stringify({ code }));
     toast(`Coupon applied: ${code}`, { type: 'ok', title: 'Coupon' });
     renderCart();
@@ -3423,7 +3702,7 @@ function renderLogin() {
             By continuing, you agree to MallMaze’s <a href="support.html">Conditions of Use</a> and <a href="support.html">Privacy Notice</a>.
           </p>
 
-          <details class="mm-auth-help">
+          <details class="mm-auth-help mm-auth-demo-panel">
             <summary>Need help or quick demo sign-in?</summary>
             <p class="mm-auth-hint mt-2">Explore dashboards instantly with a pre-verified demo account:</p>
             <div class="mm-auth-demo-grid">
@@ -8569,11 +8848,13 @@ async function init() {
     state.location = 'Hyderabad';
     write(STORAGE_KEYS.location, state.location);
   }
+  const shopperExperience = enableShopperExperience(location.pathname.split('/').pop() || 'index.html');
   renderNavbar();
-  initRagCopilot();
+  if (!shopperExperience) initRagCopilot();
 
 
   window.appData = await loadAppData();
+  if (shopperExperience) initShopperSearch(window.appData);
 
   // PWA: register service worker for offline caching
   try {
@@ -8706,6 +8987,27 @@ async function init() {
       if (label) label.textContent = oldText || 'Add to Cart';
     }, 1200);
     toast('Added to cart', { type: 'ok', title: 'Cart' });
+  });
+  document.addEventListener('click', (e) => {
+    const button = e.target.closest('.card-qty-btn');
+    if (!button) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const productId = button.getAttribute('data-id');
+    const step = Number(button.getAttribute('data-step') || 0);
+    const cartIndex = state.cart.findIndex((item) => String(item.id) === String(productId));
+    if (step > 0) {
+      const product = (window.appData?.products || []).find((item) => String(item.id) === String(productId));
+      if (product?.inStock) addToCart(product);
+    } else if (cartIndex >= 0) {
+      const item = state.cart[cartIndex];
+      if (Number(item.quantity || 1) <= 1) state.cart.splice(cartIndex, 1);
+      else item.quantity -= 1;
+      persist();
+      updateCartIndicators();
+      syncProductCardActions(productId);
+    }
+    try { navigator.vibrate?.(10); } catch { }
   });
   document.addEventListener('click', (e) => {
     const w = e.target.closest('.wishlist-toggle');

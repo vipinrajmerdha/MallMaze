@@ -1,4 +1,4 @@
-const CACHE = 'mallmaze-static-v23';
+const CACHE = 'mallmaze-static-v24';
 
 const ASSETS = [
   '/',
@@ -23,9 +23,11 @@ const ASSETS = [
   '/verify-receipt.html',
   '/sw-reset.html',
   '/offline.html',
-  '/assets/js/main.js?v=marketplace-20261209-3',
+  '/assets/js/main.js?v=marketplace-20261209-4',
+  '/assets/css/tokens.css?v=ux-20261209-1',
+  '/assets/css/shopper-experience.css?v=ux-20261209-1',
   '/assets/css/shop-ux.css?v=marketplace-20261209-4',
-  '/assets/js/product-search.js?v=marketplace-20261209-2',
+  '/assets/js/product-search.js?v=marketplace-20261209-3',
   '/assets/js/storefront-pages.js?v=marketplace-20261209-2',
   '/assets/css/storefront-ux.css?v=marketplace-20261209-2',
   '/assets/css/home-refresh.css?v=marketplace-20261209-8',

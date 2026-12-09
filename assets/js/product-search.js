@@ -17,6 +17,9 @@
     const brand = String(product.brand || product.brand_name || product.manufacturer || '').trim();
     return brand || 'Local brands';
   }
+  function normalizeSearchText(value) {
+    return String(value == null ? '' : value).toLocaleLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\b([a-z0-9]*[^s\s])s\b/g, '$1').replace(/\s+/g, ' ').trim();
+  }
   function normalizeProduct(product) {
     const stockCount = Number(product.stockCount != null ? product.stockCount : (product.stock_qty != null ? product.stock_qty : (product.inStock ? 1 : 0)));
     return Object.assign({}, product, {
@@ -24,7 +27,7 @@
       category: String(product.category || 'Other').trim(),
       price: Number(product.price || product.price_inr || 0),
       originalPrice: Number(product.originalPrice || product.original_price_inr || product.price || 0),
-      rating: Number(product.rating || product.rating_avg || 4.5),
+      rating: Number(product.rating || product.rating_avg || 0),
       stockCount: stockCount,
       inStock: stockCount > 0
     });
@@ -119,9 +122,9 @@
       badge.hidden = count === 0;
     }
     function matches(product, filters) {
-      const query = filters.search.trim().toLocaleLowerCase();
+      const query = normalizeSearchText(filters.search);
       if (query) {
-        const haystack = [product.name, product.brand, product.category, product.storeName, product.mallName, product.badge].join(' ').toLocaleLowerCase();
+        const haystack = normalizeSearchText([product.name, product.brand, product.category, product.storeName, product.mallName, product.badge].join(' '));
         if (!haystack.includes(query)) return false;
       }
       if (filters.category && product.category !== filters.category) return false;
