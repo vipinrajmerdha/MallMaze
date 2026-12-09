@@ -645,7 +645,7 @@ function renderNavbar() {
         ${navItem('index.html', 'Home', file === 'index.html')}
         ${navItem('products.html', 'Shop', file === 'products.html' || file === 'product.html')}
         ${navItem('deals.html', 'Deals', file === 'deals.html')}
-        ${navItem('autoshelf.html#created-stores', 'Local Stores', file === 'autoshelf.html' || file === 'store.html')}
+        ${navItem('autoshelf.html?view=stores', 'Local Stores', file === 'autoshelf.html' || file === 'store.html')}
         ${navItem('scan.html', 'Scan & Go', file === 'scan.html')}
         ${navItem('compare.html', 'Compare Prices', file === 'compare.html')}
       </div>

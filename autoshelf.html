@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="assets/css/styles.css">
     <link rel="stylesheet" href="assets/css/product-camera-studio.css">
     <link rel="stylesheet" href="assets/css/pos-mobile.css">
+    <link rel="stylesheet" href="assets/css/store-directory.css">
     <script src="assets/js/pos-mobile.js"></script>
 
     <!--
@@ -1146,12 +1147,12 @@
         <div class="mm-footer-row">
           <div class="mm-footer-brand">
             <div class="mm-footer-logo">MallMaze</div>
-            <p class="mm-footer-sub">Create local store websites and manage their products, QR, and banners.</p>
+            <p class="mm-footer-sub">Discover verified local shops and products near you.</p>
           </div>
           <div class="mm-footer-links">
-            <a href="autoshelf.html#all-products">Products</a>
-            <a href="autoshelf.html#stores">Stores</a>
-            <a href="autoshelf.html">Local Stores</a>
+            <a href="products.html">Products</a>
+            <a href="autoshelf.html?view=stores">Stores</a>
+            <a href="autoshelf.html?view=create">Register a store</a>
           </div>
         </div>
       </div>
@@ -1161,7 +1162,7 @@
     <script src="assets/js/api-client.js" defer></script>
     <script src="assets/js/runtime-guard.js" defer></script>
     <script src="assets/js/qr.js" defer></script>
-    <script src="assets/js/main.js?v=marketplace-20260614" defer></script>
+    <script src="assets/js/main.js?v=stores-directory-20261209" defer></script>
     <script>
       const STORAGE_KEY = "mm_virtual_stores_v1";
       const APP_MALLS_KEY = "mm_custom_malls";
@@ -2314,6 +2315,65 @@
         });
       }
 
+      function renderStoreDirectory() {
+        document.title = "Local Stores Near You | MallMaze";
+        const stores = readStores().slice().sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+        app.innerHTML = `
+          <main class="sd-page">
+            <div class="sd-shell">
+              <header class="sd-page-head">
+                <div>
+                  <p class="sd-eyebrow">MallMaze local shopping</p>
+                  <h1>Stores near you</h1>
+                  <p class="sd-intro">Explore neighborhood shops and open a storefront to see its products.</p>
+                </div>
+                <a class="sd-register-link" href="autoshelf.html?view=create">Register your store <span aria-hidden="true">→</span></a>
+              </header>
+              <section class="sd-directory" aria-label="Local store directory">
+                <div class="sd-toolbar">
+                  <label class="sd-search-label" for="store-directory-search">Find a store
+                    <input id="store-directory-search" type="search" placeholder="Search by store, category, or location" autocomplete="off" />
+                  </label>
+                  <p class="sd-count" id="store-directory-count">${stores.length} ${stores.length === 1 ? "store" : "stores"}</p>
+                </div>
+                <div class="sd-store-grid" id="store-directory-list">
+                  ${stores.length ? stores.map((store) => {
+                    const category = store.category || "Local shop";
+                    const address = store.address || store.city || store.floor || "Nearby";
+                    const products = (store.products || []).length || Number(store.productCount || 0);
+                    const searchText = [store.name, category, address, store.city].filter(Boolean).join(" ").toLowerCase();
+                    return `<a class="sd-store-card" data-store-card data-search="${escapeHtml(searchText)}" href="${appUrlForStore(store.id)}">
+                      <div class="sd-store-image"><img src="${escapeHtml(store.banner || store.image || fallbackBanner)}" alt="${escapeHtml(store.name || "Local store")}" loading="lazy" decoding="async" /></div>
+                      <div class="sd-store-body">
+                        <span class="sd-store-category">${escapeHtml(category)}</span>
+                        <h2>${escapeHtml(store.name || "Local store")}</h2>
+                        <p class="sd-store-location"><span aria-hidden="true">⌖</span> ${escapeHtml(address)}</p>
+                        <div class="sd-store-meta"><span>${products} ${products === 1 ? "item" : "items"}</span><span class="sd-open-store">Open storefront <span aria-hidden="true">→</span></span></div>
+                      </div>
+                    </a>`;
+                  }).join("") : `<div class="sd-empty"><h2>No stores listed yet</h2><p>New neighborhood storefronts will appear here when they are ready.</p></div>`}
+                </div>
+                <p class="sd-empty sd-filter-empty" id="store-directory-empty" hidden>No stores match that search. Try another name or location.</p>
+              </section>
+            </div>
+          </main>`;
+
+        const search = document.getElementById("store-directory-search");
+        const count = document.getElementById("store-directory-count");
+        const empty = document.getElementById("store-directory-empty");
+        search?.addEventListener("input", () => {
+          const query = search.value.trim().toLowerCase();
+          let visible = 0;
+          document.querySelectorAll("[data-store-card]").forEach((card) => {
+            const matches = !query || (card.dataset.search || "").includes(query);
+            card.hidden = !matches;
+            if (matches) visible += 1;
+          });
+          if (count) count.textContent = `${visible} ${visible === 1 ? "store" : "stores"}`;
+          if (empty) empty.hidden = stores.length === 0 || visible > 0;
+        });
+      }
+
       function renderAutoshelfStorePage(store) {
         const products = store.products || [];
         const featuredProduct = products[0];
@@ -2602,6 +2662,7 @@
 
       const params = new URLSearchParams(window.location.search);
       const storeId = params.get("store");
+      const view = params.get("view");
 
       async function initAutoshelf() {
         app.innerHTML = `
@@ -2619,6 +2680,10 @@
         } catch (error) {
           console.warn("AutoShelf backend hydrate failed; using local cache.", error);
           showToast("Using local AutoShelf cache. Backend sync needs attention.");
+        }
+        if (view === "stores") {
+          renderStoreDirectory();
+          return;
         }
         const activeStore = storeId ? getStoreById(storeId) : null;
         if (storeId && activeStore) {
