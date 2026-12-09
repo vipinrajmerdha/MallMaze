@@ -619,7 +619,7 @@ function renderNavbar() {
                   <p class="sm-account-sub">${escapeHtml(state.user.phone || state.user.email || 'Verified Session')}</p>
                   <span class="sm-account-role">${state.user.role === 'admin' ? 'Platform Admin' : (state.user.role === 'shop' || state.user.role === 'shop_owner') ? 'Store Manager' : 'Shopper'}</span>
                 </div>
-                <a href="my-orders.html" class="sm-account-link" role="menuitem"><span>My Orders</span><span>&rarr;</span></a>
+                <a href="orders.html?view=customer" class="sm-account-link" role="menuitem"><span>My Orders</span><span>&rarr;</span></a>
                 <a href="wishlist.html" class="sm-account-link" role="menuitem"><span>Saved Wishlist</span><span>&rarr;</span></a>
                 <a href="reservations.html" class="sm-account-link" role="menuitem"><span>Store Reservations</span><span>&rarr;</span></a>
                 <a href="notifications.html" class="sm-account-link" role="menuitem"><span>Notifications</span><span>&rarr;</span></a>
@@ -2875,7 +2875,7 @@ function renderCheckoutSuccess() {
   if (!container) return;
   const o = state.orders[0];
   container.innerHTML = `
-    <div class="mm-checkout-success text-center"><div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 text-2xl font-black" aria-hidden="true">✓</div><h1 class="text-3xl font-bold mb-2">Order Confirmed</h1><p class="text-muted-foreground mb-6">Thank you for shopping in ${state.location || 'All India'}.</p>${o ? `<div class="bg-muted rounded-lg p-6 mb-6 mx-auto text-left"><p><span class="font-semibold">Order ID:</span> ${o.id}</p><p><span class="font-semibold">Tracking ID:</span> ${o.trackingId}</p><p><span class="font-semibold">Total:</span> ${money(o.total)}</p></div>` : ''}<div class="mm-checkout-actions flex gap-3 justify-center"><a href="my-orders.html" class="inline-flex px-6 py-2 bg-primary text-white rounded-lg">View Orders</a><a href="index.html" class="inline-flex px-6 py-2 border rounded-lg">Back Home</a></div></div>
+    <div class="mm-checkout-success text-center"><div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 text-2xl font-black" aria-hidden="true">✓</div><h1 class="text-3xl font-bold mb-2">Order Confirmed</h1><p class="text-muted-foreground mb-6">Thank you for shopping in ${state.location || 'All India'}.</p>${o ? `<div class="bg-muted rounded-lg p-6 mb-6 mx-auto text-left"><p><span class="font-semibold">Order ID:</span> ${o.id}</p><p><span class="font-semibold">Tracking ID:</span> ${o.trackingId}</p><p><span class="font-semibold">Total:</span> ${money(o.total)}</p></div>` : ''}<div class="mm-checkout-actions flex gap-3 justify-center"><a href="orders.html?view=customer" class="inline-flex px-6 py-2 bg-primary text-white rounded-lg">View Orders</a><a href="index.html" class="inline-flex px-6 py-2 border rounded-lg">Back Home</a></div></div>
   `;
 }
 
@@ -3027,7 +3027,7 @@ function renderLogin() {
           </div>
 
           <div class="mm-account-quick-grid">
-            <a href="my-orders.html" class="mm-account-quick-card"><span>My Orders</span></a>
+            <a href="orders.html?view=customer" class="mm-account-quick-card"><span>My Orders</span></a>
             <a href="wishlist.html" class="mm-account-quick-card"><span>Wishlist</span></a>
             <a href="notifications.html" class="mm-account-quick-card"><span>Updates</span></a>
           </div>
@@ -4374,7 +4374,7 @@ function renderOrdersLocal() {
     <div class="mm-order-card mm-card mm-card-pad mb-3">
       <div class="mm-order-card-head flex items-start justify-between gap-3">
         <div>
-          <a class="font-extrabold hover:underline" href="my-order.html?id=${encodeURIComponent(String(o.id))}">${o.id}</a>
+          <a class="font-extrabold hover:underline" href="order.html?view=customer&id=${encodeURIComponent(String(o.id))}">${o.id}</a>
           <p class="text-xs text-muted-foreground">${new Date(o.date).toLocaleString()}</p>
         </div>
         <div class="mm-order-actions flex gap-2">
@@ -4506,7 +4506,7 @@ async function renderOrdersLegacyRemote() {
       <div class="mm-order-card mm-card mm-card-pad mb-3">
         <div class="mm-order-card-head flex items-start justify-between gap-3">
           <div>
-            <a class="font-bold hover:underline" href="my-order.html?id=${encodeURIComponent(String(o.id))}">${o.id}</a>
+            <a class="font-bold hover:underline" href="order.html?view=customer&id=${encodeURIComponent(String(o.id))}">${o.id}</a>
             <p class="text-xs text-muted-foreground">${new Date(o.created_at).toLocaleString()}</p>
           </div>
           <div class="mm-order-actions flex gap-2">
@@ -7994,7 +7994,7 @@ async function renderSupportCenter() {
                   <p class="text-sm text-muted-foreground">Type: <b>${escapeHtml(String(t.type || 'other'))}</b>${t.refund_percent != null ? ` · Refund ${Number(t.refund_percent)}%` : ''}</p>
                   <p class="text-sm mt-2">${escapeHtml(String(t.message || ''))}</p>
                   <div class="mt-3 flex flex-wrap gap-2">
-                    ${t.order_id ? `<a class="mm-action mm-action-outline mm-action-sm" href="my-order.html?id=${encodeURIComponent(String(t.order_id))}">View order</a>` : ''}
+                    ${t.order_id ? `<a class="mm-action mm-action-outline mm-action-sm" href="order.html?view=customer&id=${encodeURIComponent(String(t.order_id))}">View order</a>` : ''}
                   </div>
                 </div>
                 <div class="shrink-0">${badge(t.status)}</div>
@@ -8153,7 +8153,7 @@ async function renderNotificationsPage() {
           </div>
           <div class="flex flex-wrap gap-2">
             <button type="button" id="notif-mark-all" class="mm-action mm-action-outline mm-action-sm">Mark all read</button>
-            <a href="my-orders.html" class="mm-action mm-action-ghost mm-action-sm">Orders</a>
+            <a href="orders.html?view=customer" class="mm-action mm-action-ghost mm-action-sm">Orders</a>
             <a href="support.html" class="mm-action mm-action-ghost mm-action-sm">Support</a>
           </div>
         </div>
@@ -8164,7 +8164,7 @@ async function renderNotificationsPage() {
           ${sectionHeader('Order updates', unreadEvents)}
           <div class="space-y-2">
             ${events.map((e) => `
-              <a class="block rounded-xl border border-border bg-card p-3 hover:bg-muted ${isRead('order_events', e.id) ? '' : 'ring-2 ring-amber-200'}" data-mm-type="order_events" data-mm-id="${escapeHtml(String(e.id))}" href="my-order.html?id=${encodeURIComponent(String(e.order_id || ''))}">
+              <a class="block rounded-xl border border-border bg-card p-3 hover:bg-muted ${isRead('order_events', e.id) ? '' : 'ring-2 ring-amber-200'}" data-mm-type="order_events" data-mm-id="${escapeHtml(String(e.id))}" href="order.html?view=customer&id=${encodeURIComponent(String(e.order_id || ''))}">
                 <div class="flex items-start justify-between gap-3">
                   <div class="min-w-0">
                     <p class="font-extrabold truncate">${escapeHtml(String(e.event || '').replace(/_/g, ' '))}</p>
@@ -8596,7 +8596,7 @@ async function init() {
           }
         });
       const authSensitivePages = new Set([
-        'login.html', 'cart.html', 'orders.html', 'order.html', 'my-orders.html', 'my-order.html', 'support.html',
+        'login.html', 'cart.html', 'orders.html', 'order.html', 'support.html',
         'notifications.html', 'reservations.html', 'scan-receipt.html',
         'verify-receipt.html', 'admin-dashboard.html', 'store-dashboard.html', 'register-store.html'
       ]);
@@ -8612,13 +8612,13 @@ async function init() {
     if (file === 'index.html') prefetchPages(['products.html', 'scan.html', 'compare.html', 'autoshelf.html']);
     if (file === 'products.html') prefetchPages(['product.html', 'cart.html', 'compare.html']);
     if (file === 'product.html') prefetchPages(['cart.html', 'compare.html']);
-    if (file === 'my-orders.html') prefetchPages(['my-order.html', 'support.html', 'notifications.html']);
+    if (file === 'orders.html' && new URLSearchParams(location.search).get('view') === 'customer') prefetchPages(['support.html', 'notifications.html']);
     if (file === 'autoshelf.html') prefetchPages(['products.html', 'store-dashboard.html', 'admin-dashboard.html']);
   } catch { }
   // Friendly config guardrails
   try {
     const apiOk = Boolean(window.MM_API?.hasApi?.());
-    const needsApi = ['login.html', 'cart.html', 'orders.html', 'order.html', 'my-orders.html', 'my-order.html', 'support.html', 'notifications.html', 'scan-receipt.html', 'verify-receipt.html', 'admin-dashboard.html', 'store-dashboard.html'].includes(file);
+    const needsApi = ['login.html', 'cart.html', 'orders.html', 'order.html', 'support.html', 'notifications.html', 'scan-receipt.html', 'verify-receipt.html', 'admin-dashboard.html', 'store-dashboard.html'].includes(file);
     if (needsApi && !apiOk) showConfigBanner('Backend API is not configured. Start backend/server.js or set API_BASE_URL.', 'backend/README.md', 'Backend notes');
   } catch { }
   if (file === 'index.html' || file === 'dashboard.html') renderIndex(window.appData);
@@ -8631,8 +8631,8 @@ async function init() {
   else if (file === 'checkout-success.html') renderCheckoutSuccess();
   else if (file === 'login.html') renderLogin();
   else if (file === 'wishlist.html') renderWishlist();
-  else if (file === 'my-orders.html') renderOrders();
-  else if (file === 'my-order.html') await renderOrderDetailPage();
+  else if (file === 'orders.html' && new URLSearchParams(location.search).get('view') === 'customer') renderOrders();
+  else if (file === 'order.html' && new URLSearchParams(location.search).get('view') === 'customer') await renderOrderDetailPage();
   else if (file === 'support.html') await renderSupportCenter();
   else if (file === 'store.html') renderStorePage(window.appData);
   else if (file === 'compare.html') renderComparePage(window.appData);

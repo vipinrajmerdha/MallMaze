@@ -1,18 +1,57 @@
-<!-- Alias to pos-orders.html -->
-<!DOCTYPE html>
-<html>
-<head>
-  <title>MallMaze - Order Details</title>
-  <meta http-equiv="refresh" content="0; url=pos-orders.html">
-  <script>window.location.href = "pos-orders.html";</script>
-
-  <meta name="description" content="MallMaze - Order Details - MallMaze unified local commerce." />
-
-  <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
-
-  <script src="assets/js/api-client.js" defer></script>
-</head>
-<body>
-  <p>Redirecting to <a href="pos-orders.html">MallMaze Order Details</a>...</p>
-</body>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Order Details - MallMaze</title>
+    <meta name="description" content="View your MallMaze order details and delivery progress." />
+    <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
+  </head>
+  <body>
+    <div id="mm-customer-order-shell">
+      <nav></nav>
+      <main class="container mx-auto px-4 mm-page">
+        <a href="orders.html?view=customer" class="inline-flex items-center gap-2 text-sm font-semibold text-blue-700 hover:underline mb-5">&larr; All orders</a>
+        <div id="order-detail" aria-live="polite"></div>
+      </main>
+      <footer class="bg-slate-900 text-white py-8 mt-10">
+        <div class="container mx-auto px-4 flex flex-wrap items-center justify-between gap-4">
+          <span class="font-bold">MallMaze</span>
+          <nav class="flex flex-wrap gap-4 text-sm text-slate-300" aria-label="Footer">
+            <a href="products.html">Shop</a><a href="orders.html?view=customer">My Orders</a><a href="support.html">Support</a>
+          </nav>
+        </div>
+      </footer>
+    </div>
+    <script>
+      (() => {
+        const params = new URLSearchParams(location.search);
+        if (params.get('view') !== 'customer') {
+          location.replace(`pos-orders.html${location.search || ''}`);
+          return;
+        }
+        document.body.classList.add('mm-shopper-order-view');
+        const style = document.createElement('style');
+        style.textContent = `body.mm-shopper-order-view{margin:0;min-height:100vh;background:#f8fafc;color:#0f172a;overflow-x:hidden}body.mm-shopper-order-view #mm-customer-order-shell{min-height:100vh}`;
+        document.head.appendChild(style);
+        ['assets/css/tailwind.css','assets/css/react-styles.css','assets/css/styles.css','assets/css/shop-ux.css?v=shop-ux-20261209-1'].forEach((href) => {
+          const link = document.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = href;
+          document.head.appendChild(link);
+        });
+        const scripts = ['assets/js/config.js','assets/js/api-client.js','assets/js/auth-guard.js','assets/js/runtime-guard.js','assets/js/main.js?v=shop-ux-20261209-3'];
+        const loadNext = (index) => {
+          if (index >= scripts.length) return;
+          const script = document.createElement('script');
+          script.src = scripts[index];
+          script.async = false;
+          if (scripts[index].endsWith('auth-guard.js')) script.setAttribute('data-require-role', 'auth');
+          script.onload = () => loadNext(index + 1);
+          document.body.appendChild(script);
+        };
+        loadNext(0);
+      })();
+    </script>
+  </body>
 </html>

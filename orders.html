@@ -782,6 +782,26 @@
 </head>
 <body>
 
+  <div id="mm-shopper-orders-shell" hidden>
+    <nav></nav>
+    <main class="container mx-auto px-4 mm-page">
+      <header class="mb-6">
+        <p class="text-xs font-bold uppercase tracking-wider text-amber-700">Your account</p>
+        <h1 class="mm-page-title mt-1">My Orders</h1>
+        <p class="mm-page-sub">Review purchases, follow delivery updates, and get help with an order.</p>
+      </header>
+      <div id="orders-container" aria-live="polite"></div>
+    </main>
+    <footer class="bg-slate-900 text-white py-8 mt-10">
+      <div class="container mx-auto px-4 flex flex-wrap items-center justify-between gap-4">
+        <span class="font-bold">MallMaze</span>
+        <nav class="flex flex-wrap gap-4 text-sm text-slate-300" aria-label="Footer">
+          <a href="products.html">Shop</a><a href="autoshelf.html?view=stores">Local stores</a><a href="support.html">Support</a>
+        </nav>
+      </div>
+    </footer>
+  </div>
+
   <div class="app-container">
     <!-- Mobile Bottom Navigation Dock (hidden on desktop via CSS) -->
     <nav class="mobile-bottom-nav" id="mobileBottomNav">
@@ -1992,5 +2012,32 @@
     </div>
   </div>
 
+  <script>
+    (() => {
+      if (new URLSearchParams(location.search).get('view') !== 'customer') return;
+      document.title = 'My Orders - MallMaze';
+      document.body.classList.add('mm-shopper-orders-view');
+      document.getElementById('mm-shopper-orders-shell')?.removeAttribute('hidden');
+      const style = document.createElement('style');
+      style.textContent = `body.mm-shopper-orders-view{display:block!important;align-items:initial!important;justify-content:initial!important;min-height:100vh!important;height:auto!important;max-height:none!important;padding:0!important;overflow-x:hidden!important;overflow-y:auto!important;background:#f8fafc!important;color:#0f172a!important}body.mm-shopper-orders-view .app-container,body.mm-shopper-orders-view .mobile-bottom-nav,body.mm-shopper-orders-view .pos-backdrop{display:none!important;visibility:hidden!important;pointer-events:none!important}body.mm-shopper-orders-view #mm-shopper-orders-shell{display:block!important;max-width:100%;min-height:100vh}`;
+      document.head.appendChild(style);
+      ['assets/css/tailwind.css','assets/css/react-styles.css','assets/css/styles.css','assets/css/shop-ux.css?v=shop-ux-20261209-1'].forEach((href) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = href;
+        document.head.appendChild(link);
+      });
+      const scripts = ['assets/js/runtime-guard.js','assets/js/main.js?v=shop-ux-20261209-3'];
+      const loadNext = (index) => {
+        if (index >= scripts.length) return;
+        const script = document.createElement('script');
+        script.src = scripts[index];
+        script.async = false;
+        script.onload = () => loadNext(index + 1);
+        document.body.appendChild(script);
+      };
+      loadNext(0);
+    })();
+  </script>
 </body>
 </html>
