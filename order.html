@@ -34,19 +34,19 @@
         const style = document.createElement('style');
         style.textContent = `body.mm-shopper-order-view{margin:0;min-height:100vh;background:#f8fafc;color:#0f172a;overflow-x:hidden}body.mm-shopper-order-view #mm-customer-order-shell{min-height:100vh}`;
         document.head.appendChild(style);
-        ['assets/css/tailwind.css','assets/css/react-styles.css','assets/css/styles.css','assets/css/shop-ux.css?v=shop-ux-20261209-2'].forEach((href) => {
+        ['assets/css/tailwind.css','assets/css/react-styles.css','assets/css/styles.css','assets/css/shop-ux.css?v=shop-ux-20261209-3'].forEach((href) => {
           const link = document.createElement('link');
           link.rel = 'stylesheet';
           link.href = href;
           document.head.appendChild(link);
         });
-        const scripts = ['assets/js/config.js','assets/js/api-client.js','assets/js/auth-guard.js','assets/js/runtime-guard.js','assets/js/main.js?v=shop-ux-20261209-3'];
+        const scripts = ['assets/js/config.js','assets/js/api-client.js','assets/js/auth-guard.js?v=auth-copy-20261209-1','assets/js/runtime-guard.js','assets/js/main.js?v=shop-ux-20261209-3'];
         const loadNext = (index) => {
           if (index >= scripts.length) return;
           const script = document.createElement('script');
           script.src = scripts[index];
           script.async = false;
-          if (scripts[index].endsWith('auth-guard.js')) script.setAttribute('data-require-role', 'auth');
+          if (scripts[index].includes('auth-guard.js')) script.setAttribute('data-require-role', 'auth');
           script.onload = () => loadNext(index + 1);
           document.body.appendChild(script);
         };

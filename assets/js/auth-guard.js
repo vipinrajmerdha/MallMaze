@@ -42,7 +42,7 @@
     if (!window.MM_API?.token?.()) {
       showGateOverlay({
         title: "Authentication Required",
-        message: `Please sign in to access ${requiredRole === "admin" ? "the Admin Console" : "the Store Partner Dashboard"}.`,
+        message: `Please sign in to access ${requiredRole === "admin" ? "the Admin Console" : requiredRole === "shop" ? "the Store Partner Dashboard" : "your MallMaze account"}.`,
         showRegisterStore: false,
         showSwitchAccount: false
       });
