@@ -1,4 +1,5 @@
 .sd-page {
+  box-sizing: border-box;
   width: 100%;
   overflow-x: clip;
   min-height: calc(100vh - 150px);
@@ -8,14 +9,18 @@
 }
 
 .sd-shell {
+  box-sizing: border-box;
   width: 100%;
   max-width: 1200px;
+  min-width: 0;
   padding-inline: 16px;
   margin-inline: auto;
 }
 
 .sd-page-head {
   display: flex;
+  width: 100%;
+  min-width: 0;
   align-items: end;
   justify-content: space-between;
   gap: 24px;
@@ -32,7 +37,9 @@
 }
 
 .sd-page-head h1 {
+  display: block;
   margin: 6px 0 0;
+  color: #142035;
   font-size: clamp(2rem, 4vw, 3rem);
   font-weight: 850;
   letter-spacing: -.045em;
@@ -66,6 +73,8 @@
 .sd-register-link:hover { transform: translateY(-1px); background: #ffce70; }
 
 .sd-directory {
+  width: 100%;
+  min-width: 0;
   padding: clamp(16px, 2.5vw, 26px);
   border: 1px solid #e4e9ef;
   border-radius: 20px;
@@ -75,6 +84,8 @@
 
 .sd-toolbar {
   display: flex;
+  width: 100%;
+  min-width: 0;
   align-items: end;
   justify-content: space-between;
   gap: 16px;
@@ -110,6 +121,8 @@
 
 .sd-store-grid {
   display: grid;
+  width: 100%;
+  min-width: 0;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
 }
