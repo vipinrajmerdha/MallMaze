@@ -2315,11 +2315,54 @@
         });
       }
 
-      function renderStoreDirectory() {
+      async function renderStoreDirectory() {
         document.title = "Local Stores Near You | MallMaze";
-        const stores = readStores().slice().sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+        const description = document.querySelector('meta[name="description"]');
+        if (description) description.content = "Browse local MallMaze storefronts, find nearby shops, and explore products from verified local sellers.";
+        document.body.classList.add("sd-view");
+        let catalog = window.appData || null;
+        if (!catalog?.stores?.length && window.MM_API?.catalog) {
+          try {
+            catalog = await Promise.race([
+              window.MM_API.catalog({}),
+              new Promise((_, reject) => setTimeout(() => reject(new Error("Store directory timed out")), 10000))
+            ]);
+          } catch (error) {
+            console.warn("Store directory catalog unavailable; using the local cache.", error);
+          }
+        }
+        if (!catalog?.stores?.length) {
+          try {
+            catalog = await fetch("data/mock-data.json").then((response) => response.ok ? response.json() : null);
+          } catch { }
+        }
+        const productCounts = new Map();
+        (catalog?.products || []).forEach((product) => {
+          const id = String(product.storeId || product.store_id || "");
+          if (id) productCounts.set(id, (productCounts.get(id) || 0) + 1);
+        });
+        const catalogStores = (catalog?.stores || []).map((store) => {
+          const id = String(store.id || store.store_id || "");
+          return {
+            ...store,
+            id,
+            name: store.name || store.store_name || "Local store",
+            category: store.category || "Local shop",
+            address: store.address || store.location || store.city || store.floor || "Nearby",
+            banner: store.banner || store.banner_url || "",
+            image: store.image || store.image_url || store.banner_url || fallbackBanner,
+            productCount: Number(store.productCount || store.product_count || productCounts.get(id) || 0)
+          };
+        }).filter((store) => store.id);
+        const storeMap = new Map(catalogStores.map((store) => [store.id, store]));
+        readStores().forEach((store) => {
+          const status = String(store.status || store.verification_status || "").toLowerCase();
+          const publicStatus = !status || /verified|approved|active|live/.test(status);
+          if (store.id && publicStatus) storeMap.set(String(store.id), { ...storeMap.get(String(store.id)), ...store });
+        });
+        const stores = [...storeMap.values()].sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
         app.innerHTML = `
-          <main class="sd-page">
+          <div class="sd-page">
             <div class="sd-shell">
               <header class="sd-page-head">
                 <div>
@@ -2340,9 +2383,9 @@
                   ${stores.length ? stores.map((store) => {
                     const category = store.category || "Local shop";
                     const address = store.address || store.city || store.floor || "Nearby";
-                    const products = (store.products || []).length || Number(store.productCount || 0);
+                    const products = (store.products || []).length || Number(store.productCount || store.product_count || 0);
                     const searchText = [store.name, category, address, store.city].filter(Boolean).join(" ").toLowerCase();
-                    return `<a class="sd-store-card" data-store-card data-search="${escapeHtml(searchText)}" href="${appUrlForStore(store.id)}">
+                    return `<a class="sd-store-card" data-store-card data-search="${escapeHtml(searchText)}" href="store.html?id=${encodeURIComponent(String(store.id))}">
                       <div class="sd-store-image"><img src="${escapeHtml(store.banner || store.image || fallbackBanner)}" alt="${escapeHtml(store.name || "Local store")}" loading="lazy" decoding="async" /></div>
                       <div class="sd-store-body">
                         <span class="sd-store-category">${escapeHtml(category)}</span>
@@ -2356,7 +2399,7 @@
                 <p class="sd-empty sd-filter-empty" id="store-directory-empty" hidden>No stores match that search. Try another name or location.</p>
               </section>
             </div>
-          </main>`;
+          </div>`;
 
         const search = document.getElementById("store-directory-search");
         const count = document.getElementById("store-directory-count");
@@ -2682,7 +2725,7 @@
           showToast("Using local AutoShelf cache. Backend sync needs attention.");
         }
         if (view === "stores") {
-          renderStoreDirectory();
+          await renderStoreDirectory();
           return;
         }
         const activeStore = storeId ? getStoreById(storeId) : null;
@@ -2694,7 +2737,11 @@
         }
       }
 
-      initAutoshelf();
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initAutoshelf, { once: true });
+      } else {
+        initAutoshelf();
+      }
     
       function initAutoshelfLocationBanner() {
         const text = document.getElementById("autoshelf-loc-text");
