@@ -35,8 +35,8 @@
   max-width: 900px;
   margin-left: auto;
   margin-right: auto;
-  font-size: clamp(2.9rem, 6.5vw, 5.4rem);
-  letter-spacing: -.045em;
+  font-size: clamp(2.35rem, 4.8vw, 4rem);
+  letter-spacing: -.04em;
   line-height: 1.02;
 }
 
@@ -255,7 +255,7 @@
 @media (max-width: 640px) {
   .mm-homepage > section:first-of-type { min-height: 680px; min-height: min(760px, 91svh); }
   .mm-homepage > section:first-of-type .container { padding-top: 4.5rem; padding-bottom: 4.75rem; }
-  .mm-homepage > section:first-of-type h1 { font-size: clamp(2rem, 8vw, 2.55rem); }
+  .mm-homepage > section:first-of-type h1 { font-size: clamp(1.85rem, 7.5vw, 2.25rem); }
   .mm-homepage > section:first-of-type p { font-size: 1rem; }
   .mm-homepage > section:first-of-type form[role="search"] { gap: 4px; padding: 6px; }
   .mm-homepage > section:first-of-type form[role="search"] button { min-height: 44px; padding-inline: 13px; }
