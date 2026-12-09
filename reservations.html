@@ -3,13 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Reserve items at verified local stores with a 7% token payment, try in-person, and pay the rest at pickup on MallMaze." />
+    <meta name="description" content="Browse your store reservations, view pickup details, and manage holds on MallMaze." />
 
-    <title>MallMaze - Reserve & Pick Up (7% Token Flow)</title>
+    <title>MallMaze - Reserve & Pick Up</title>
     <link rel="stylesheet" href="assets/css/tailwind.css">
     <link rel="stylesheet" href="assets/css/react-styles.css?v=marketplace-20261209-3">
     <link rel="stylesheet" href="assets/css/styles.css">
-    <link rel="stylesheet" href="assets/css/reservations-ux.css?v=reservations-ux-20261209-3">
+    <link rel="stylesheet" href="assets/css/reservations-ux.css?v=reservations-ux-20261209-4">
     <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -56,6 +56,7 @@
   </head>
   <body class="min-h-screen flex flex-col antialiased">
     <!-- Navbar -->
+    <nav aria-label="Main navigation"></nav>
     <header class="reservation-site-header sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between">
         <div class="reservation-header-content flex items-center gap-8">
@@ -93,21 +94,22 @@
           <div class="max-w-2xl">
             <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 mb-4 backdrop-blur-sm">
               <span class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span>
-              7% TOKEN PAYMENT MODEL (PLATFORM COMMISSION SECURED)
+              RESERVE ONLINE · TRY IT IN STORE
             </div>
             <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white mb-3">
               Reserve & Pick Up In-Store
             </h1>
             <p class="text-slate-300 text-base sm:text-lg leading-relaxed">
-              Lock desired sizes & stock at verified neighborhood shops for 48 hours. Pay just a <b>7% token upfront</b> to reserve. Try in-store and pay the remaining 93% at the shop counter!
+              Hold an item from a nearby store, try it in person, and pay at pickup.
             </p>
+            <button type="button" onclick="openNewReservationModal()" class="mt-5 inline-flex min-h-11 items-center justify-center rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-bold text-slate-900 shadow-sm hover:bg-amber-400">Choose an item to hold</button>
           </div>
 
           <!-- Quick Explainer Card -->
           <div class="glass-card rounded-2xl p-6 text-slate-900 shadow-2xl max-w-md w-full border border-white/20">
             <h3 class="text-xs font-black uppercase tracking-wider text-indigo-700 mb-3 flex items-center justify-between">
-              <span>Financial Safeguard Formula</span>
-              <span class="text-[10px] bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full font-bold">100% Anti-Bypass</span>
+              <span>How your hold works</span>
+              <span class="text-[10px] bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full font-bold">Pay at pickup</span>
             </h3>
             <div class="space-y-2.5 text-xs">
               <div class="flex justify-between items-center py-1 border-b border-slate-100">
@@ -116,7 +118,7 @@
               </div>
               <div class="flex justify-between items-center py-1 border-b border-slate-100">
                 <span class="text-emerald-700 font-semibold flex items-center gap-1">
-                  <span class="w-2 h-2 rounded-full bg-emerald-500"></span> 7% Token Paid Online (Now)
+                  <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Hold amount
                 </span>
                 <span class="font-black text-emerald-700">₹42</span>
               </div>
@@ -131,7 +133,7 @@
                 <span class="font-bold text-emerald-600">₹0 (Free)</span>
               </div>
               <div class="pt-1 flex justify-between items-center text-xs">
-                <span class="text-slate-600 font-medium">Net Platform Commission Safe</span>
+                <span class="text-slate-600 font-medium">Payment at pickup</span>
                 <span class="font-extrabold text-indigo-600">₹41.16</span>
               </div>
             </div>
@@ -149,12 +151,12 @@
             <p id="stat-active-count" class="text-2xl font-black text-white mt-1">--</p>
           </div>
           <div class="bg-white/5 backdrop-blur-sm rounded-xl p-4 border border-white/10">
-            <p class="text-xs font-semibold text-slate-400">7% Token Paid Online</p>
-            <p id="stat-token-paid" class="text-2xl font-black text-emerald-400 mt-1">₹0</p>
+            <p class="text-xs font-semibold text-slate-400">All reservations</p>
+            <p id="stat-reservation-count" class="text-2xl font-black text-emerald-400 mt-1">--</p>
           </div>
           <div class="bg-white/5 backdrop-blur-sm rounded-xl p-4 border border-white/10">
-            <p class="text-xs font-semibold text-slate-400">Balance to Pay at Counter</p>
-            <p id="stat-balance-due" class="text-2xl font-black text-blue-400 mt-1">₹0</p>
+            <p class="text-xs font-semibold text-slate-400">Cancelled</p>
+            <p id="stat-cancelled-count" class="text-2xl font-black text-blue-400 mt-1">--</p>
           </div>
           <div class="bg-white/5 backdrop-blur-sm rounded-xl p-4 border border-white/10">
             <p class="text-xs font-semibold text-slate-400">Completed Pickups</p>
@@ -201,15 +203,15 @@
             Completed (<span id="count-completed">0</span>)
           </button>
           <button onclick="filterReservations('cancelled')" id="tab-cancelled" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold transition bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
-            Cancelled
+            Cancelled (<span id="count-cancelled">0</span>)
           </button>
         </div>
         <div class="reservation-search-tools flex items-center gap-3">
           <div class="relative">
-            <input id="search-input" onkeyup="handleSearch()" type="text" placeholder="Search by item or store..." class="pl-9 pr-4 py-2 rounded-xl text-xs border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 w-64 shadow-sm">
+            <input id="search-input" oninput="handleSearch()" type="search" aria-label="Search reservations by item, store, or ID" placeholder="Search item or store" class="pl-9 pr-4 py-2 rounded-xl text-xs border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 w-64 shadow-sm">
             <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
           </div>
-          <button onclick="loadReservations()" class="p-2 rounded-xl text-slate-600 hover:text-indigo-600 hover:bg-slate-100 transition border border-slate-200" title="Refresh">
+          <button onclick="loadReservations()" class="p-2 rounded-xl text-slate-600 hover:text-indigo-600 hover:bg-slate-100 transition border border-slate-200" title="Refresh reservations" aria-label="Refresh reservations">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
           </button>
         </div>
@@ -253,16 +255,7 @@
         </div>
 
         <!-- Payment Breakdown in Modal -->
-        <div class="bg-slate-50 rounded-xl p-3 text-xs space-y-1.5 text-left mb-4 border border-slate-200">
-          <div class="flex justify-between text-emerald-700 font-semibold">
-            <span>7% Token Paid:</span>
-            <span id="modal-token-paid">₹42</span>
-          </div>
-          <div class="flex justify-between text-blue-700 font-black text-sm pt-1 border-t border-slate-200">
-            <span>Remaining at Counter:</span>
-            <span id="modal-balance-due">₹558</span>
-          </div>
-        </div>
+        <p class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-left text-xs leading-relaxed text-amber-900 mb-4">Show this pickup code to the store team. Confirm the item and its price with the store before paying.</p>
 
         <button onclick="closePassModal()" class="w-full py-3 rounded-xl text-sm font-bold text-white bg-slate-900 hover:bg-slate-800 transition">
           Done
@@ -277,66 +270,64 @@
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
         </button>
 
-        <h3 class="text-xl font-extrabold text-slate-900 mb-1">Reserve & Pick Up In-Store</h3>
-        <p class="text-xs text-slate-500 mb-6">Choose an item to lock at your nearby shop. 7% token will be paid online, remaining 93% paid when picking up.</p>
+        <h3 class="text-xl font-extrabold text-slate-900 mb-1">Request an in-store hold</h3>
+        <p class="text-xs text-slate-500 mb-6">Share the item details with the store. Confirm availability, pickup timing, and the final price with the store.</p>
 
         <form id="new-resv-form" onsubmit="handleCreateReservation(event)" class="space-y-4">
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1">Select Store</label>
             <select id="modal-store-select" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" required>
-              <option value="store-1790518797286-860">Test Organic Mart Live (Hyderabad - 500028)</option>
-              <option value="store-balaji">Balaji Super Bazaar (Hyderabad - 500035)</option>
+              <option value="">Loading stores...</option>
             </select>
+            <p id="reservation-store-message" class="mt-1 text-xs text-slate-500" role="status">Loading nearby stores...</p>
           </div>
 
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1">Product Name</label>
-            <input id="modal-prod-name" type="text" value="Handcrafted Linen Shirt" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" required>
+            <input id="modal-prod-name" type="text" value="" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" required>
           </div>
 
           <div class="grid grid-cols-2 gap-4">
             <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Item Price (₹)</label>
-              <input id="modal-prod-price" type="number" value="600" oninput="updateLiveCalc()" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" required>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Listed item price (₹)</label>
+              <input id="modal-prod-price" type="number" min="1" step="1" value="" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" required>
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Quantity</label>
-              <input id="modal-prod-qty" type="number" value="1" min="1" max="5" oninput="updateLiveCalc()" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" required>
+              <input id="modal-prod-qty" type="number" value="1" min="1" max="5" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" required>
             </div>
           </div>
 
           <div class="grid grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Size / Variant</label>
-              <input id="modal-prod-size" type="text" value="L" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <input id="modal-prod-size" type="text" value="" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Color</label>
-              <input id="modal-prod-color" type="text" value="Navy Blue" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <input id="modal-prod-color" type="text" value="" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
             </div>
           </div>
 
-          <!-- Live 7% Token Calculation Preview -->
-          <div class="rounded-2xl p-4 bg-slate-50 border border-slate-200 space-y-2 text-xs">
-            <div class="flex justify-between text-slate-600">
-              <span>Order Total:</span>
-              <span id="calc-total" class="font-bold text-slate-900">₹600</span>
-            </div>
-            <div class="flex justify-between text-emerald-700 font-bold">
-              <span>7% Token Paid Online (Commission):</span>
-              <span id="calc-token">₹42</span>
-            </div>
-            <div class="flex justify-between text-blue-700 font-extrabold text-sm pt-2 border-t border-slate-200">
-              <span>Balance Due at Store:</span>
-              <span id="calc-balance">₹558</span>
-            </div>
-          </div>
+          <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-600">Review the pickup and payment details with the selected store before completing your request.</div>
 
-          <button type="submit" id="btn-submit-resv" class="w-full py-3 rounded-xl text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition shadow-lg shadow-indigo-100 flex items-center justify-center gap-2">
-            <span>Pay 7% Token & Reserve</span>
+          <button type="submit" id="btn-submit-resv" disabled class="w-full py-3 rounded-xl text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition shadow-lg shadow-indigo-100 flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-50">
+            <span>Place a hold</span>
           </button>
         </form>
       </div>
+    </div>
+
+    <div id="cancel-reservation-modal" class="reservation-cancel-modal fixed inset-0 z-50 items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm" aria-hidden="true" onclick="if(event.target===this)closeCancelReservationModal()">
+      <section class="reservation-cancel-modal-card" role="dialog" aria-modal="true" aria-labelledby="cancel-reservation-title" aria-describedby="cancel-reservation-copy">
+        <div class="mb-4 grid h-11 w-11 place-items-center rounded-full bg-rose-50 text-rose-600" aria-hidden="true">!</div>
+        <h2 id="cancel-reservation-title" class="text-lg font-extrabold text-slate-900">Cancel this hold?</h2>
+        <p id="cancel-reservation-copy" class="mt-2 text-sm leading-relaxed text-slate-600">The store may release the item after you cancel. You can reserve it again if it is still available.</p>
+        <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button id="cancel-reservation-keep" type="button" onclick="closeCancelReservationModal()" class="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-bold text-slate-700 hover:bg-slate-50">Keep my hold</button>
+          <button id="cancel-reservation-confirm" type="button" onclick="confirmCancelReservation()" class="min-h-11 rounded-xl bg-rose-600 px-4 text-sm font-bold text-white hover:bg-rose-700">Cancel hold</button>
+        </div>
+      </section>
     </div>
 
     <!-- Toast Notification -->
@@ -352,12 +343,54 @@
     <script>
       let reservationsList = [];
       let currentFilter = 'all';
+      let reservationQuery = '';
+      let pendingCancelReservationId = '';
+      let cancelReturnFocus = null;
 
       // Load on start
       document.addEventListener("DOMContentLoaded", () => {
         loadReservations();
-        updateLiveCalc();
+        loadReservationStores();
       });
+
+      async function loadReservationStores() {
+        const select = document.getElementById('modal-store-select');
+        const submit = document.getElementById('btn-submit-resv');
+        const message = document.getElementById('reservation-store-message');
+        try {
+          const data = await window.MM_API.catalog();
+          const stores = (data.stores || []).filter(store => store && (store.id || store.store_id) && (store.name || store.store_name));
+          select.replaceChildren();
+          if (!stores.length) {
+            const option = document.createElement('option');
+            option.value = '';
+            option.textContent = 'No stores available';
+            select.append(option);
+            select.disabled = true;
+            submit.disabled = true;
+            message.textContent = 'There are no stores available for a hold right now.';
+            return;
+          }
+          stores.forEach(store => {
+            const option = document.createElement('option');
+            option.value = String(store.id || store.store_id);
+            const city = store.city || store.location || store.address || '';
+            option.textContent = `${store.name || store.store_name}${city ? ` (${city})` : ''}`;
+            select.append(option);
+          });
+          select.disabled = false;
+          submit.disabled = false;
+          message.textContent = 'Choose a store, then enter the item details.';
+        } catch (error) {
+          const option = document.createElement('option');
+          option.value = '';
+          option.textContent = 'Stores could not be loaded';
+          select.replaceChildren(option);
+          select.disabled = true;
+          submit.disabled = true;
+          message.textContent = 'Check your connection and refresh to load stores.';
+        }
+      }
 
       async function loadReservations() {
         const grid = document.getElementById("reservations-grid");
@@ -368,150 +401,116 @@
           renderGrid(reservationsList);
         } catch (err) {
           console.error("Error loading reservations:", err);
+          const signInNeeded = /401|unauthorized|sign.?in|token/i.test(String(err?.message || ''));
           grid.innerHTML = `
-            <div class="col-span-full py-12 text-center">
-              <p class="text-rose-500 font-semibold mb-3">Failed to load reservations</p>
-              <button onclick="loadReservations()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700">Try Again</button>
+            <div class="col-span-full rounded-2xl border border-slate-200 bg-white px-5 py-12 text-center shadow-sm" role="status">
+              <h2 class="mb-2 text-base font-bold text-slate-900">${signInNeeded ? 'Sign in to see your holds' : 'We could not load your holds'}</h2>
+              <p class="mx-auto mb-4 max-w-md text-sm leading-relaxed text-slate-600">${signInNeeded ? 'Sign in to view pickup details and manage your store reservations.' : 'Check your connection, then try again.'}</p>
+              ${signInNeeded ? '<a href="login.html" class="inline-flex min-h-11 items-center justify-center rounded-xl bg-amber-500 px-5 text-sm font-bold text-slate-950 hover:bg-amber-400">Sign in</a>' : '<button onclick="loadReservations()" class="min-h-11 rounded-xl bg-slate-100 px-5 text-sm font-bold text-slate-700 hover:bg-slate-200">Try again</button>'}
             </div>
           `;
         }
       }
 
       function updateStats(items) {
-        const active = items.filter(r => r.status === "ready_for_pickup" || r.status === "confirmed");
-        const completed = items.filter(r => r.status === "completed");
+        const active = items.filter(item => item.status === 'ready_for_pickup' || item.status === 'confirmed');
+        const completed = items.filter(item => item.status === 'completed');
+        const cancelled = items.filter(item => item.status === 'cancelled');
+        document.getElementById('stat-active-count').textContent = active.length;
+        document.getElementById('stat-completed-count').textContent = completed.length;
+        document.getElementById('stat-reservation-count').textContent = items.length;
+        document.getElementById('stat-cancelled-count').textContent = cancelled.length;
+        document.getElementById('count-all').textContent = items.length;
+        document.getElementById('count-ready').textContent = active.length;
+        document.getElementById('count-completed').textContent = completed.length;
+        document.getElementById('count-cancelled').textContent = cancelled.length;
+      }
 
-        let totalTokenPaid = 0;
-        let totalBalanceDue = 0;
+      function escapeReservationText(value) {
+        return String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
+      }
 
-        items.forEach(r => {
-          const tok = r.pricing?.token_amount_inr || r.token_payment?.token_amount_inr || 42;
-          const bal = r.pricing?.balance_due_at_store_inr || (r.pricing?.total_order_inr ? r.pricing.total_order_inr - tok : 558);
-          totalTokenPaid += tok;
-          if (r.status === "ready_for_pickup") {
-            totalBalanceDue += bal;
-          }
-        });
-
-        document.getElementById("stat-active-count").innerText = active.length;
-        document.getElementById("stat-completed-count").innerText = completed.length;
-        document.getElementById("stat-token-paid").innerText = "₹" + totalTokenPaid;
-        document.getElementById("stat-balance-due").innerText = "₹" + totalBalanceDue;
-
-        document.getElementById("count-all").innerText = items.length;
-        document.getElementById("count-ready").innerText = active.length;
-        document.getElementById("count-completed").innerText = completed.length;
+      function safeReservationImage(value) {
+        try {
+          const imageUrl = new URL(String(value || 'assets/media/hero-mall.jpg'), location.href);
+          return ['https:', 'http:'].includes(imageUrl.protocol) ? imageUrl.href : 'assets/media/hero-mall.jpg';
+        } catch { return 'assets/media/hero-mall.jpg'; }
       }
 
       function renderGrid(items) {
-        const grid = document.getElementById("reservations-grid");
+        const grid = document.getElementById('reservations-grid');
         let filtered = items;
+        if (currentFilter === 'ready_for_pickup') filtered = items.filter(item => item.status === 'ready_for_pickup' || item.status === 'confirmed');
+        else if (currentFilter === 'completed') filtered = items.filter(item => item.status === 'completed');
+        else if (currentFilter === 'cancelled') filtered = items.filter(item => item.status === 'cancelled');
 
-        if (currentFilter === 'ready_for_pickup') {
-          filtered = items.filter(r => r.status === 'ready_for_pickup' || r.status === 'confirmed');
-        } else if (currentFilter === 'completed') {
-          filtered = items.filter(r => r.status === 'completed');
-        } else if (currentFilter === 'cancelled') {
-          filtered = items.filter(r => r.status === 'cancelled');
-        }
+        const query = reservationQuery.trim().toLowerCase();
+        if (query) filtered = filtered.filter(item => [item.product_name, item.store_name, item.id].some(value => String(value || '').toLowerCase().includes(query)));
 
         if (!filtered.length) {
           grid.innerHTML = `
-            <div class="col-span-full py-16 text-center bg-white rounded-3xl border border-dashed border-slate-200 p-8">
-              <div class="w-16 h-16 rounded-full bg-indigo-50 text-indigo-500 flex items-center justify-center mx-auto mb-4 text-2xl">🏬</div>
-              <h3 class="text-base font-bold text-slate-800">No Reservations Found</h3>
-              <p class="text-xs text-slate-500 mt-1 max-w-sm mx-auto">Lock items from neighborhood stores with just a 7% token and pick them up whenever ready.</p>
-              <button onclick="openNewReservationModal()" class="mt-4 px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition shadow-md shadow-indigo-100">
-                + Reserve a Demo Item Now
-              </button>
+            <div class="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-14 text-center">
+              <div class="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-amber-50 text-xl text-amber-700" aria-hidden="true">MM</div>
+              <h3 class="text-base font-bold text-slate-900">${query ? 'No matching holds' : 'No reservations yet'}</h3>
+              <p class="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-slate-600">${query ? 'Try another product name, store, or reservation number.' : 'Your store holds and pickup details will appear here.'}</p>
+              ${query ? '<button type="button" data-clear-reservation-search class="mt-4 min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-bold text-slate-700 hover:bg-slate-50">Clear search</button>' : '<a href="products.html" class="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-amber-500 px-5 text-sm font-bold text-slate-950 hover:bg-amber-400">Browse products</a>'}
             </div>
           `;
+          grid.querySelector('[data-clear-reservation-search]')?.addEventListener('click', () => {
+            document.getElementById('search-input').value = '';
+            handleSearch();
+          });
           return;
         }
 
-        grid.innerHTML = filtered.map(r => {
-          const totalVal = r.pricing?.total_order_inr || 600;
-          const tokenVal = r.pricing?.token_amount_inr || r.token_payment?.token_amount_inr || Math.round(totalVal * 0.07);
-          const balanceVal = r.pricing?.balance_due_at_store_inr || (totalVal - tokenVal);
-          const isReady = r.status === 'ready_for_pickup' || r.status === 'confirmed';
-          const isCompleted = r.status === 'completed';
-
+        grid.innerHTML = filtered.map(item => {
+          const ready = item.status === 'ready_for_pickup' || item.status === 'confirmed';
+          const completed = item.status === 'completed';
+          const cancelled = item.status === 'cancelled';
+          const productName = escapeReservationText(item.product_name || 'Reserved item');
+          const storeName = escapeReservationText(item.store_name || 'Local store');
+          const status = ready ? 'Ready for pickup' : completed ? 'Completed' : cancelled ? 'Cancelled' : escapeReservationText(String(item.status || 'Pending').replaceAll('_', ' '));
+          const pickedAt = item.picked_up_at || item.created_at;
+          const pickedDate = pickedAt && !Number.isNaN(new Date(pickedAt).getTime()) ? ` on ${new Date(pickedAt).toLocaleDateString()}` : '';
+          const storeAddress = String(item.store_address || item.store_name || '');
+          const directionsUrl = `https://maps.google.com/?q=${encodeURIComponent(storeAddress)}`;
           return `
-            <div class="reservation-card bg-white rounded-3xl border border-slate-200/80 shadow-sm hover:shadow-md transition overflow-hidden flex flex-col">
-              <!-- Card Header -->
-              <div class="p-5 flex-1">
-                <div class="flex items-start justify-between gap-3 mb-3">
-                  <div>
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${isReady ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : isCompleted ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-600'}">
-                      <span class="w-1.5 h-1.5 rounded-full ${isReady ? 'bg-emerald-500' : isCompleted ? 'bg-indigo-500' : 'bg-slate-400'}"></span>
-                      ${isReady ? 'Ready for Pickup' : isCompleted ? 'Completed & Handed Over' : r.status}
+            <article class="reservation-card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md">
+              <div class="flex-1 p-5">
+                <div class="mb-4 flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <span class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider ${ready ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : completed ? 'border-indigo-200 bg-indigo-50 text-indigo-700' : cancelled ? 'border-slate-200 bg-slate-100 text-slate-600' : 'border-amber-200 bg-amber-50 text-amber-800'}">
+                      <span class="h-1.5 w-1.5 rounded-full ${ready ? 'bg-emerald-500' : completed ? 'bg-indigo-500' : cancelled ? 'bg-slate-400' : 'bg-amber-500'}"></span>${status}
                     </span>
-                    <p class="text-[10px] text-slate-400 font-mono mt-1">${r.id}</p>
-                  </div>
-                  ${isReady ? `
-                    <div class="text-right">
-                      <span class="text-[11px] font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
-                        ⏳ 48h Hold
-                      </span>
-                    </div>
-                  ` : ''}
-                </div>
-
-                <div class="flex gap-4">
-                  <img src="${r.product_image || 'assets/media/hero-mall.jpg'}" alt="${r.product_name}" class="w-20 h-20 rounded-2xl object-cover border border-slate-100 flex-shrink-0">
-                  <div class="flex-1 min-w-0">
-                    <h3 class="text-base font-extrabold text-slate-900 truncate">${r.product_name}</h3>
-                    <p class="text-xs font-semibold text-indigo-600 mt-0.5 flex items-center gap-1">
-                      <span>🏬</span> ${r.store_name || 'Neighborhood Store'}
-                    </p>
-                    <p class="text-[11px] text-slate-500 truncate mt-0.5">📍 ${r.store_address || 'Hyderabad'}</p>
-                    ${r.size || r.color ? `
-                      <div class="flex gap-2 mt-2">
-                        ${r.size ? `<span class="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-bold text-slate-700">Size: ${r.size}</span>` : ''}
-                        ${r.color ? `<span class="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-bold text-slate-700 capitalize">${r.color}</span>` : ''}
-                      </div>
-                    ` : ''}
+                    <p class="mt-1 truncate font-mono text-[10px] text-slate-400">${escapeReservationText(item.id || '')}</p>
                   </div>
                 </div>
-
-                <!-- Financial Breakdown Section -->
-                <div class="mt-4 pt-4 border-t border-slate-100 bg-slate-50/70 -mx-5 -mb-5 p-5">
-                  <div class="grid grid-cols-2 gap-2 text-xs mb-3">
-                    <div class="bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-2.5">
-                      <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-800">7% Token Paid</p>
-                      <p class="text-base font-black text-emerald-700 mt-0.5">₹${tokenVal}</p>
-                      <p class="text-[10px] text-emerald-600">Online UPI / Razorpay</p>
-                    </div>
-                    <div class="bg-blue-50/70 border border-blue-200/80 rounded-xl p-2.5">
-                      <p class="text-[10px] font-bold uppercase tracking-wider text-blue-800">Due at Store</p>
-                      <p class="text-base font-black text-blue-700 mt-0.5">₹${balanceVal}</p>
-                      <p class="text-[10px] text-blue-600">Pay upon inspecting</p>
-                    </div>
-                  </div>
-
-                  <!-- Actions -->
-                  <div class="flex items-center gap-2">
-                    ${isReady ? `
-                      <button onclick="showPickupPass('${r.id}')" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition shadow-sm flex items-center justify-center gap-1.5">
-                        <span>📱</span> Show Pickup Pass
-                      </button>
-                      <a href="https://maps.google.com/?q=${encodeURIComponent(r.store_address || r.store_name)}" target="_blank" class="py-2.5 px-3 rounded-xl text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 transition" title="Get Directions">
-                        📍
-                      </a>
-                      <button onclick="cancelReservation('${r.id}')" class="p-2.5 rounded-xl text-xs text-rose-500 hover:bg-rose-50 transition" title="Cancel">
-                        ✕
-                      </button>
-                    ` : `
-                      <div class="w-full text-center py-2 text-xs font-semibold text-slate-500 bg-slate-100 rounded-xl">
-                        ${isCompleted ? '✅ Picked up on ' + new Date(r.picked_up_at || r.created_at).toLocaleDateString() : 'Cancelled'}
-                      </div>
-                    `}
+                <div class="flex min-w-0 gap-4">
+                  <img src="${escapeReservationText(safeReservationImage(item.product_image))}" alt="${productName}" class="h-16 w-16 shrink-0 rounded-xl border border-slate-100 object-cover" loading="lazy">
+                  <div class="min-w-0 flex-1">
+                    <h3 class="truncate text-base font-extrabold text-slate-900">${productName}</h3>
+                    <p class="mt-1 truncate text-xs font-semibold text-slate-700">${storeName}</p>
+                    <p class="mt-1 truncate text-xs text-slate-500">${escapeReservationText(item.store_address || 'Store location')}</p>
+                    ${item.size || item.color ? `<div class="mt-2 flex flex-wrap gap-2">${item.size ? `<span class="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700">Size: ${escapeReservationText(item.size)}</span>` : ''}${item.color ? `<span class="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold capitalize text-slate-700">${escapeReservationText(item.color)}</span>` : ''}</div>` : ''}
                   </div>
                 </div>
               </div>
-            </div>
+              <footer class="reservation-card-footer mt-auto p-4">
+                ${ready ? `
+                  <p class="mb-3 text-xs leading-relaxed text-slate-600">Show your pickup code to the store team. Confirm the item and price before paying.</p>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" data-show-pickup="${escapeReservationText(item.id)}" class="min-h-11 flex-1 rounded-xl bg-amber-500 px-3 text-xs font-bold text-slate-950 hover:bg-amber-400">Show pickup code</button>
+                    <a href="${escapeReservationText(directionsUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50">Directions</a>
+                    <button type="button" data-cancel-reservation="${escapeReservationText(item.id)}" class="min-h-11 rounded-xl border border-rose-200 px-3 text-xs font-bold text-rose-700 hover:bg-rose-50">Cancel hold</button>
+                  </div>
+                ` : `<p class="text-xs leading-relaxed text-slate-600">${completed ? `Picked up${pickedDate}.` : cancelled ? 'This hold was cancelled.' : 'Pickup details will appear here when the store confirms your hold.'}</p>`}
+              </footer>
+            </article>
           `;
-        }).join("");
+        }).join('');
+
+        grid.querySelectorAll('[data-show-pickup]').forEach(button => button.addEventListener('click', () => showPickupPass(button.dataset.showPickup)));
+        grid.querySelectorAll('[data-cancel-reservation]').forEach(button => button.addEventListener('click', () => cancelReservation(button.dataset.cancelReservation)));
       }
 
       function filterReservations(type) {
@@ -529,13 +528,8 @@
       }
 
       function handleSearch() {
-        const query = document.getElementById("search-input").value.toLowerCase();
-        const filtered = reservationsList.filter(r => 
-          (r.product_name || "").toLowerCase().includes(query) ||
-          (r.store_name || "").toLowerCase().includes(query) ||
-          (r.id || "").toLowerCase().includes(query)
-        );
-        renderGrid(filtered);
+        reservationQuery = document.getElementById("search-input").value.toLowerCase();
+        renderGrid(reservationsList);
       }
 
       function showPickupPass(id) {
@@ -546,13 +540,6 @@
         document.getElementById("modal-store-name").innerText = resv.store_name + " • " + (resv.store_address || "");
         document.getElementById("modal-resv-id").innerText = resv.id;
         document.getElementById("modal-otp-code").innerText = resv.otp_code || "----";
-
-        const totalVal = resv.pricing?.total_order_inr || 600;
-        const tokenVal = resv.pricing?.token_amount_inr || Math.round(totalVal * 0.07);
-        const balVal = resv.pricing?.balance_due_at_store_inr || (totalVal - tokenVal);
-
-        document.getElementById("modal-token-paid").innerText = "₹" + tokenVal;
-        document.getElementById("modal-balance-due").innerText = "₹" + balVal;
 
         const canvas = document.getElementById("modal-qr-canvas");
         const qrPayload = resv.qr_token || `MM-PICKUP-${resv.id}-${resv.otp_code}`;
@@ -575,23 +562,11 @@
         document.getElementById("reserve-demo-modal").classList.add("hidden");
       }
 
-      function updateLiveCalc() {
-        const price = Number(document.getElementById("modal-prod-price")?.value || 600);
-        const qty = Number(document.getElementById("modal-prod-qty")?.value || 1);
-        const total = price * qty;
-        const token = Math.max(10, Math.round(total * 0.07));
-        const balance = total - token;
-
-        document.getElementById("calc-total").innerText = "₹" + total;
-        document.getElementById("calc-token").innerText = "₹" + token;
-        document.getElementById("calc-balance").innerText = "₹" + balance;
-      }
-
       async function handleCreateReservation(e) {
         e.preventDefault();
         const btn = document.getElementById("btn-submit-resv");
         btn.disabled = true;
-        btn.innerText = "Processing 7% Token Payment...";
+        btn.innerText = "Saving your hold...";
 
         const storeSelect = document.getElementById("modal-store-select");
         const storeId = storeSelect.value;
@@ -612,34 +587,72 @@
             qty: qty,
             size: size,
             color: color,
-            payment_method: "Razorpay / UPI Instant (7% Token)",
-            customer_name: "Customer",
-            customer_phone: "9876543210"
+            payment_method: "Razorpay / UPI Instant (7% Token)"
           };
 
           const res = await window.MM_API.createReservation(payload);
           closeNewReservationModal();
-          showToast("Reserved! 7% Token Paid. Pickup OTP: " + res.reservation?.otp_code, "success");
+          showToast("Reserved! Hold saved. Pickup code: " + res.reservation?.otp_code, "success");
           await loadReservations();
           showPickupPass(res.reservation?.id);
         } catch (err) {
           showToast(err.message || "Failed to create reservation", "error");
         } finally {
           btn.disabled = false;
-          btn.innerText = "Pay 7% Token & Reserve";
+          btn.innerText = "Place a hold";
         }
       }
 
-      async function cancelReservation(id) {
-        if (!confirm("Are you sure you want to cancel this reservation?")) return;
+      function cancelReservation(id) {
+        pendingCancelReservationId = String(id || '');
+        if (!pendingCancelReservationId) return;
+        cancelReturnFocus = document.activeElement;
+        const modal = document.getElementById('cancel-reservation-modal');
+        modal.setAttribute('aria-hidden', 'false');
+        document.getElementById('cancel-reservation-keep').focus();
+      }
+
+      function closeCancelReservationModal() {
+        const modal = document.getElementById('cancel-reservation-modal');
+        modal.setAttribute('aria-hidden', 'true');
+        pendingCancelReservationId = '';
+        if (cancelReturnFocus && document.contains(cancelReturnFocus)) cancelReturnFocus.focus();
+      }
+
+      async function confirmCancelReservation() {
+        if (!pendingCancelReservationId) return;
+        const id = pendingCancelReservationId;
+        const button = document.getElementById('cancel-reservation-confirm');
+        button.disabled = true;
+        button.textContent = 'Cancelling...';
         try {
           await window.MM_API.cancelReservation({ id });
-          showToast("Reservation cancelled.", "info");
-          loadReservations();
+          closeCancelReservationModal();
+          showToast('Reservation cancelled.', 'info');
+          await loadReservations();
         } catch (err) {
-          showToast(err.message || "Cancel failed", "error");
+          showToast(err.message || 'Cancel failed', 'error');
+        } finally {
+          button.disabled = false;
+          button.textContent = 'Cancel hold';
         }
       }
+
+      document.addEventListener('keydown', event => {
+        const modal = document.getElementById('cancel-reservation-modal');
+        if (modal.getAttribute('aria-hidden') !== 'false') return;
+        if (event.key === 'Escape') {
+          closeCancelReservationModal();
+          return;
+        }
+        if (event.key === 'Tab') {
+          const focusable = [...modal.querySelectorAll('button:not([disabled])')];
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+        }
+      });
 
       function toggleCounterMode() {
         const panel = document.getElementById("counter-mode-panel");

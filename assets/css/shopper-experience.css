@@ -358,3 +358,29 @@ body.mm-shopper-experience .sd-partner-cta .sd-shop-link { min-height: 48px; }
   body.mm-shopper-experience *::before,
   body.mm-shopper-experience *::after { scroll-behavior: auto; animation-duration: .01ms; animation-iteration-count: 1; transition-duration: .01ms; }
 }
+
+/* Audit follow-up: consistent type, clear mobile controls, and no floating overlap. */
+body.mm-shopper-experience { font-family: var(--shopper-font) !important; background: var(--page-bg) !important; }
+body.mm-shopper-experience :is(h1, h2, h3, h4, h5, h6, .font-display) { font-family: var(--shopper-font) !important; }
+body.mm-shopper-experience :is(a, button, input, select, textarea) { scroll-margin-block: 120px; }
+body.mm-shopper-experience .mm-card-wish-btn { width: 44px; height: 44px; }
+body.mm-shopper-experience .mm-cart-store-heading { margin: 16px 0 9px; padding: 0 2px; color: var(--ink-700); font-size: var(--fs-14); font-weight: 750; }
+body.mm-shopper-experience .mm-cart-store-heading:first-of-type { margin-top: 0; }
+body.mm-shopper-experience .mm-field-error { margin: -7px 0 0; color: #b42318; font-size: var(--fs-12); line-height: 1.4; }
+body.mm-shopper-experience [aria-invalid="true"] { border-color: #d92d20 !important; box-shadow: 0 0 0 3px rgb(217 45 32 / 12%); }
+
+@media (max-width: 767px) {
+  body.mm-shopper-experience .sm-auth-btn-pill { display: none !important; }
+  body.mm-shopper-experience .sm-loc-copy { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; line-height: 1.15; }
+  body.mm-shopper-experience .sm-loc-kicker { color: var(--ink-500); font-size: 11px; font-weight: 500; }
+  body.mm-shopper-experience .sm-loc-text { max-width: 100px; font-size: 13px; font-weight: 700; }
+  body.mm-shopper-experience .mm-bottom-nav-item { min-height: 56px; }
+  body.mm-shopper-experience .mm-bottom-nav-item span { font-size: 12px; }
+  body.mm-shopper-experience .mm-bottom-nav-item.active { color: var(--brand-700); }
+  body.mm-shopper-experience .mm-cart-dock:not([hidden]) { min-height: 52px; }
+  body.mm-shopper-experience.has-cart-dock { padding-bottom: calc(var(--shopper-bottomnav-h) + 78px + env(safe-area-inset-bottom)) !important; }
+}
+
+@media (min-width: 768px) {
+  body.mm-shopper-experience .mm-cart-dock { display: none !important; }
+}

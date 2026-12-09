@@ -119,7 +119,7 @@
   padding-top: 24px;
 }
 .mm-homepage .floating-glass-bar {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: stretch;
   border-color: rgba(226,232,240,.9);
   border-radius: 20px;
@@ -309,6 +309,7 @@
 .mm-homepage .floating-glass-bar { gap: 3px; }
 .mm-homepage .glass-action-btn { border: 1px solid transparent; border-radius: 14px; }
 .mm-homepage .glass-action-btn:hover { border-color: #e5e9ef; }
+.mm-homepage .floating-glass-bar a[href="dashboard.html"] { display: none !important; }
 
 /* Keep the home page useful above the fold, while preserving its full catalog. */
 .mm-homepage .home-catalog-section { padding-top: 26px !important; padding-bottom: 26px !important; }

@@ -10,7 +10,7 @@
     viewport.setAttribute("name", "viewport");
     document.head.insertBefore(viewport, document.head.firstChild);
   }
-  viewport.setAttribute("content", "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover");
+  viewport.setAttribute("content", "width=device-width, initial-scale=1, viewport-fit=cover");
 
   function isMobile() {
     return window.innerWidth <= 900;

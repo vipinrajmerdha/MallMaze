@@ -1,8 +1,9 @@
-const CACHE = 'mallmaze-static-v26';
+const CACHE = 'mallmaze-static-v27';
 
 const ASSETS = [
   '/',
   '/index.html',
+  '/reservations.html',
   '/malls.html',
   '/mall.html',
   '/products.html',
@@ -23,14 +24,14 @@ const ASSETS = [
   '/verify-receipt.html',
   '/sw-reset.html',
   '/offline.html',
-  '/assets/js/main.js?v=marketplace-20261209-6',
-  '/assets/css/tokens.css?v=ux-20261209-1',
-  '/assets/css/shopper-experience.css?v=ux-20261209-1',
+  '/assets/js/main.js?v=marketplace-20261209-7',
+  '/assets/css/tokens.css?v=ux-20261209-2',
+  '/assets/css/shopper-experience.css?v=ux-20261209-2',
   '/assets/css/shop-ux.css?v=marketplace-20261209-4',
   '/assets/js/product-search.js?v=marketplace-20261209-3',
   '/assets/js/storefront-pages.js?v=marketplace-20261209-2',
   '/assets/css/storefront-ux.css?v=marketplace-20261209-2',
-  '/assets/css/home-refresh.css?v=marketplace-20261209-10',
+  '/assets/css/home-refresh.css?v=marketplace-20261209-11',
   '/assets/css/store-directory.css?v=marketplace-20261209-3',
   '/data/product-search-samples.json',
   '/assets/js/qr.js',
@@ -38,7 +39,8 @@ const ASSETS = [
   '/assets/js/config.js',
   '/assets/css/tailwind.css',
   '/assets/css/react-styles.css?v=marketplace-20261209-3',
-  '/assets/css/commerce-premium.css?v=marketplace-20261209-3'
+  '/assets/css/commerce-premium.css?v=marketplace-20261209-3',
+  '/assets/css/reservations-ux.css?v=reservations-ux-20261209-4'
 ];
 
 self.addEventListener('install', (event) => {

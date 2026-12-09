@@ -559,8 +559,8 @@ function enableShopperExperience(file) {
   if (!isShopperExperiencePage(file)) return false;
   document.body.classList.add('mm-shopper-experience');
   const styles = [
-    { href: 'assets/css/tokens.css?v=ux-20261209-1', id: 'mm-shopper-tokens' },
-    { href: 'assets/css/shopper-experience.css?v=ux-20261209-1', id: 'mm-shopper-experience-styles' }
+    { href: 'assets/css/tokens.css?v=ux-20261209-2', id: 'mm-shopper-tokens' },
+    { href: 'assets/css/shopper-experience.css?v=ux-20261209-2', id: 'mm-shopper-experience-styles' }
   ];
   styles.forEach(({ href, id }) => {
     if (document.getElementById(id)) return;
@@ -586,15 +586,15 @@ function updateCartDock() {
     dock.className = 'mm-cart-dock';
     dock.setAttribute('aria-label', 'Shopping cart');
     dock.setAttribute('aria-live', 'polite');
-    dock.innerHTML = '<div class="mm-cart-dock-copy"><span data-cart-dock-summary></span><span class="mm-cart-dock-sub" data-cart-dock-sub></span></div><a href="cart.html">View cart <span aria-hidden="true">&rarr;</span></a>';
+    dock.innerHTML = '<div class="mm-cart-dock-copy"><span data-cart-dock-summary></span></div><a href="cart.html">View cart <span aria-hidden="true">&rarr;</span></a>';
     document.body.appendChild(dock);
   }
   const file = location.pathname.split('/').pop() || 'index.html';
-  const hiddenPage = file === 'cart.html' || file === 'product.html' || file === 'checkout-success.html';
+  const listingPage = ['index.html', 'products.html', 'store.html', 'deals.html'].includes(file);
   const quantity = cartQuantity();
-  dock.hidden = hiddenPage || quantity === 0;
-  dock.querySelector('[data-cart-dock-summary]').textContent = `${quantity} ${quantity === 1 ? 'item' : 'items'} | ${money(state.cart.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 1), 0))}`;
-  dock.querySelector('[data-cart-dock-sub]').textContent = 'Your local finds are ready when you are';
+  dock.hidden = !listingPage || quantity === 0;
+  document.body.classList.toggle('has-cart-dock', !dock.hidden);
+  dock.querySelector('[data-cart-dock-summary]').textContent = `${quantity} ${quantity === 1 ? 'item' : 'items'} · ${money(state.cart.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 1), 0))}`;
 }
 
 function updateCartIndicators() {
@@ -791,7 +791,7 @@ function renderNavbar() {
           <div class="sm-location-wrap relative">
             <button type="button" id="sm-location-btn" class="sm-location-btn-v2" aria-haspopup="true" aria-expanded="false" title="Select City">
               ${icon('pin')}
-              <span class="sm-loc-text" id="sm-selected-city">${escapeHtml(locationValue)}</span>
+              <span class="sm-loc-copy"><span class="sm-loc-kicker">Deliver to</span><span class="sm-loc-text" id="sm-selected-city">${escapeHtml(locationValue)}</span></span>
               ${icon('chevronDown')}
             </button>
             <div id="sm-location-panel" class="sm-location-panel" role="menu" aria-hidden="true">
@@ -872,16 +872,19 @@ function renderNavbar() {
   const locBtn = el('sm-location-btn');
   const locPanel = el('sm-location-panel');
   const cityLabel = el('sm-selected-city');
+  locPanel?.setAttribute('inert', '');
 
   const closePanel = () => {
     locPanel?.classList.remove('open');
     locBtn?.setAttribute('aria-expanded', 'false');
     locPanel?.setAttribute('aria-hidden', 'true');
+    locPanel?.setAttribute('inert', '');
   };
   const openPanel = () => {
     locPanel?.classList.add('open');
     locBtn?.setAttribute('aria-expanded', 'true');
     locPanel?.setAttribute('aria-hidden', 'false');
+    locPanel?.removeAttribute('inert');
   };
 
   const syncLocationState = (loc) => {
@@ -1620,19 +1623,37 @@ function bindFlashCountdown() {
 }
 
 function addToCart(product) {
+  const storeId = String(product?.storeId || product?.store_id || '');
+  const storeName = String(product?.storeName || product?.store_name || '');
   const trust = trustForProduct(product);
   const existing = state.cart.find((x) => x.id === product.id);
   if (existing) {
     existing.quantity = (existing.quantity || 1) + 1;
     existing.trustLabel = trust.label;
     existing.deliveryPromise = trust.promise;
+    existing.storeId = existing.storeId || storeId;
+    existing.storeName = existing.storeName || storeName;
   } else {
-    state.cart.push({ id: product.id, name: product.name, price: product.price, image: product.image, quantity: 1, trustKey: trust.key, trustLabel: trust.label, deliveryPromise: trust.promise });
+    state.cart.push({ id: product.id, name: product.name, price: product.price, image: product.image, storeId, storeName, quantity: 1, trustKey: trust.key, trustLabel: trust.label, deliveryPromise: trust.promise });
   }
   persist();
   updateCartIndicators();
   syncProductCardActions(product.id);
   updatePdpStickyBar();
+}
+
+function hydrateCartStoreDetails(data) {
+  const byProductId = new Map((data?.products || []).map((product) => [String(product.id), product]));
+  let changed = false;
+  state.cart.forEach((item) => {
+    const product = byProductId.get(String(item.id));
+    if (!product) return;
+    const storeId = String(item.storeId || item.store_id || product.storeId || product.store_id || '');
+    const storeName = String(item.storeName || item.store_name || product.storeName || product.store_name || '');
+    if (storeId && !item.storeId) { item.storeId = storeId; changed = true; }
+    if (storeName && !item.storeName) { item.storeName = storeName; changed = true; }
+  });
+  if (changed) persist();
 }
 
 function toggleWishlist(product) {
@@ -1672,13 +1693,19 @@ function requireApiLogin() {
 
 async function startRazorpayCheckoutFromCart() {
   if (!window.MM_API?.hasApi?.()) throw new Error('Backend API is not configured. Start backend/server.js or set API_BASE_URL.');
-  const items = state.cart.map((i) => ({
-    product_id: i.id,
-    name: i.name,
-    unit_amount_paise: Math.round(Number(i.price || 0) * 100),
-    qty: Number(i.quantity || 1),
-    store_id: i.storeId || ''
-  }));
+  const catalog = new Map((window.appData?.products || []).map((product) => [String(product.id), product]));
+  const items = state.cart.map((item) => {
+    const product = catalog.get(String(item.id));
+    const storeId = String(item.storeId || item.store_id || product?.storeId || product?.store_id || '');
+    if (!storeId) throw new Error(`We couldn’t confirm which store sells “${item.name}”. Remove it and add it again from its store page.`);
+    return {
+      product_id: item.id,
+      name: item.name,
+      unit_amount_paise: Math.round(Number(item.price || 0) * 100),
+      qty: Number(item.quantity || 1),
+      store_id: storeId
+    };
+  });
 
   const addrKey = 'mm_delivery_address';
   const delivery = (() => { try { return JSON.parse(localStorage.getItem(addrKey) || '{}'); } catch { return {}; } })();
@@ -2854,6 +2881,7 @@ function renderCart() {
     return;
   }
   const total = state.cart.reduce((s, i) => s + i.price * (i.quantity || 1), 0);
+  const cartDisplayItems = state.cart.map((item, index) => ({ item, index })).sort((a, b) => String(a.item.storeId || '').localeCompare(String(b.item.storeId || '')) || String(a.item.storeName || '').localeCompare(String(b.item.storeName || '')));
   const speedKey = 'mm_delivery_speed';
   const currentSpeed = (() => { try { return localStorage.getItem(speedKey) || 'zepto_flash'; } catch { return 'zepto_flash'; } })();
   const deliveryFee = total ? (currentSpeed === 'zepto_flash' ? 29 : (currentSpeed === 'rapid_hyperlocal' ? 39 : (total > 499 ? 0 : 45))) : 0;
@@ -2903,8 +2931,9 @@ function renderCart() {
 
     <div class="mm-cart-layout grid grid-cols-1 lg:grid-cols-3 gap-6">
       <div class="mm-cart-items lg:col-span-2">
-        <h2 class="text-2xl font-bold mb-4">Cart (${state.cart.length})</h2>
-        ${state.cart.map((item, idx) => `
+        <h2 class="text-2xl font-bold mb-4">Cart (${cartQuantity()})</h2>
+        ${cartDisplayItems.map(({ item, index: idx }, displayIndex) => `
+          ${(displayIndex === 0 || String(cartDisplayItems[displayIndex - 1].item.storeId || '') !== String(item.storeId || '')) ? `<div class="mm-cart-store-heading">From ${escapeHtml(item.storeName || 'Local store')}</div>` : ''}
           <div class="mm-cart-item border rounded-2xl p-4 flex gap-4 mb-3 bg-card">
             <img src="${item.image || ''}" alt="${escapeHtml(item.name)}" class="mm-cart-item-image w-20 h-20 object-cover rounded-xl bg-muted" loading="lazy" />
             <div class="mm-cart-item-copy flex-1 min-w-0">
@@ -2942,9 +2971,15 @@ function renderCart() {
             </div>
           </div>
           <form id="delivery-form" class="space-y-3">
-            <input id="del-name" placeholder="Full name" value="${escapeHtml(addr.name || '').replaceAll('&quot;', '\"')}" required />
-            <input id="del-phone" placeholder="Phone" value="${escapeHtml(addr.phone || '').replaceAll('&quot;', '\"')}" required />
-            <textarea id="del-address" placeholder="Address (House, Street, Area, City, Pincode)" rows="3" required>${escapeHtml(addr.address || '')}</textarea>
+            <label class="visually-hidden" for="del-name">Full name</label>
+            <input id="del-name" autocomplete="name" placeholder="Full name" aria-label="Full name" value="${escapeHtml(addr.name || '').replaceAll('&quot;', '\"')}" required />
+            <p id="del-name-error" class="mm-field-error" hidden>Enter the name for this delivery.</p>
+            <label class="visually-hidden" for="del-phone">Mobile number</label>
+            <input id="del-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="10-digit mobile number" aria-label="Mobile number" value="${escapeHtml(addr.phone || '').replaceAll('&quot;', '\"')}" required />
+            <p id="del-phone-error" class="mm-field-error" hidden>Enter a valid 10-digit mobile number.</p>
+            <label class="visually-hidden" for="del-address">Delivery address</label>
+            <textarea id="del-address" autocomplete="street-address" placeholder="Address (House, Street, Area, City, Pincode)" aria-label="Delivery address" rows="3" required>${escapeHtml(addr.address || '')}</textarea>
+            <p id="del-address-error" class="mm-field-error" hidden>Enter your delivery address with a valid 6-digit pincode.</p>
             <div class="flex gap-2">
               <button type="submit" class="rounded-lg border px-4 py-2 text-sm font-semibold">Save</button>
               <button type="button" id="addr-save-new" class="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white">Save as new</button>
@@ -3035,7 +3070,7 @@ function renderCart() {
                 <input type="radio" name="mm-pay" value="cod" ${payMethod === 'cod' ? 'checked' : ''} />
               </label>
             </div>
-            <p class="mt-2 text-xs text-muted-foreground">Online payment uses Razorpay and backend signature verification before delivery is created.</p>
+            <p class="mt-2 text-xs text-muted-foreground">Online payments are processed securely. Your delivery details are saved before checkout.</p>
           </div>
           <button id="checkout-btn" class="mt-3 w-full mm-action mm-action-primary">Proceed to Checkout</button>
           <p class="text-xs text-muted-foreground mt-2">Address is required for real delivery creation.</p>
@@ -3050,6 +3085,37 @@ function renderCart() {
   const savedKey = 'mm_saved_for_later';
   const readSaved = () => { try { return JSON.parse(localStorage.getItem(savedKey) || '[]'); } catch { return []; } };
   const writeSaved = (v) => { try { localStorage.setItem(savedKey, JSON.stringify(v.slice(0, 40))); } catch { } };
+  const saveDeliveryFromForm = (forceNew = false) => {
+    const name = String(el('del-name')?.value || '').trim();
+    const phone = String(el('del-phone')?.value || '').trim();
+    const address = String(el('del-address')?.value || '').trim();
+    const phoneDigits = phone.replace(/\D/g, '');
+    const validPhone = phoneDigits.length === 10 || (phoneDigits.length === 12 && phoneDigits.startsWith('91'));
+    const validAddress = Boolean(address) && /(?:^|\D)[1-9]\d{5}(?:\D|$)/.test(address);
+    const errors = [
+      ['del-name', !name, 'del-name-error'],
+      ['del-phone', !validPhone, 'del-phone-error'],
+      ['del-address', !validAddress, 'del-address-error']
+    ];
+    let firstInvalid = null;
+    errors.forEach(([fieldId, invalid, errorId]) => {
+      const field = el(fieldId);
+      const error = el(errorId);
+      if (invalid) firstInvalid ||= field;
+      field?.toggleAttribute('aria-invalid', invalid);
+      if (error) error.hidden = !invalid;
+    });
+    if (firstInvalid) { firstInvalid.focus(); return false; }
+
+    const next = { id: String(forceNew ? `addr-${Date.now()}` : (selected?.id || `addr-${Date.now()}`)), name, phone, address, is_default: forceNew ? false : Boolean(selected?.is_default) };
+    const book = (() => { try { return JSON.parse(localStorage.getItem(addrBookKey) || '[]'); } catch { return []; } })();
+    const index = book.findIndex((entry) => String(entry.id) === String(next.id));
+    if (index >= 0) book[index] = { ...book[index], ...next };
+    else book.unshift(next);
+    localStorage.setItem(addrBookKey, JSON.stringify(book.slice(0, 10)));
+    localStorage.setItem(addrKey, JSON.stringify(next));
+    return true;
+  };
 
   document.querySelectorAll('.cart-inc').forEach((b) => b.addEventListener('click', () => {
     const idx = Number(b.getAttribute('data-idx'));
@@ -3090,23 +3156,13 @@ function renderCart() {
 
   el('delivery-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
-    const next = { id: String(selected?.id || `addr-${Date.now()}`), name: el('del-name').value, phone: el('del-phone').value, address: el('del-address').value, is_default: Boolean(selected?.is_default) };
-    const book = (() => { try { return JSON.parse(localStorage.getItem(addrBookKey) || '[]'); } catch { return []; } })();
-    const idx = book.findIndex((a) => String(a.id) === String(next.id));
-    if (idx >= 0) book[idx] = { ...book[idx], ...next };
-    else book.unshift(next);
-    localStorage.setItem(addrBookKey, JSON.stringify(book.slice(0, 10)));
-    localStorage.setItem(addrKey, JSON.stringify(next));
+    if (!saveDeliveryFromForm()) return;
     toast('Delivery address saved.', { type: 'ok', title: 'Delivery' });
     renderCart();
   });
 
   el('addr-save-new')?.addEventListener('click', () => {
-    const next = { id: `addr-${Date.now()}`, name: el('del-name').value, phone: el('del-phone').value, address: el('del-address').value, is_default: false };
-    const book = (() => { try { return JSON.parse(localStorage.getItem(addrBookKey) || '[]'); } catch { return []; } })();
-    book.unshift(next);
-    localStorage.setItem(addrBookKey, JSON.stringify(book.slice(0, 10)));
-    localStorage.setItem(addrKey, JSON.stringify(next));
+    if (!saveDeliveryFromForm(true)) return;
     toast('Saved as new address.', { type: 'ok', title: 'Delivery' });
     renderCart();
   });
@@ -3142,6 +3198,7 @@ function renderCart() {
 
   el('checkout-btn')?.addEventListener('click', () => {
     if (!requireApiLogin()) return;
+    if (!saveDeliveryFromForm()) return;
     if (window.MM_API?.hasApi?.()) {
       startRazorpayCheckoutFromCart().catch((e) => toast(e.message || String(e), { type: 'bad', title: 'Checkout' }));
       return;
@@ -3306,12 +3363,12 @@ function renderLogin() {
           <div>
             <span class="mm-auth-kicker">Verified Session</span>
             <h2>Welcome back, ${escapeHtml(state.user.name || 'Shopper')}</h2>
-            <p class="mm-auth-aside-sub">Your MallMaze session is cryptographically authenticated and active across orders, Scan &amp; Go receipts, and partner tools.</p>
+            <p class="mm-auth-aside-sub">Your MallMaze account is ready to manage your orders and saved items.</p>
           </div>
           <div class="mm-auth-trust-strip">
-            <span>Signed JWT Session</span>
+            <span>Account active</span>
             <span>&bull;</span>
-            <span>DB Authorized</span>
+            <span>Orders &amp; saved items</span>
           </div>
         </div>
         <div class="mm-auth-panel text-center">
@@ -4534,7 +4591,7 @@ function renderWishlist() {
         <div>
           <p class="text-xs text-muted-foreground">Wishlist</p>
           <p class="text-lg font-extrabold">${state.wishlist.length} saved item${state.wishlist.length === 1 ? '' : 's'}</p>
-          <p class="text-xs text-muted-foreground mt-1">Buyhatke-inspired watchlist: price trend, drop signal, and target alerts for saved products.</p>
+          <p class="text-xs text-muted-foreground mt-1">Keep favorite products together and set a price target for an alert.</p>
         </div>
         <div class="flex flex-wrap gap-2">
           <a href="cart.html" class="mm-action mm-action-primary mm-action-sm">Go to cart</a>
@@ -8854,6 +8911,7 @@ async function init() {
 
 
   window.appData = await loadAppData();
+  hydrateCartStoreDetails(window.appData);
   if (shopperExperience) initShopperSearch(window.appData);
 
   // PWA: register service worker for offline caching
