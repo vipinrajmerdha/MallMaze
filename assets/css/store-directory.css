@@ -42,6 +42,7 @@ body.sd-view #app {
   letter-spacing: .08em;
   text-transform: uppercase;
 }
+.sd-eyebrow { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 
 .sd-page-head h1 {
   display: block;
@@ -126,6 +127,48 @@ body.sd-view #app {
 .sd-search-label input::placeholder { color: #94a3b8; }
 .sd-count { flex: 0 0 auto; margin: 0 0 12px; color: #64748b; font-size: .83rem; font-weight: 750; }
 
+.sd-directory-controls {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 20px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.sd-category-filter-wrap { min-width: 0; }
+.sd-control-label,
+.sd-sort-label { margin: 0 0 8px; color: #475569; font-size: .76rem; font-weight: 800; }
+.sd-category-filters { display: flex; flex-wrap: wrap; gap: 7px; }
+.sd-filter-chip {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid #dfe5ec;
+  border-radius: 999px;
+  background: #fff;
+  color: #475569;
+  font-size: .75rem;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color .15s ease, border-color .15s ease, background .15s ease;
+}
+.sd-filter-chip:hover { border-color: #d7a53b; color: #7c5208; }
+.sd-filter-chip.active { border-color: #172033; background: #172033; color: #fff; }
+.sd-sort-label { display: grid; width: 176px; flex: 0 0 auto; gap: 0; margin: 0; }
+.sd-sort-label select {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 30px 0 10px;
+  border: 1px solid #d8e0e9;
+  border-radius: 10px;
+  background: #fff;
+  color: #334155;
+  font-size: .78rem;
+  font-weight: 700;
+}
+
 .sd-store-grid {
   display: grid;
   width: 100%;
@@ -150,8 +193,11 @@ body.sd-view #app {
 
 .sd-store-card:hover { transform: translateY(-2px); border-color: #e9c36f; box-shadow: 0 12px 24px rgba(15,23,42,.1); }
 .sd-store-card[hidden] { display: none; }
-.sd-store-image { aspect-ratio: 16 / 10; overflow: hidden; background: #eef1f5; }
+.sd-store-image { position: relative; aspect-ratio: 16 / 10; overflow: hidden; background: #eef1f5; }
 .sd-store-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sd-store-status { position: absolute; top: 10px; left: 10px; padding: 5px 9px; border: 1px solid rgba(255,255,255,.7); border-radius: 999px; background: rgba(255,255,255,.94); color: #475569; font-size: .65rem; font-weight: 850; box-shadow: 0 2px 8px rgba(15,23,42,.12); }
+.sd-store-status.verified { background: #ecfdf5; color: #087443; }
+.sd-store-status.new-listing { background: #fff8e8; color: #8a5b0b; }
 .sd-store-body { display: flex; min-width: 0; flex: 1; flex-direction: column; padding: 15px; }
 .sd-store-category { overflow: hidden; color: #8a6110; font-size: .66rem; text-overflow: ellipsis; white-space: nowrap; }
 .sd-store-body h2 { overflow: hidden; margin: 5px 0 0; font-size: 1.1rem; font-weight: 820; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
@@ -162,6 +208,8 @@ body.sd-view #app {
 .sd-empty { grid-column: 1 / -1; margin: 0; padding: 36px 20px; border: 1px dashed #cbd5e1; border-radius: 14px; background: #fafbfc; color: #64748b; text-align: center; }
 .sd-empty h2 { margin: 0; color: #1e293b; font-size: 1.2rem; font-weight: 800; }
 .sd-empty p { margin: 8px 0 0; font-size: .9rem; }
+.sd-empty button { min-height: 38px; margin-top: 14px; padding: 0 14px; border: 1px solid #d8e0e9; border-radius: 10px; background: white; color: #172033; font-size: .78rem; font-weight: 800; cursor: pointer; }
+.sd-empty button:hover { border-color: #d7a53b; background: #fff9ec; }
 .sd-filter-empty[hidden] { display: none; }
 .sd-view .mobile-bottom-nav { display: none !important; }
 
@@ -177,6 +225,9 @@ body.sd-view #app {
   .sd-toolbar { align-items: stretch; flex-direction: column; gap: 8px; }
   .sd-search-label { width: 100%; }
   .sd-count { margin: 0; }
+  .sd-directory-controls { align-items: stretch; flex-direction: column; gap: 12px; }
+  .sd-category-filters { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 5px; }
+  .sd-sort-label { width: 100%; }
   .sd-store-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .sd-store-card { display: grid; grid-template-columns: minmax(108px, 34%) minmax(0, 1fr); }
   .sd-store-image { min-height: 126px; aspect-ratio: auto; }

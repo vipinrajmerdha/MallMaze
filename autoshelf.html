@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="assets/css/styles.css">
     <link rel="stylesheet" href="assets/css/product-camera-studio.css">
     <link rel="stylesheet" href="assets/css/pos-mobile.css">
-    <link rel="stylesheet" href="assets/css/store-directory.css?v=store-directory-20261209-4">
+    <link rel="stylesheet" href="assets/css/store-directory.css?v=store-directory-20261209-5">
     <script src="assets/js/pos-mobile.js"></script>
 
     <!--
@@ -2361,12 +2361,18 @@
           if (store.id && publicStatus) storeMap.set(String(store.id), { ...storeMap.get(String(store.id)), ...store });
         });
         const stores = [...storeMap.values()].sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+        const storeCategories = [...new Set(stores.map((store) => String(store.category || "Local shop").trim()).filter(Boolean))]
+          .sort((a, b) => a.localeCompare(b));
+        const savedLocation = window.MM_GEO?.getSavedLocation?.();
+        const locationLabel = typeof savedLocation === "string"
+          ? savedLocation
+          : savedLocation?.label || savedLocation?.city || "Your local area";
         app.innerHTML = `
           <div class="sd-page">
             <div class="sd-shell">
               <header class="sd-page-head">
                 <div>
-                  <p class="sd-eyebrow">MallMaze local shopping</p>
+                  <p class="sd-eyebrow">MallMaze local shopping <span aria-hidden="true">·</span> ${escapeHtml(locationLabel)}</p>
                   <h1>Stores near you</h1>
                   <p class="sd-intro">Explore neighborhood shops and open a storefront to see its products.</p>
                 </div>
@@ -2379,14 +2385,31 @@
                   </label>
                   <p class="sd-count" id="store-directory-count">${stores.length} ${stores.length === 1 ? "store" : "stores"}</p>
                 </div>
+                <div class="sd-directory-controls">
+                  <div class="sd-category-filter-wrap">
+                    <p class="sd-control-label">Browse by category</p>
+                    <div class="sd-category-filters" role="group" aria-label="Filter stores by category">
+                      <button type="button" class="sd-filter-chip active" data-category-filter="all" aria-pressed="true">All stores</button>
+                      ${storeCategories.map((category) => `<button type="button" class="sd-filter-chip" data-category-filter="${escapeHtml(category.toLowerCase())}" aria-pressed="false">${escapeHtml(category)}</button>`).join("")}
+                    </div>
+                  </div>
+                  <label class="sd-sort-label" for="store-directory-sort">Sort by
+                    <select id="store-directory-sort">
+                      <option value="name">Store name</option>
+                      <option value="items">Most products</option>
+                    </select>
+                  </label>
+                </div>
                 <div class="sd-store-grid" id="store-directory-list">
                   ${stores.length ? stores.map((store) => {
                     const category = store.category || "Local shop";
                     const address = store.address || store.city || store.floor || "Nearby";
                     const products = (store.products || []).length || Number(store.productCount || store.product_count || 0);
                     const searchText = [store.name, category, address, store.city].filter(Boolean).join(" ").toLowerCase();
-                    return `<a class="sd-store-card" data-store-card data-search="${escapeHtml(searchText)}" href="store.html?id=${encodeURIComponent(String(store.id))}">
-                      <div class="sd-store-image"><img src="${escapeHtml(store.banner || store.image || fallbackBanner)}" alt="${escapeHtml(store.name || "Local store")}" loading="lazy" decoding="async" /></div>
+                    const verification = String(store.verification_status || store.status || "").toLowerCase();
+                    const verified = /verified|approved|active|live/.test(verification);
+                    return `<a class="sd-store-card" data-store-card data-search="${escapeHtml(searchText)}" data-name="${escapeHtml(String(store.name || "").toLowerCase())}" data-category="${escapeHtml(category.toLowerCase())}" data-products="${products}" href="store.html?id=${encodeURIComponent(String(store.id))}">
+                      <div class="sd-store-image"><img src="${escapeHtml(store.banner || store.image || fallbackBanner)}" alt="${escapeHtml(store.name || "Local store")}" loading="lazy" decoding="async" /><span class="sd-store-status ${verified ? "verified" : "new-listing"}">${verified ? "Verified" : "New listing"}</span></div>
                       <div class="sd-store-body">
                         <span class="sd-store-category">${escapeHtml(category)}</span>
                         <h2>${escapeHtml(store.name || "Local store")}</h2>
@@ -2396,7 +2419,7 @@
                     </a>`;
                   }).join("") : `<div class="sd-empty"><h2>No stores listed yet</h2><p>New neighborhood storefronts will appear here when they are ready.</p></div>`}
                 </div>
-                <p class="sd-empty sd-filter-empty" id="store-directory-empty" hidden>No stores match that search. Try another name or location.</p>
+                <div class="sd-empty sd-filter-empty" id="store-directory-empty" hidden><h2>No stores match these filters</h2><p>Try another search or clear the filters to see every store.</p><button type="button" id="clear-store-filters">Clear filters</button></div>
               </section>
             </div>
           </div>`;
@@ -2404,16 +2427,47 @@
         const search = document.getElementById("store-directory-search");
         const count = document.getElementById("store-directory-count");
         const empty = document.getElementById("store-directory-empty");
-        search?.addEventListener("input", () => {
+        const sort = document.getElementById("store-directory-sort");
+        const cards = [...document.querySelectorAll("[data-store-card]")];
+        let selectedCategory = "all";
+        const updateDirectory = () => {
           const query = search.value.trim().toLowerCase();
           let visible = 0;
-          document.querySelectorAll("[data-store-card]").forEach((card) => {
-            const matches = !query || (card.dataset.search || "").includes(query);
+          cards.forEach((card) => {
+            const matchesSearch = !query || (card.dataset.search || "").includes(query);
+            const matchesCategory = selectedCategory === "all" || card.dataset.category === selectedCategory;
+            const matches = matchesSearch && matchesCategory;
             card.hidden = !matches;
             if (matches) visible += 1;
           });
           if (count) count.textContent = `${visible} ${visible === 1 ? "store" : "stores"}`;
           if (empty) empty.hidden = stores.length === 0 || visible > 0;
+          const sortMode = sort?.value || "name";
+          cards.sort((a, b) => sortMode === "items"
+            ? Number(b.dataset.products || 0) - Number(a.dataset.products || 0) || a.dataset.name.localeCompare(b.dataset.name)
+            : a.dataset.name.localeCompare(b.dataset.name));
+          cards.forEach((card) => document.getElementById("store-directory-list")?.appendChild(card));
+        };
+        search?.addEventListener("input", updateDirectory);
+        sort?.addEventListener("change", updateDirectory);
+        document.querySelectorAll("[data-category-filter]").forEach((button) => {
+          button.addEventListener("click", () => {
+            selectedCategory = button.dataset.categoryFilter || "all";
+            document.querySelectorAll("[data-category-filter]").forEach((chip) => {
+              const active = chip === button;
+              chip.classList.toggle("active", active);
+              chip.setAttribute("aria-pressed", String(active));
+            });
+            updateDirectory();
+          });
+        });
+        document.getElementById("clear-store-filters")?.addEventListener("click", () => {
+          if (search) search.value = "";
+          selectedCategory = "all";
+          document.querySelector('[data-category-filter="all"]')?.click();
+          if (sort) sort.value = "name";
+          updateDirectory();
+          search?.focus();
         });
       }
 
