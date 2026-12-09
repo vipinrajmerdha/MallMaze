@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="assets/css/styles.css">
     <link rel="stylesheet" href="assets/css/product-camera-studio.css">
     <link rel="stylesheet" href="assets/css/pos-mobile.css">
-    <link rel="stylesheet" href="assets/css/store-directory.css?v=store-directory-20261209-5">
+    <link rel="stylesheet" href="assets/css/store-directory.css?v=store-directory-20261209-6">
     <script src="assets/js/pos-mobile.js"></script>
 
     <!--
@@ -2364,9 +2364,15 @@
         const storeCategories = [...new Set(stores.map((store) => String(store.category || "Local shop").trim()).filter(Boolean))]
           .sort((a, b) => a.localeCompare(b));
         const savedLocation = window.MM_GEO?.getSavedLocation?.();
+        let storedCity = "";
+        try {
+          const rawCity = localStorage.getItem("mm_location");
+          const parsedCity = rawCity ? JSON.parse(rawCity) : "";
+          storedCity = typeof parsedCity === "string" ? parsedCity : parsedCity?.label || parsedCity?.city || "";
+        } catch { }
         const locationLabel = typeof savedLocation === "string"
           ? savedLocation
-          : savedLocation?.label || savedLocation?.city || "Your local area";
+          : savedLocation?.label || savedLocation?.city || storedCity || "Your local area";
         app.innerHTML = `
           <div class="sd-page">
             <div class="sd-shell">
@@ -2409,7 +2415,7 @@
                     const verification = String(store.verification_status || store.status || "").toLowerCase();
                     const verified = /verified|approved|active|live/.test(verification);
                     return `<a class="sd-store-card" data-store-card data-search="${escapeHtml(searchText)}" data-name="${escapeHtml(String(store.name || "").toLowerCase())}" data-category="${escapeHtml(category.toLowerCase())}" data-products="${products}" href="store.html?id=${encodeURIComponent(String(store.id))}">
-                      <div class="sd-store-image"><img src="${escapeHtml(store.banner || store.image || fallbackBanner)}" alt="${escapeHtml(store.name || "Local store")}" loading="lazy" decoding="async" /><span class="sd-store-status ${verified ? "verified" : "new-listing"}">${verified ? "Verified" : "New listing"}</span></div>
+                      <div class="sd-store-image"><img src="${escapeHtml(store.banner || store.image || fallbackBanner)}" onerror="this.onerror=null;this.src='${fallbackBanner}'" alt="${escapeHtml(store.name || "Local store")}" loading="lazy" decoding="async" /><span class="sd-store-status ${verified ? "verified" : "new-listing"}">${verified ? "Verified" : "New listing"}</span></div>
                       <div class="sd-store-body">
                         <span class="sd-store-category">${escapeHtml(category)}</span>
                         <h2>${escapeHtml(store.name || "Local store")}</h2>
