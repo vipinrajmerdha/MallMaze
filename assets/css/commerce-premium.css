@@ -589,6 +589,73 @@ nav.sm-header {
 .sm-search-row {
   width: 100% !important;
 }
+/* Persistent store-wide search: clear, compact, and reachable from every page. */
+.sm-nav-search {
+  display: flex !important;
+  width: min(100%, 780px) !important;
+  min-width: 0 !important;
+  height: 44px !important;
+  align-items: center !important;
+  gap: 10px !important;
+  margin: 0 auto !important;
+  padding: 4px 5px 4px 13px !important;
+  border: 1px solid #d7dee8 !important;
+  border-radius: 12px !important;
+  background: #f8fafc !important;
+  box-shadow: 0 2px 8px rgba(16, 26, 53, .035) !important;
+  transition: border-color .18s ease, background .18s ease, box-shadow .18s ease !important;
+}
+.sm-nav-search:focus-within {
+  border-color: #d99a16 !important;
+  background: #fff !important;
+  box-shadow: 0 0 0 3px rgba(245, 169, 0, .14) !important;
+}
+.sm-nav-search > svg {
+  width: 18px !important;
+  height: 18px !important;
+  flex: 0 0 auto !important;
+  fill: none !important;
+  stroke: #7b8798 !important;
+  stroke-width: 1.8 !important;
+  stroke-linecap: round !important;
+  stroke-linejoin: round !important;
+}
+.sm-nav-search input {
+  width: 0 !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  flex: 1 1 0% !important;
+  padding: 0 !important;
+  border: 0 !important;
+  outline: 0 !important;
+  background: transparent !important;
+  color: #172033 !important;
+  font-size: 13px !important;
+  box-shadow: none !important;
+}
+.sm-nav-search input::placeholder { color: #8490a0 !important; }
+.sm-nav-search button {
+  display: inline-flex !important;
+  min-width: 76px !important;
+  height: 34px !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 14px !important;
+  border: 0 !important;
+  border-radius: 9px !important;
+  background: linear-gradient(135deg, #f8c34b, #f4aa1a) !important;
+  color: #172033 !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  box-shadow: none !important;
+}
+.sm-nav-search button:hover { background: #edaa24 !important; }
+@media (max-width: 767px) {
+  .sm-header-shell { gap: 6px !important; }
+  .sm-nav-search { width: 100% !important; height: 41px !important; border-radius: 11px !important; }
+  .sm-nav-search button { min-width: 66px !important; height: 31px !important; padding-inline: 10px !important; }
+}
+
 .sm-search-bar-wrap {
   display: flex !important;
   align-items: center !important;

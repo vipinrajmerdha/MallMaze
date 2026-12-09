@@ -8,10 +8,10 @@
     <meta property="og:title" content="MallMaze - Products" />
     <meta property="og:description" content="Browse products from nearby malls and stores. Find the best deals fast." />
     <link rel="stylesheet" href="assets/css/tailwind.css">
-    <link rel="stylesheet" href="assets/css/react-styles.css">
+    <link rel="stylesheet" href="assets/css/react-styles.css?v=marketplace-20261209-3">
     <link rel="stylesheet" href="assets/css/styles.css">
-    <link rel="stylesheet" href="assets/css/storefront-ux.css?v=storefront-ux-20261209-1">
-    <link rel="stylesheet" href="assets/css/shop-ux.css?v=product-search-20261209-1">
+    <link rel="stylesheet" href="assets/css/storefront-ux.css?v=marketplace-20261209-2">
+    <link rel="stylesheet" href="assets/css/shop-ux.css?v=marketplace-20261209-4">
       <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
   </head>
   <body class="bg-white storefront-body">
@@ -20,7 +20,7 @@
       <div class="flex flex-col gap-1 md:flex-row md:items-center md:justify-between mb-3 md:mb-5">
         <div>
           <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-slate-900">Products</h1>
-          <p class="text-xs sm:text-sm text-slate-500">Search, filter, and discover verified local store products.</p>
+          <p class="text-xs sm:text-sm text-slate-500">Compare local prices, refine by what matters, and shop directly from nearby stores.</p>
         </div>
       </div>
 
@@ -35,6 +35,17 @@
           Filters <span id="filter-selection-count" hidden>0</span>
         </button>
       </form>
+
+      <nav class="product-quick-categories" aria-label="Popular product categories">
+        <span>Popular:</span>
+        <a href="products.html">All products</a>
+        <a href="products.html?category=Electronics">Electronics</a>
+        <a href="products.html?category=Fashion">Fashion</a>
+        <a href="products.html?category=Beauty">Beauty</a>
+        <a href="products.html?category=Sports">Sports</a>
+        <a href="products.html?category=Home%20%26%20Living">Home</a>
+        <a href="deals.html">Deals</a>
+      </nav>
 
       <div id="product-filter-backdrop" class="product-filter-backdrop" aria-hidden="true"></div>
       <div class="product-discovery-layout">
@@ -131,7 +142,7 @@
     <script src="assets/js/api-client.js" defer></script>
     <script src="assets/js/runtime-guard.js" defer></script>
     <script src="assets/js/marketplace.js" defer></script>
-    <script src="assets/js/product-search.js?v=product-search-20261209-1" defer></script>
-    <script src="assets/js/main.js?v=mallmaze-ui-20261209-2" defer></script>
+    <script src="assets/js/product-search.js?v=marketplace-20261209-2" defer></script>
+    <script src="assets/js/main.js?v=marketplace-20261209-3" defer></script>
   </body>
 </html>

@@ -796,7 +796,7 @@
       <div class="container mx-auto px-4 flex flex-wrap items-center justify-between gap-4">
         <span class="font-bold">MallMaze</span>
         <nav class="flex flex-wrap gap-4 text-sm text-slate-300" aria-label="Footer">
-          <a href="products.html">Shop</a><a href="autoshelf.html?view=stores">Local stores</a><a href="support.html">Support</a>
+          <a href="products.html">Shop</a><a href="stores.html">Local stores</a><a href="support.html">Support</a>
         </nav>
       </div>
     </footer>
@@ -2021,13 +2021,13 @@
       const style = document.createElement('style');
       style.textContent = `body.mm-shopper-orders-view{display:block!important;align-items:initial!important;justify-content:initial!important;min-height:100vh!important;height:auto!important;max-height:none!important;padding:0!important;overflow-x:hidden!important;overflow-y:auto!important;background:#f8fafc!important;color:#0f172a!important}body.mm-shopper-orders-view .app-container,body.mm-shopper-orders-view .mobile-bottom-nav,body.mm-shopper-orders-view .pos-backdrop{display:none!important;visibility:hidden!important;pointer-events:none!important}body.mm-shopper-orders-view #mm-shopper-orders-shell{display:block!important;max-width:100%;min-height:100vh}`;
       document.head.appendChild(style);
-      ['assets/css/tailwind.css','assets/css/react-styles.css','assets/css/styles.css','assets/css/shop-ux.css?v=shop-ux-20261209-5'].forEach((href) => {
+      ['assets/css/tailwind.css','assets/css/react-styles.css?v=marketplace-20261209-3','assets/css/styles.css','assets/css/shop-ux.css?v=shop-ux-20261209-5'].forEach((href) => {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
         link.href = href;
         document.head.appendChild(link);
       });
-      const scripts = ['assets/js/runtime-guard.js','assets/js/main.js?v=mallmaze-ui-20261209-2'];
+      const scripts = ['assets/js/runtime-guard.js','assets/js/main.js?v=marketplace-20261209-3'];
       const loadNext = (index) => {
         if (index >= scripts.length) return;
         const script = document.createElement('script');

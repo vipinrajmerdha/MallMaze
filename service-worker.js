@@ -1,9 +1,10 @@
-const CACHE = 'mallmaze-static-v21';
+const CACHE = 'mallmaze-static-v22';
 
 const ASSETS = [
   '/',
   '/index.html',
   '/malls.html',
+  '/stores.html',
   '/mall.html',
   '/products.html',
   '/product.html',
@@ -21,19 +22,19 @@ const ASSETS = [
   '/verify-receipt.html',
   '/sw-reset.html',
   '/offline.html',
-  '/assets/js/main.js?v=mallmaze-ui-20261209-2',
-  '/assets/css/shop-ux.css?v=shop-ux-20261209-5',
-  '/assets/js/product-search.js?v=product-search-20261209-1',
-  '/assets/js/storefront-pages.js?v=storefront-ux-20261209-1',
-  '/assets/css/shop-ux.css?v=product-search-20261209-1',
-  '/assets/css/storefront-ux.css?v=storefront-ux-20261209-1',
-  '/assets/css/home-refresh.css?v=homepage-polish-20261209-7',
+  '/assets/js/main.js?v=marketplace-20261209-3',
+  '/assets/css/shop-ux.css?v=marketplace-20261209-4',
+  '/assets/js/product-search.js?v=marketplace-20261209-2',
+  '/assets/js/storefront-pages.js?v=marketplace-20261209-2',
+  '/assets/css/storefront-ux.css?v=marketplace-20261209-2',
+  '/assets/css/home-refresh.css?v=marketplace-20261209-8',
   '/data/product-search-samples.json',
   '/assets/js/qr.js',
   '/assets/js/runtime-guard.js',
   '/assets/js/config.js',
   '/assets/css/tailwind.css',
-  '/assets/css/react-styles.css?v=connect-os-20260519-2'
+  '/assets/css/react-styles.css?v=marketplace-20261209-3',
+  '/assets/css/commerce-premium.css?v=marketplace-20261209-3'
 ];
 
 self.addEventListener('install', (event) => {

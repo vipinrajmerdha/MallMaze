@@ -292,3 +292,59 @@
     transition-duration: .01ms !important;
   }
 }
+
+/* Marketplace hierarchy: keep the returning mall video, then bring shopping lanes forward. */
+.mm-homepage > section:first-of-type { min-height: clamp(460px, 65svh, 610px); }
+.mm-homepage > section:first-of-type .container { padding-top: clamp(3rem, 7vh, 5.25rem); padding-bottom: clamp(3rem, 7vh, 5.25rem); }
+.mm-homepage > section:first-of-type h1 { max-width: 760px; margin-bottom: 14px; font-size: clamp(2.45rem, 5vw, 3.8rem); line-height: 1.02; }
+.mm-homepage > section:first-of-type p { max-width: 610px; margin-bottom: 22px; font-size: clamp(.95rem, 1.35vw, 1.08rem); }
+.mm-homepage > section:first-of-type form[role="search"] { border-color: rgba(255,255,255,.62); background: rgba(255,255,255,.96); box-shadow: 0 16px 42px rgba(0,0,0,.24); }
+.mm-homepage > section:first-of-type form[role="search"] svg { color: #667085; }
+.mm-homepage > section:first-of-type form[role="search"] input { color: #172033; font-size: .9rem; }
+.mm-homepage > section:first-of-type form[role="search"] input::placeholder { color: #8791a0; }
+.mm-homepage > section:first-of-type form[role="search"] button { min-height: 42px; border-radius: 11px; }
+.mm-homepage .mm-hero-actions { margin-top: 15px; }
+.mm-homepage .mm-hero-actions a { min-height: 42px; border-radius: 10px; font-size: .82rem; }
+.mm-homepage .floating-glass-bar-wrap { padding-top: 18px; padding-bottom: 8px; }
+.mm-homepage .floating-glass-bar { gap: 3px; }
+.mm-homepage .glass-action-btn { border: 1px solid transparent; border-radius: 14px; }
+.mm-homepage .glass-action-btn:hover { border-color: #e5e9ef; }
+.mm-homepage #categories-list.category-rail { display: grid !important; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px !important; overflow: visible !important; padding: 0 !important; }
+.mm-homepage #categories-list .category-capsule-card { display: flex !important; width: 100% !important; min-width: 0 !important; flex-direction: column; align-items: stretch; gap: 0; padding: 0 !important; overflow: hidden; border-radius: 14px !important; box-shadow: 0 3px 12px rgba(15,23,42,.045) !important; }
+.mm-homepage #categories-list .category-capsule-img-wrap { width: 100% !important; height: auto !important; aspect-ratio: 1.25 / 1; border-radius: 0 !important; box-shadow: none !important; }
+.mm-homepage #categories-list .category-capsule-info { min-height: 54px; justify-content: center; gap: 3px; padding: 8px 9px; }
+.mm-homepage #categories-list .category-capsule-title { font-size: .76rem !important; }
+.mm-homepage #categories-list .category-capsule-sub { margin-top: 0 !important; color: #7a8595 !important; font-size: .64rem !important; }
+.mm-homepage #categories-list .category-capsule-arrow { display: none !important; }
+.mm-homepage #flash-deals-list.product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; align-items: stretch; }
+.mm-homepage #flash-deals-list .flash-card { border-radius: 15px !important; }
+.mm-homepage #flash-deals-list .flash-media { height: clamp(160px, 18vw, 205px); }
+.mm-homepage #flash-deals-list .flash-content { gap: 8px; }
+.mm-homepage #flash-deals-list .flash-progress { height: 4px; }
+.mm-homepage .deal-banner { min-height: 205px; }
+.mm-homepage .mm-malls-grid { gap: 14px; }
+.mm-homepage .mm-mall-info { gap: 4px; padding: 12px; }
+.mm-homepage .mm-mall-info > span { display: inline-flex; align-items: center; gap: 5px; margin-top: 3px; }
+.mm-homepage .section-header-block { align-items: end; flex-direction: row; }
+.mm-homepage footer .partner-cta-section { padding-block: 44px; }
+@media (max-width: 1100px) {
+  .mm-homepage #categories-list.category-rail { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .mm-homepage #flash-deals-list.product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+}
+@media (max-width: 767px) {
+  .mm-homepage > section:first-of-type { min-height: min(620px, 82svh); }
+  .mm-homepage > section:first-of-type .container { padding-top: 3.3rem; padding-bottom: 3.4rem; }
+  .mm-homepage > section:first-of-type h1 { font-size: clamp(2rem, 8vw, 2.65rem); }
+  .mm-homepage > section:first-of-type p { font-size: .9rem; }
+  .mm-homepage .section-header-block { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .mm-homepage #flash-deals-list.product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+@media (max-width: 430px) {
+  .mm-homepage #categories-list.category-rail { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px !important; }
+  .mm-homepage #categories-list .category-capsule-info { min-height: 48px; padding: 7px 6px; }
+  .mm-homepage #categories-list .category-capsule-title { font-size: .68rem !important; }
+  .mm-homepage #categories-list .category-capsule-sub { font-size: .58rem !important; }
+  .mm-homepage #flash-deals-list.product-grid { gap: 9px !important; }
+  .mm-homepage #flash-deals-list .flash-media { height: 150px; }
+  .mm-homepage #flash-deals-list .flash-content { padding: 11px; }
+}
