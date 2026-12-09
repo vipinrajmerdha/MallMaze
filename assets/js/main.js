@@ -1956,11 +1956,11 @@ function renderIndex(data) {
   ['smartmall-products-list', 'mallmaze-products-list'].forEach((id) => {
     if (!el(id)) return;
     el(id).innerHTML = recommended.length ? recommended.map(productCard).join('') : productListHtml;
-    el(id).classList.add('home-product-rail');
+    el(id).classList.toggle('home-product-rail', recommended.length > 0);
   });
   if (el('products-list')) {
     el('products-list').innerHTML = trendingPicks.length ? trendingPicks.map(productCard).join('') : productListHtml;
-    el('products-list').classList.add('home-product-rail');
+    el('products-list').classList.toggle('home-product-rail', trendingPicks.length > 0);
   }
   if (el('top-deals-rail')) {
     el('top-deals-rail').innerHTML = dealPicks.map(productCard).join('');

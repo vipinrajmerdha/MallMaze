@@ -315,6 +315,9 @@
 .mm-homepage .home-product-rail { grid-auto-columns: minmax(170px, 205px); gap: 14px; }
 .mm-homepage .mm-home-empty {
   display: grid;
+  grid-column: 1 / -1;
+  width: 100%;
+  box-sizing: border-box;
   justify-items: start;
   gap: 8px;
   padding: 22px;
