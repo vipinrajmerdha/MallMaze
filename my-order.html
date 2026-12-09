@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Order Details - MallMaze</title>
+    <meta name="description" content="View your MallMaze order details and delivery progress." />
+    <link rel="stylesheet" href="assets/css/tailwind.css">
+    <link rel="stylesheet" href="assets/css/react-styles.css">
+    <link rel="stylesheet" href="assets/css/styles.css">
+    <link rel="stylesheet" href="assets/css/shop-ux.css?v=shop-ux-20261209-1">
+    <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
+  </head>
+  <body class="bg-white">
+    <nav></nav>
+    <main class="container mx-auto px-4 mm-page">
+      <a href="my-orders.html" class="inline-flex items-center gap-2 text-sm font-semibold text-blue-700 hover:underline mb-5">&larr; All orders</a>
+      <div id="order-detail" aria-live="polite"></div>
+    </main>
+    <footer class="bg-slate-900 text-white py-8 mt-10">
+      <div class="container mx-auto px-4 flex flex-wrap items-center justify-between gap-4">
+        <span class="font-bold">MallMaze</span>
+        <nav class="flex flex-wrap gap-4 text-sm text-slate-300" aria-label="Footer">
+          <a href="products.html">Shop</a><a href="my-orders.html">My Orders</a><a href="support.html">Support</a>
+        </nav>
+      </div>
+    </footer>
+    <script src="assets/js/config.js" defer></script>
+    <script src="assets/js/api-client.js" defer></script>
+    <script src="assets/js/runtime-guard.js" defer></script>
+    <script src="assets/js/main.js?v=shop-ux-20261209-2" defer></script>
+  </body>
+</html>

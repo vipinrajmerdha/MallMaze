@@ -1924,3 +1924,46 @@ html {
   }
 }
 
+/* Final compact viewport pass: wrap action groups before they collide. */
+@media (max-width: 600px) {
+  .top-actions {
+    flex-wrap: wrap !important;
+    align-items: stretch !important;
+  }
+
+  .top-actions > .btn-action-primary,
+  .top-actions > .btn-simulate,
+  .top-actions > .btn-record-offline,
+  .top-actions > .btn-primary,
+  .top-actions > .btn-header-home,
+  .top-actions > a:not(.icon-btn):not(.user-profile),
+  .top-actions > button:not(.icon-btn) {
+    flex: 1 1 142px !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    min-height: 44px !important;
+    height: auto !important;
+    white-space: normal !important;
+    line-height: 1.2 !important;
+    text-align: center !important;
+  }
+
+  .app-container,
+  .main-wrapper,
+  .main-content,
+  .content-area,
+  .workspace {
+    min-width: 0 !important;
+    max-width: 100vw !important;
+  }
+
+  .table-container,
+  .table-responsive {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+}
+

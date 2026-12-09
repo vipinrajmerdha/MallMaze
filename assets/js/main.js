@@ -619,7 +619,7 @@ function renderNavbar() {
                   <p class="sm-account-sub">${escapeHtml(state.user.phone || state.user.email || 'Verified Session')}</p>
                   <span class="sm-account-role">${state.user.role === 'admin' ? 'Platform Admin' : (state.user.role === 'shop' || state.user.role === 'shop_owner') ? 'Store Manager' : 'Shopper'}</span>
                 </div>
-                <a href="orders.html" class="sm-account-link" role="menuitem"><span>My Orders</span><span>&rarr;</span></a>
+                <a href="my-orders.html" class="sm-account-link" role="menuitem"><span>My Orders</span><span>&rarr;</span></a>
                 <a href="wishlist.html" class="sm-account-link" role="menuitem"><span>Saved Wishlist</span><span>&rarr;</span></a>
                 <a href="reservations.html" class="sm-account-link" role="menuitem"><span>Store Reservations</span><span>&rarr;</span></a>
                 <a href="notifications.html" class="sm-account-link" role="menuitem"><span>Notifications</span><span>&rarr;</span></a>
@@ -2588,7 +2588,7 @@ function renderCart() {
   const payKey = 'mm_payment_method';
   const payMethod = (() => { try { return String(localStorage.getItem(payKey) || 'upi'); } catch { return 'upi'; } })();
   container.innerHTML = `
-    <div class="mb-6 rounded-2xl border border-border bg-card p-4 shadow-card">
+    <div class="mm-cart-progress mb-6 rounded-2xl border border-border bg-card p-4 shadow-card">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2 text-sm font-semibold">
           <span class="inline-flex items-center rounded-full bg-amber-50 text-amber-700 border border-amber-200 px-3 py-1">1 · Cart</span>
@@ -2603,17 +2603,17 @@ function renderCart() {
       </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div class="lg:col-span-2">
+    <div class="mm-cart-layout grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="mm-cart-items lg:col-span-2">
         <h2 class="text-2xl font-bold mb-4">Cart (${state.cart.length})</h2>
         ${state.cart.map((item, idx) => `
-          <div class="border rounded-2xl p-4 flex gap-4 mb-3 bg-card">
-            <img src="${item.image || ''}" alt="${escapeHtml(item.name)}" class="w-20 h-20 object-cover rounded-xl bg-muted" loading="lazy" />
-            <div class="flex-1 min-w-0">
+          <div class="mm-cart-item border rounded-2xl p-4 flex gap-4 mb-3 bg-card">
+            <img src="${item.image || ''}" alt="${escapeHtml(item.name)}" class="mm-cart-item-image w-20 h-20 object-cover rounded-xl bg-muted" loading="lazy" />
+            <div class="mm-cart-item-copy flex-1 min-w-0">
               <h3 class="font-extrabold truncate">${escapeHtml(item.name)}</h3>
               <p class="font-semibold text-primary mt-1">${money(item.price)}</p>
               ${item.trustLabel ? `<p class="text-xs font-semibold text-slate-600 mt-1">${escapeHtml(item.trustLabel)} · ${escapeHtml(item.deliveryPromise || '')}</p>` : ''}
-              <div class="mt-3 flex flex-wrap items-center gap-2">
+              <div class="mm-cart-item-actions mt-3 flex flex-wrap items-center gap-2">
                 <div class="inline-flex items-center rounded-xl border border-border overflow-hidden">
                   <button type="button" class="cart-dec px-3 py-2 text-sm font-extrabold hover:bg-muted" data-idx="${idx}" aria-label="Decrease quantity">−</button>
                   <span class="px-3 py-2 text-sm font-semibold min-w-10 text-center">${Number(item.quantity || 1)}</span>
@@ -2623,15 +2623,15 @@ function renderCart() {
                 <button type="button" class="rm-cart rounded-xl border px-3 py-2 text-sm font-semibold hover:bg-muted" data-idx="${idx}">Remove</button>
               </div>
             </div>
-            <div class="text-right shrink-0">
+            <div class="mm-cart-item-subtotal text-right shrink-0">
               <p class="text-xs text-muted-foreground">Subtotal</p>
               <p class="font-extrabold">${money(Number(item.price || 0) * Number(item.quantity || 1))}</p>
             </div>
           </div>
         `).join('')}
       </div>
-      <div class="space-y-4">
-        <div class="border rounded-lg p-4">
+      <div class="mm-cart-side space-y-4">
+        <div class="mm-cart-delivery border rounded-lg p-4">
           <p class="font-bold mb-3">Delivery details</p>
           <div class="mb-3 ${addrBook.length ? '' : 'hidden'}">
             <label class="text-xs font-semibold text-muted-foreground" for="addr-pick">Saved addresses</label>
@@ -2692,7 +2692,7 @@ function renderCart() {
             </div>
           </div>
         </div>
-        <div class="border rounded-lg p-4">
+        <div class="mm-cart-coupon border rounded-lg p-4">
           <div class="flex items-center justify-between gap-3 mb-3">
             <p class="font-bold">Coupons & wallet</p>
             <p class="text-xs text-muted-foreground">Rewards: ${Number(state.rewards?.total || 0)} pts</p>
@@ -2713,13 +2713,13 @@ function renderCart() {
             ${applied?.err ? `<p class="text-xs text-rose-600 font-semibold">${escapeHtml(applied.err)}</p>` : ''}
           </div>
         </div>
-        <div class="border rounded-lg p-4">
+        <div class="mm-cart-summary border rounded-lg p-4">
           <p>Subtotal: ${money(total)}</p>
           <p>Delivery fee: ${money(deliveryFee)}</p>
           <p>Platform fee: ${money(platformFee)}</p>
           <p>Taxes: ${money(gst)}</p>
           ${applied?.code ? `<p>Coupon (${escapeHtml(applied.code)}): <b>- ${money(applied.off || 0)}</b></p>` : ''}
-          <p class="font-bold">Total: ${money(payable)}</p>
+          <p class="mm-cart-total font-bold">Total: ${money(payable)}</p>
           <div class="mt-3 rounded-xl border border-border bg-card p-3">
             <p class="text-sm font-extrabold">Payment method</p>
             <div class="mt-2 grid gap-2 text-sm">
@@ -2875,7 +2875,7 @@ function renderCheckoutSuccess() {
   if (!container) return;
   const o = state.orders[0];
   container.innerHTML = `
-    <div class="text-center py-12"><h1 class="text-3xl font-bold mb-2">Order Confirmed</h1><p class="text-muted-foreground mb-6">Thank you for shopping in ${state.location || 'All India'}.</p>${o ? `<div class="bg-muted rounded-lg p-6 mb-6 max-w-md mx-auto text-left"><p><span class="font-semibold">Order ID:</span> ${o.id}</p><p><span class="font-semibold">Tracking ID:</span> ${o.trackingId}</p><p><span class="font-semibold">Total:</span> ${money(o.total)}</p></div>` : ''}<div class="flex gap-4 justify-center"><a href="orders.html" class="px-6 py-2 bg-primary text-white rounded-lg">View Orders</a><a href="index.html" class="px-6 py-2 border rounded-lg">Back Home</a></div></div>
+    <div class="mm-checkout-success text-center"><div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 text-2xl font-black" aria-hidden="true">✓</div><h1 class="text-3xl font-bold mb-2">Order Confirmed</h1><p class="text-muted-foreground mb-6">Thank you for shopping in ${state.location || 'All India'}.</p>${o ? `<div class="bg-muted rounded-lg p-6 mb-6 mx-auto text-left"><p><span class="font-semibold">Order ID:</span> ${o.id}</p><p><span class="font-semibold">Tracking ID:</span> ${o.trackingId}</p><p><span class="font-semibold">Total:</span> ${money(o.total)}</p></div>` : ''}<div class="mm-checkout-actions flex gap-3 justify-center"><a href="my-orders.html" class="inline-flex px-6 py-2 bg-primary text-white rounded-lg">View Orders</a><a href="index.html" class="inline-flex px-6 py-2 border rounded-lg">Back Home</a></div></div>
   `;
 }
 
@@ -3027,7 +3027,7 @@ function renderLogin() {
           </div>
 
           <div class="mm-account-quick-grid">
-            <a href="orders.html" class="mm-account-quick-card"><span>My Orders</span></a>
+            <a href="my-orders.html" class="mm-account-quick-card"><span>My Orders</span></a>
             <a href="wishlist.html" class="mm-account-quick-card"><span>Wishlist</span></a>
             <a href="notifications.html" class="mm-account-quick-card"><span>Updates</span></a>
           </div>
@@ -4371,13 +4371,13 @@ function renderOrdersLocal() {
     return;
   }
   container.innerHTML = state.orders.map((o, idx) => `
-    <div class="mm-card mm-card-pad mb-3">
-      <div class="flex items-start justify-between gap-3">
+    <div class="mm-order-card mm-card mm-card-pad mb-3">
+      <div class="mm-order-card-head flex items-start justify-between gap-3">
         <div>
-          <a class="font-extrabold hover:underline" href="order.html?id=${encodeURIComponent(String(o.id))}">${o.id}</a>
+          <a class="font-extrabold hover:underline" href="my-order.html?id=${encodeURIComponent(String(o.id))}">${o.id}</a>
           <p class="text-xs text-muted-foreground">${new Date(o.date).toLocaleString()}</p>
         </div>
-        <div class="flex gap-2">
+        <div class="mm-order-actions flex gap-2">
           <button class="reorder-btn mm-action mm-action-outline mm-action-sm" data-idx="${idx}">Reorder</button>
           <button class="invoice-btn mm-action mm-action-ghost mm-action-sm" data-idx="${idx}">Invoice</button>
           <button class="issue-btn mm-action mm-action-outline mm-action-sm" data-idx="${idx}">Report issue</button>
@@ -4503,13 +4503,13 @@ async function renderOrdersLegacyRemote() {
           ? `<span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">Delivery cancelled</span>`
           : '';
       return `
-      <div class="mm-card mm-card-pad mb-3">
-        <div class="flex items-start justify-between gap-3">
+      <div class="mm-order-card mm-card mm-card-pad mb-3">
+        <div class="mm-order-card-head flex items-start justify-between gap-3">
           <div>
-            <a class="font-bold hover:underline" href="order.html?id=${encodeURIComponent(String(o.id))}">${o.id}</a>
+            <a class="font-bold hover:underline" href="my-order.html?id=${encodeURIComponent(String(o.id))}">${o.id}</a>
             <p class="text-xs text-muted-foreground">${new Date(o.created_at).toLocaleString()}</p>
           </div>
-          <div class="flex gap-2">
+          <div class="mm-order-actions flex gap-2">
             <button class="reorder-btn mm-action mm-action-outline mm-action-sm" data-order="${o.id}" data-idx="${idx}">Reorder</button>
             <button class="invoice-btn mm-action mm-action-ghost mm-action-sm" data-order="${o.id}" data-idx="${idx}">Invoice</button>
             <button class="issue-btn mm-action mm-action-outline mm-action-sm" data-order="${o.id}" data-idx="${idx}">Report issue</button>
@@ -7994,7 +7994,7 @@ async function renderSupportCenter() {
                   <p class="text-sm text-muted-foreground">Type: <b>${escapeHtml(String(t.type || 'other'))}</b>${t.refund_percent != null ? ` · Refund ${Number(t.refund_percent)}%` : ''}</p>
                   <p class="text-sm mt-2">${escapeHtml(String(t.message || ''))}</p>
                   <div class="mt-3 flex flex-wrap gap-2">
-                    ${t.order_id ? `<a class="mm-action mm-action-outline mm-action-sm" href="order.html?id=${encodeURIComponent(String(t.order_id))}">View order</a>` : ''}
+                    ${t.order_id ? `<a class="mm-action mm-action-outline mm-action-sm" href="my-order.html?id=${encodeURIComponent(String(t.order_id))}">View order</a>` : ''}
                   </div>
                 </div>
                 <div class="shrink-0">${badge(t.status)}</div>
@@ -8153,7 +8153,7 @@ async function renderNotificationsPage() {
           </div>
           <div class="flex flex-wrap gap-2">
             <button type="button" id="notif-mark-all" class="mm-action mm-action-outline mm-action-sm">Mark all read</button>
-            <a href="orders.html" class="mm-action mm-action-ghost mm-action-sm">Orders</a>
+            <a href="my-orders.html" class="mm-action mm-action-ghost mm-action-sm">Orders</a>
             <a href="support.html" class="mm-action mm-action-ghost mm-action-sm">Support</a>
           </div>
         </div>
@@ -8164,7 +8164,7 @@ async function renderNotificationsPage() {
           ${sectionHeader('Order updates', unreadEvents)}
           <div class="space-y-2">
             ${events.map((e) => `
-              <a class="block rounded-xl border border-border bg-card p-3 hover:bg-muted ${isRead('order_events', e.id) ? '' : 'ring-2 ring-amber-200'}" data-mm-type="order_events" data-mm-id="${escapeHtml(String(e.id))}" href="order.html?id=${encodeURIComponent(String(e.order_id || ''))}">
+              <a class="block rounded-xl border border-border bg-card p-3 hover:bg-muted ${isRead('order_events', e.id) ? '' : 'ring-2 ring-amber-200'}" data-mm-type="order_events" data-mm-id="${escapeHtml(String(e.id))}" href="my-order.html?id=${encodeURIComponent(String(e.order_id || ''))}">
                 <div class="flex items-start justify-between gap-3">
                   <div class="min-w-0">
                     <p class="font-extrabold truncate">${escapeHtml(String(e.event || '').replace(/_/g, ' '))}</p>
@@ -8596,7 +8596,7 @@ async function init() {
           }
         });
       const authSensitivePages = new Set([
-        'login.html', 'cart.html', 'orders.html', 'order.html', 'support.html',
+        'login.html', 'cart.html', 'orders.html', 'order.html', 'my-orders.html', 'my-order.html', 'support.html',
         'notifications.html', 'reservations.html', 'scan-receipt.html',
         'verify-receipt.html', 'admin-dashboard.html', 'store-dashboard.html', 'register-store.html'
       ]);
@@ -8612,13 +8612,13 @@ async function init() {
     if (file === 'index.html') prefetchPages(['products.html', 'scan.html', 'compare.html', 'autoshelf.html']);
     if (file === 'products.html') prefetchPages(['product.html', 'cart.html', 'compare.html']);
     if (file === 'product.html') prefetchPages(['cart.html', 'compare.html']);
-    if (file === 'orders.html') prefetchPages(['order.html', 'support.html', 'notifications.html']);
+    if (file === 'my-orders.html') prefetchPages(['my-order.html', 'support.html', 'notifications.html']);
     if (file === 'autoshelf.html') prefetchPages(['products.html', 'store-dashboard.html', 'admin-dashboard.html']);
   } catch { }
   // Friendly config guardrails
   try {
     const apiOk = Boolean(window.MM_API?.hasApi?.());
-    const needsApi = ['login.html', 'cart.html', 'orders.html', 'order.html', 'support.html', 'notifications.html', 'scan-receipt.html', 'verify-receipt.html', 'admin-dashboard.html', 'store-dashboard.html'].includes(file);
+    const needsApi = ['login.html', 'cart.html', 'orders.html', 'order.html', 'my-orders.html', 'my-order.html', 'support.html', 'notifications.html', 'scan-receipt.html', 'verify-receipt.html', 'admin-dashboard.html', 'store-dashboard.html'].includes(file);
     if (needsApi && !apiOk) showConfigBanner('Backend API is not configured. Start backend/server.js or set API_BASE_URL.', 'backend/README.md', 'Backend notes');
   } catch { }
   if (file === 'index.html' || file === 'dashboard.html') renderIndex(window.appData);
@@ -8631,8 +8631,8 @@ async function init() {
   else if (file === 'checkout-success.html') renderCheckoutSuccess();
   else if (file === 'login.html') renderLogin();
   else if (file === 'wishlist.html') renderWishlist();
-  else if (file === 'orders.html') renderOrders();
-  else if (file === 'order.html') await renderOrderDetailPage();
+  else if (file === 'my-orders.html') renderOrders();
+  else if (file === 'my-order.html') await renderOrderDetailPage();
   else if (file === 'support.html') await renderSupportCenter();
   else if (file === 'store.html') renderStorePage(window.appData);
   else if (file === 'compare.html') renderComparePage(window.appData);

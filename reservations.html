@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="assets/css/tailwind.css">
     <link rel="stylesheet" href="assets/css/react-styles.css">
     <link rel="stylesheet" href="assets/css/styles.css">
+    <link rel="stylesheet" href="assets/css/reservations-ux.css?v=reservations-ux-20261209-1">
     <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -55,9 +56,9 @@
   </head>
   <body class="min-h-screen flex flex-col antialiased">
     <!-- Navbar -->
-    <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        <div class="flex items-center gap-8">
+    <header class="reservation-site-header sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between">
+        <div class="reservation-header-content flex items-center gap-8">
           <a href="index.html" class="flex items-center gap-2">
             <span class="text-2xl font-black bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 bg-clip-text text-transparent">MallMaze</span>
             <span class="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">Hyperlocal</span>
@@ -66,11 +67,11 @@
             <a href="index.html" class="hover:text-indigo-600 transition">Explore Malls</a>
             <a href="products.html" class="hover:text-indigo-600 transition">Products</a>
             <a href="reservations.html" class="text-indigo-600 border-b-2 border-indigo-600 pb-1">Reserve & Pick Up</a>
-            <a href="orders.html" class="hover:text-indigo-600 transition">Delivery Orders</a>
+            <a href="my-orders.html" class="hover:text-indigo-600 transition">Delivery Orders</a>
             <a href="store-dashboard.html" class="hover:text-indigo-600 transition">Vendor Portal</a>
           </nav>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="reservation-header-actions flex items-center gap-3">
           <button id="btn-counter-mode" onclick="toggleCounterMode()" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition shadow-sm">
             <span>🏬</span> Store Counter Mode
           </button>
@@ -85,7 +86,7 @@
     </header>
 
     <!-- Hero Header -->
-    <section class="gradient-hero text-white py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden shadow-xl">
+    <section class="reservation-hero gradient-hero text-white py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden shadow-xl">
       <div class="absolute inset-0 opacity-10 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px]"></div>
       <div class="max-w-7xl mx-auto relative z-10">
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8">
@@ -142,7 +143,7 @@
         </div>
 
         <!-- Metric Counter Pills -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-8 pt-8 border-t border-slate-800">
+        <div class="reservation-stat-grid grid grid-cols-2 md:grid-cols-4 gap-4 mt-8 pt-8 border-t border-slate-800">
           <div class="bg-white/5 backdrop-blur-sm rounded-xl p-4 border border-white/10">
             <p class="text-xs font-semibold text-slate-400">Active Holds</p>
             <p id="stat-active-count" class="text-2xl font-black text-white mt-1">--</p>
@@ -164,7 +165,7 @@
     </section>
 
     <!-- Main Content Area -->
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full">
+    <main class="reservation-content max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full">
       <!-- Store Counter Quick Verify Banner (collapsible) -->
       <div id="counter-mode-panel" class="hidden mb-8 bg-amber-50 border-2 border-amber-300 rounded-2xl p-6 shadow-sm">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -188,7 +189,7 @@
       </div>
 
       <!-- Filters & Controls -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200">
+      <div class="reservation-filter-row flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200">
         <div class="flex flex-wrap items-center gap-2">
           <button onclick="filterReservations('all')" id="tab-all" class="tab-btn active px-4 py-2 rounded-xl text-xs font-bold transition bg-indigo-600 text-white shadow-sm">
             All Holds (<span id="count-all">0</span>)
@@ -203,7 +204,7 @@
             Cancelled
           </button>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="reservation-search-tools flex items-center gap-3">
           <div class="relative">
             <input id="search-input" onkeyup="handleSearch()" type="text" placeholder="Search by item or store..." class="pl-9 pr-4 py-2 rounded-xl text-xs border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 w-64 shadow-sm">
             <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
@@ -436,7 +437,7 @@
           const isCompleted = r.status === 'completed';
 
           return `
-            <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm hover:shadow-md transition overflow-hidden flex flex-col">
+            <div class="reservation-card bg-white rounded-3xl border border-slate-200/80 shadow-sm hover:shadow-md transition overflow-hidden flex flex-col">
               <!-- Card Header -->
               <div class="p-5 flex-1">
                 <div class="flex items-start justify-between gap-3 mb-3">
