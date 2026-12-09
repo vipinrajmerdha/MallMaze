@@ -216,7 +216,7 @@
     if (!store) { button.disabled = true; button.setAttribute('aria-disabled', 'true'); return; }
     const mallId = store.mallId || store.mall_id || '';
     if (backLink) {
-      backLink.href = mallId ? 'mall.html?id=' + encodeURIComponent(String(mallId)) : 'stores.html';
+      backLink.href = mallId ? 'mall.html?id=' + encodeURIComponent(String(mallId)) : 'autoshelf.html?view=stores';
       backLink.textContent = mallId ? 'Back to mall' : 'Browse stores';
     }
     button.addEventListener('click', function () {

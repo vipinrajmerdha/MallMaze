@@ -546,6 +546,7 @@ function renderNavbar() {
   const nav = document.querySelector('nav');
   if (!nav) return;
   const file = location.pathname.split('/').pop() || 'index.html';
+  const isStoreDirectory = file === 'autoshelf.html' && new URLSearchParams(location.search).get('view') === 'stores';
   const normalizeNavCity = (value) => {
     const city = String(value || '').trim();
     if (!city) return 'Hyderabad';
@@ -664,7 +665,7 @@ function renderNavbar() {
         ${navItem('index.html', 'Home', file === 'index.html')}
         ${navItem('products.html', 'Shop', file === 'products.html' || file === 'product.html')}
         ${navItem('deals.html', 'Deals', file === 'deals.html')}
-        ${navItem('stores.html', 'Local Stores', file === 'stores.html' || file === 'store.html')}
+        ${navItem('autoshelf.html?view=stores', 'Local Stores', isStoreDirectory || file === 'store.html')}
         ${navItem('scan.html', 'Scan & Go', file === 'scan.html')}
         ${navItem('compare.html', 'Compare Prices', file === 'compare.html')}
       </div>
@@ -722,7 +723,7 @@ function renderNavbar() {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
       <span>Deals</span>
     </a>
-    <a href="stores.html" class="mm-bottom-nav-item ${(file === 'stores.html' || file === 'store.html') ? 'active' : ''}">
+    <a href="autoshelf.html?view=stores" class="mm-bottom-nav-item ${(isStoreDirectory || file === 'store.html') ? 'active' : ''}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18l-1.5-6h-15L3 10Z"/><path d="M5 10v10h14V10M9 20v-6h6v6"/><path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/></svg>
       <span>Stores</span>
     </a>
@@ -1721,95 +1722,6 @@ function renderMalls(data) {
       <div class="p-3"><h3 class="font-semibold">${m.name}</h3><p class="text-xs text-muted-foreground">${m.location}</p><div class="mt-2"><a href="walkthrough.html?mallId=${m.id}" class="text-sm font-semibold text-primary">Open Walkthrough</a></div></div>
     </div>
   `).join('');
-}
-
-function renderStoreDirectory(data) {
-  const list = el('store-directory-list');
-  const search = el('store-directory-search');
-  const category = el('store-directory-category');
-  const city = el('store-directory-city');
-  const sort = el('store-directory-sort');
-  const count = el('store-directory-count');
-  const form = el('store-directory-form');
-  if (!list || !form) return;
-
-  const source = (data?.stores || []).filter((store) => store && store.id != null);
-  const allProducts = data?.products || [];
-  const malls = new Map((data?.malls || []).map((mall) => [String(mall.id), mall.name]));
-  const categories = Array.from(new Set(source.map((store) => String(store.category || 'Other').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));
-  const cities = Array.from(new Set(source.map((store) => String(store.city || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));
-  const params = new URLSearchParams(location.search);
-  if (category) category.innerHTML = '<option value="">All categories</option>' + categories.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
-  if (city) city.innerHTML = '<option value="">All cities</option>' + cities.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
-  if (search) search.value = params.get('search') || '';
-  if (category) category.value = params.get('category') || '';
-  if (city) city.value = params.get('city') || '';
-  if (sort && ['name', 'products'].includes(params.get('sort'))) sort.value = params.get('sort');
-
-  const productCountFor = (store) => {
-    const id = String(store.id);
-    const listed = allProducts.filter((product) => String(product.storeId || product.store_id || '') === id).length;
-    return Math.max(listed, Number(store.productCount || store.product_count || 0));
-  };
-  const draw = () => {
-    const query = String(search?.value || '').trim().toLocaleLowerCase();
-    const selectedCategory = category?.value || '';
-    const selectedCity = city?.value || '';
-    const matches = source.filter((store) => {
-      const locationLabel = [store.address, store.area, store.city, store.state, malls.get(String(store.mallId || store.mall_id))].filter(Boolean).join(' ').toLocaleLowerCase();
-      const haystack = [store.name, store.category, locationLabel].filter(Boolean).join(' ').toLocaleLowerCase();
-      return (!query || haystack.includes(query))
-        && (!selectedCategory || String(store.category || 'Other').trim() === selectedCategory)
-        && (!selectedCity || String(store.city || '').trim() === selectedCity);
-    });
-    if (sort?.value === 'products') matches.sort((a, b) => productCountFor(b) - productCountFor(a));
-    else matches.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
-
-    if (count) count.innerHTML = `<strong>${matches.length.toLocaleString('en-IN')}</strong> ${matches.length === 1 ? 'store' : 'stores'}${selectedCity ? ` in ${escapeHtml(selectedCity)}` : ' across all cities'}`;
-    list.innerHTML = matches.length ? matches.map((store) => {
-      const itemCount = productCountFor(store);
-      const mallName = malls.get(String(store.mallId || store.mall_id)) || '';
-      const place = [store.area || store.address || store.floor, store.city].filter(Boolean).join(', ') || 'Local retailer';
-      const verification = String(store.verificationStatus || store.verification_status || '').toLowerCase();
-      const verified = verification === 'verified' || verification === 'approved';
-      return `
-        <article class="store-directory-card">
-          <a class="store-directory-image" href="store.html?id=${encodeURIComponent(String(store.id))}" aria-label="Explore ${escapeHtml(store.name)}">
-            <img src="${escapeHtml(store.image || 'assets/media/hero-mall.jpg')}" alt="${escapeHtml(store.name)}" loading="lazy" decoding="async" />
-            ${verified ? '<span class="store-directory-verified">Verified</span>' : ''}
-          </a>
-          <div class="store-directory-card-body">
-            <div class="store-directory-card-meta"><span>${escapeHtml(store.category || 'Local store')}</span>${mallName ? `<span>${escapeHtml(mallName)}</span>` : ''}</div>
-            <h2><a href="store.html?id=${encodeURIComponent(String(store.id))}">${escapeHtml(store.name || 'Local store')}</a></h2>
-            <p class="store-directory-place">${escapeHtml(place)}</p>
-            <div class="store-directory-card-foot"><span>${itemCount.toLocaleString('en-IN')} listed ${itemCount === 1 ? 'item' : 'items'}</span><a href="store.html?id=${encodeURIComponent(String(store.id))}">Explore store <span aria-hidden="true">&rarr;</span></a></div>
-          </div>
-        </article>`;
-    }).join('') : '<div class="store-directory-empty"><span aria-hidden="true">⌕</span><h2>No stores found</h2><p>Try another name, category, or city.</p><button type="button" id="store-directory-clear-empty">Clear filters</button></div>';
-
-    const next = new URLSearchParams();
-    if (search?.value.trim()) next.set('search', search.value.trim());
-    if (selectedCategory) next.set('category', selectedCategory);
-    if (selectedCity) next.set('city', selectedCity);
-    if (sort?.value && sort.value !== 'name') next.set('sort', sort.value);
-    const queryString = next.toString();
-    history.replaceState({}, '', location.pathname + (queryString ? `?${queryString}` : ''));
-  };
-  form.addEventListener('submit', (event) => { event.preventDefault(); draw(); });
-  [category, city, sort].forEach((control) => control?.addEventListener('change', draw));
-  search?.addEventListener('input', draw);
-  form.querySelector('#store-directory-reset')?.addEventListener('click', () => {
-    if (search) search.value = '';
-    if (category) category.value = '';
-    if (city) city.value = '';
-    if (sort) sort.value = 'name';
-    draw();
-  });
-  list.addEventListener('click', (event) => {
-    if (!event.target.closest('#store-directory-clear-empty')) return;
-    form.querySelector('#store-directory-reset')?.click();
-  });
-  draw();
 }
 
 function renderProducts(data) {
@@ -7081,7 +6993,7 @@ function renderAdminDashboardLocal(data) {
           <h1 class="text-3xl font-bold">ConnectOS Pilot Admin</h1>
           <p class="text-sm text-muted-foreground mt-1">Manually onboard the first local stores, give owners credentials, and launch QR storefronts.</p>
         </div>
-          <a href="stores.html" class="sm-os-btn primary">${icon('shield')} Local Stores</a>
+          <a href="autoshelf.html?view=stores" class="sm-os-btn primary">${icon('shield')} Local Stores</a>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -8719,9 +8631,8 @@ async function init() {
   // Location modal intentionally disabled.
   // Light prefetching of key pages
   try {
-    if (file === 'index.html') prefetchPages(['products.html', 'stores.html', 'scan.html', 'compare.html', 'autoshelf.html']);
-    if (file === 'products.html') prefetchPages(['product.html', 'stores.html', 'cart.html', 'compare.html']);
-    if (file === 'stores.html') prefetchPages(['store.html', 'products.html']);
+    if (file === 'index.html') prefetchPages(['products.html', 'autoshelf.html?view=stores', 'scan.html', 'compare.html', 'autoshelf.html']);
+    if (file === 'products.html') prefetchPages(['product.html', 'autoshelf.html?view=stores', 'cart.html', 'compare.html']);
     if (file === 'product.html') prefetchPages(['cart.html', 'compare.html']);
     if (file === 'orders.html' && new URLSearchParams(location.search).get('view') === 'customer') prefetchPages(['support.html', 'notifications.html']);
     if (file === 'autoshelf.html') prefetchPages(['products.html', 'store-dashboard.html', 'admin-dashboard.html']);
@@ -8733,7 +8644,6 @@ async function init() {
     if (needsApi && !apiOk) showConfigBanner('Backend API is not configured. Start backend/server.js or set API_BASE_URL.', 'backend/README.md', 'Backend notes');
   } catch { }
   if (file === 'index.html' || file === 'dashboard.html') renderIndex(window.appData);
-  else if (file === 'stores.html') renderStoreDirectory(window.appData);
   else if (file === 'malls.html') {
     if (typeof window.MM_StorefrontRenderer?.renderMalls === 'function') window.MM_StorefrontRenderer.renderMalls(window.appData);
     else renderMalls(window.appData);

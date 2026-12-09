@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="assets/css/styles.css">
     <link rel="stylesheet" href="assets/css/product-camera-studio.css">
     <link rel="stylesheet" href="assets/css/pos-mobile.css?v=20261209-v5">
-    <link rel="stylesheet" href="assets/css/store-directory.css?v=store-directory-20261209-6">
+    <link rel="stylesheet" href="assets/css/store-directory.css?v=marketplace-20261209-3">
     <script src="assets/js/pos-mobile.js"></script>
 
     <!--
@@ -1151,7 +1151,7 @@
           </div>
           <div class="mm-footer-links">
             <a href="products.html">Products</a>
-            <a href="stores.html">Stores</a>
+            <a href="autoshelf.html?view=stores">Stores</a>
             <a href="autoshelf.html?view=create">Register a store</a>
           </div>
         </div>
@@ -2363,6 +2363,8 @@
         const stores = [...storeMap.values()].sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
         const storeCategories = [...new Set(stores.map((store) => String(store.category || "Local shop").trim()).filter(Boolean))]
           .sort((a, b) => a.localeCompare(b));
+        const storeCities = [...new Set(stores.map((store) => String(store.city || "").trim()).filter(Boolean))]
+          .sort((a, b) => a.localeCompare(b));
         const savedLocation = window.MM_GEO?.getSavedLocation?.();
         let storedCity = "";
         try {
@@ -2382,7 +2384,7 @@
                   <h1>Stores near you</h1>
                   <p class="sd-intro">Explore neighborhood shops and open a storefront to see its products.</p>
                 </div>
-                <a class="sd-register-link" href="autoshelf.html?view=create">Register your store <span aria-hidden="true">→</span></a>
+                <a class="sd-shop-link" href="products.html">Browse products <span aria-hidden="true">&rarr;</span></a>
               </header>
               <section class="sd-directory" aria-label="Local store directory">
                 <div class="sd-toolbar">
@@ -2399,6 +2401,12 @@
                       ${storeCategories.map((category) => `<button type="button" class="sd-filter-chip" data-category-filter="${escapeHtml(category.toLowerCase())}" aria-pressed="false">${escapeHtml(category)}</button>`).join("")}
                     </div>
                   </div>
+                  <label class="sd-sort-label" for="store-directory-city">City
+                    <select id="store-directory-city">
+                      <option value="all">All cities</option>
+                      ${storeCities.map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(city)}</option>`).join("")}
+                    </select>
+                  </label>
                   <label class="sd-sort-label" for="store-directory-sort">Sort by
                     <select id="store-directory-sort">
                       <option value="name">Store name</option>
@@ -2414,7 +2422,7 @@
                     const searchText = [store.name, category, address, store.city].filter(Boolean).join(" ").toLowerCase();
                     const verification = String(store.verification_status || store.status || "").toLowerCase();
                     const verified = /verified|approved|active|live/.test(verification);
-                    return `<a class="sd-store-card" data-store-card data-search="${escapeHtml(searchText)}" data-name="${escapeHtml(String(store.name || "").toLowerCase())}" data-category="${escapeHtml(category.toLowerCase())}" data-products="${products}" href="store.html?id=${encodeURIComponent(String(store.id))}">
+                    return `<a class="sd-store-card" data-store-card data-search="${escapeHtml(searchText)}" data-name="${escapeHtml(String(store.name || "").toLowerCase())}" data-category="${escapeHtml(category.toLowerCase())}" data-city="${escapeHtml(String(store.city || ""))}" data-products="${products}" href="store.html?id=${encodeURIComponent(String(store.id))}">
                       <div class="sd-store-image"><img src="${escapeHtml(store.banner || store.image || fallbackBanner)}" onerror="this.onerror=null;this.src='${fallbackBanner}'" alt="${escapeHtml(store.name || "Local store")}" loading="lazy" decoding="async" /><span class="sd-store-status ${verified ? "verified" : "new-listing"}">${verified ? "Verified" : "New listing"}</span></div>
                       <div class="sd-store-body">
                         <span class="sd-store-category">${escapeHtml(category)}</span>
@@ -2427,6 +2435,10 @@
                 </div>
                 <div class="sd-empty sd-filter-empty" id="store-directory-empty" hidden><h2>No stores match these filters</h2><p>Try another search or clear the filters to see every store.</p><button type="button" id="clear-store-filters">Clear filters</button></div>
               </section>
+              <section class="sd-partner-cta" aria-labelledby="sd-partner-title">
+                <div><span>For local businesses</span><h2 id="sd-partner-title">Bring your store online.</h2><p>Let shoppers in your city find your products and shop directly from you.</p></div>
+                <a class="sd-shop-link" href="products.html">Browse products <span aria-hidden="true">&rarr;</span></a>
+              </section>
             </div>
           </div>`;
 
@@ -2434,15 +2446,18 @@
         const count = document.getElementById("store-directory-count");
         const empty = document.getElementById("store-directory-empty");
         const sort = document.getElementById("store-directory-sort");
+        const city = document.getElementById("store-directory-city");
         const cards = [...document.querySelectorAll("[data-store-card]")];
         let selectedCategory = "all";
+        let selectedCity = "all";
         const updateDirectory = () => {
           const query = search.value.trim().toLowerCase();
           let visible = 0;
           cards.forEach((card) => {
             const matchesSearch = !query || (card.dataset.search || "").includes(query);
             const matchesCategory = selectedCategory === "all" || card.dataset.category === selectedCategory;
-            const matches = matchesSearch && matchesCategory;
+            const matchesCity = selectedCity === "all" || card.dataset.city === selectedCity;
+            const matches = matchesSearch && matchesCategory && matchesCity;
             card.hidden = !matches;
             if (matches) visible += 1;
           });
@@ -2456,6 +2471,7 @@
         };
         search?.addEventListener("input", updateDirectory);
         sort?.addEventListener("change", updateDirectory);
+        city?.addEventListener("change", () => { selectedCity = city.value || "all"; updateDirectory(); });
         document.querySelectorAll("[data-category-filter]").forEach((button) => {
           button.addEventListener("click", () => {
             selectedCategory = button.dataset.categoryFilter || "all";
@@ -2470,6 +2486,8 @@
         document.getElementById("clear-store-filters")?.addEventListener("click", () => {
           if (search) search.value = "";
           selectedCategory = "all";
+          selectedCity = "all";
+          if (city) city.value = "all";
           document.querySelector('[data-category-filter="all"]')?.click();
           if (sort) sort.value = "name";
           updateDirectory();
