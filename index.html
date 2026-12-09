@@ -35,7 +35,7 @@
     <link rel="stylesheet" href="assets/css/tailwind.css">
     <link rel="stylesheet" href="assets/css/react-styles.css?v=marketplace-20261209-3">
     <link rel="stylesheet" href="assets/css/styles.css">
-    <link rel="stylesheet" href="assets/css/home-refresh.css?v=marketplace-20261209-8">
+    <link rel="stylesheet" href="assets/css/home-refresh.css?v=marketplace-20261209-9">
     <link rel="stylesheet" href="assets/css/storefront-ux.css?v=marketplace-20261209-2">
       <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
   </head>
@@ -69,13 +69,7 @@
             <a class="mm-hero-primary" href="products.html">Explore products <span aria-hidden="true">→</span></a>
             <a class="mm-hero-secondary" href="autoshelf.html?view=stores">Discover local stores</a>
           </div>
-          <div id="hero-popular-searches" class="mt-6 flex flex-wrap items-center justify-center gap-2 text-xs sm:text-sm text-slate-300">
-            <span class="font-semibold text-slate-400">Popular:</span>
-            <a href="products.html?search=Sneakers" class="rounded-full bg-white/10 px-3 py-1 text-xs hover:bg-white/20 text-slate-200 transition">Sneakers</a>
-            <a href="products.html?search=Headphones" class="rounded-full bg-white/10 px-3 py-1 text-xs hover:bg-white/20 text-slate-200 transition">Headphones</a>
-            <a href="products.html?search=Watches" class="rounded-full bg-white/10 px-3 py-1 text-xs hover:bg-white/20 text-slate-200 transition">Watches</a>
-            <a href="products.html?search=Perfume" class="rounded-full bg-white/10 px-3 py-1 text-xs hover:bg-white/20 text-slate-200 transition">Perfumes</a>
-            <a href="products.html?search=Shirt" class="rounded-full bg-white/10 px-3 py-1 text-xs hover:bg-white/20 text-slate-200 transition">Shirts</a>
+          <div id="hero-popular-searches" class="mt-6 flex flex-wrap items-center justify-center gap-2 text-xs sm:text-sm text-slate-300" aria-label="Popular product categories" hidden>
           </div>
         </div>
       </div>
@@ -184,7 +178,7 @@
         <div id="mallmaze-stores-list" class="product-grid"></div>
       </section>
 
-      <section class="container mx-auto px-4 py-10">
+      <section class="container mx-auto px-4 py-10 home-catalog-section">
         <div class="section-header-block">
           <div>
             <span class="section-tag-pill section-tag-indigo">✨ Curated Catalog</span>
@@ -210,7 +204,7 @@
         <div id="flash-deals-list" class="product-grid"></div>
       </section>
 
-      <section class="container mx-auto px-4 py-10">
+      <section class="container mx-auto px-4 py-10 home-catalog-section">
         <div class="section-header-block">
           <div>
             <span class="section-tag-pill section-tag-emerald">🔥 Exclusive Offers</span>
@@ -224,10 +218,11 @@
 
 
 
-      <section class="container mx-auto px-4 py-14">
+      <section class="container mx-auto px-4 py-14 home-catalog-section">
         <div class="flex items-end justify-between mb-10">
           <div>
-            <h2 class="font-display text-2xl md:text-3xl font-bold text-slate-900">Best Sellers This Week</h2>
+            <h2 class="font-display text-2xl md:text-3xl font-bold text-slate-900">Trending near you</h2>
+            <p class="section-subheading mt-1">Popular, well-rated and in-stock picks from local stores.</p>
           </div>
           <a href="products.html" class="hidden md:inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600">View All &rarr;</a>
         </div>
@@ -401,6 +396,6 @@
     <script src="assets/js/geolocation.js" defer></script>
     <script src="assets/js/fast-shopping.js" defer></script>
     <script src="assets/js/marketplace.js" defer></script>
-    <script src="assets/js/main.js?v=marketplace-20261209-4" defer></script>
+    <script src="assets/js/main.js?v=marketplace-20261209-5" defer></script>
   </body>
 </html>

@@ -1794,7 +1794,7 @@ function removeFromCart(index) {
 
 function renderIndex(data) {
   const s = scoped(data);
-  const displayMalls = s.malls || data.malls || [];
+  const displayMalls = (Array.isArray(s.malls) && s.malls.length) ? s.malls : (data.malls || []);
   const displayStores = (s.stores && s.stores.length) ? s.stores : (data.stores || []);
   const displayProducts = (s.products && s.products.length) ? s.products : (data.products || []);
   const displayCategories = (s.categories && s.categories.length) ? s.categories : (data.categories || []);
@@ -1845,7 +1845,7 @@ function renderIndex(data) {
   }
   if (el('malls-near-list')) {
     const mallsSection = el('malls-near-list').closest('section');
-    if (mallsSection) mallsSection.hidden = !displayMalls.length;
+    if (mallsSection) mallsSection.hidden = false;
     el('malls-near-list').innerHTML = displayMalls.length ? displayMalls.slice(0, 4).map((m) => `
       <a class="mm-mall-card" href="mall.html?id=${encodeURIComponent(String(m.id))}">
         <div class="mm-mall-image"><img src="${escapeHtml(m.image || 'assets/media/hero-mall.jpg')}" alt="${escapeHtml(m.name)}" loading="lazy" decoding="async" /></div>
@@ -1859,14 +1859,6 @@ function renderIndex(data) {
     if (dealsSection) dealsSection.hidden = deals.length === 0;
     el('flash-deals-list').innerHTML = deals.slice(0, 3).map(flashDealCard).join('');
     bindFlashCountdown();
-  }
-  if (el('top-deals-rail')) {
-    const usedIds = new Set((visibleProducts || []).slice(0, 8).map((product) => String(product.id)));
-    const deals = (displayProducts || []).filter((p) => !usedIds.has(String(p.id)) && Number(p.originalPrice || 0) > Number(p.price || 0)).slice(0, 8);
-    const dealsSection = el('top-deals-rail').closest('section');
-    if (dealsSection) dealsSection.hidden = deals.length === 0;
-    el('top-deals-rail').innerHTML = deals.map(productCard).join('');
-    el('top-deals-rail').classList.add('home-product-rail');
   }
   if (el('categories-list')) {
     const categoryCounts = new Map();
@@ -1929,45 +1921,53 @@ function renderIndex(data) {
       </a>
     `;
   }).join('') : `
-      <div class="rounded-2xl border border-dashed border-border bg-muted p-6 text-sm text-muted-foreground">
-        No Supabase stores are available for this city yet.
+      <div class="mm-home-empty">
+        <strong>New local stores are joining</strong>
+        <p>Explore the store directory to find more sellers in your area.</p>
+        <a href="autoshelf.html?view=stores">Browse all stores <span aria-hidden="true">→</span></a>
       </div>
     `;
   ['smartmall-stores-list', 'mallmaze-stores-list'].forEach((id) => {
     if (el(id)) {
       el(id).innerHTML = storeListHtml;
-      if (id === 'mallmaze-stores-list' && el(id).closest('section')) el(id).closest('section').hidden = visibleStores.length === 0;
     }
   });
   const productListHtml = visibleProducts.length ? visibleProducts.slice(0, 12).map(productCard).join('') : `
-      <div class="rounded-2xl border border-dashed border-border bg-muted p-6 text-sm text-muted-foreground">
-        Products uploaded inside local stores will appear here.
+      <div class="mm-home-empty">
+        <strong>Products from local stores are on the way</strong>
+        <p>Browse the catalog to see the latest products available in MallMaze.</p>
+        <a href="products.html">Browse products <span aria-hidden="true">→</span></a>
       </div>
     `;
   const recommended = visibleProducts.slice(0, 8);
-  const recommendedIds = new Set(recommended.map((product) => String(product.id)));
-  const dealPicks = visibleProducts.filter((product) => !recommendedIds.has(String(product.id)) && Number(product.originalPrice || 0) > Number(product.price || 0)).slice(0, 8);
-  const consumedIds = new Set([...recommendedIds, ...dealPicks.map((product) => String(product.id))]);
-  const bestSellers = visibleProducts.filter((product) => !consumedIds.has(String(product.id))).slice(0, 10);
+  const homePopularityScore = (product) => {
+    const badge = String(product.badge || '').toLowerCase();
+    const rating = Number(product.rating || product.rating_avg || product.ratingAvg || 0);
+    const reviewCount = Number(product.ratingCount || product.reviewCount || product.review_count || product.reviews || 0);
+    const stock = productStockCount(product);
+    const popularitySignal = /trending|popular|bestseller|best seller|top rated/.test(badge) ? 24 : 0;
+    return popularitySignal + (rating > 0 ? rating * 4 : 0) + Math.min(18, Math.log10(reviewCount + 1) * 6) + (stock > 0 ? 8 : -24);
+  };
+  const trendingPicks = [...visibleProducts].sort((a, b) => homePopularityScore(b) - homePopularityScore(a)).slice(0, 10);
+  const dealPicks = [...visibleProducts]
+    .filter((product) => Number(product.originalPrice || 0) > Number(product.price || 0))
+    .sort((a, b) => ((Number(b.originalPrice || 0) - Number(b.price || 0)) / Math.max(1, Number(b.originalPrice || 0))) - ((Number(a.originalPrice || 0) - Number(a.price || 0)) / Math.max(1, Number(a.originalPrice || 0))))
+    .slice(0, 8);
   ['smartmall-products-list', 'mallmaze-products-list'].forEach((id) => {
     if (!el(id)) return;
     el(id).innerHTML = recommended.length ? recommended.map(productCard).join('') : productListHtml;
     el(id).classList.add('home-product-rail');
-    if (id === 'mallmaze-products-list' && el(id).closest('section')) el(id).closest('section').hidden = recommended.length === 0;
   });
   if (el('products-list')) {
-    el('products-list').innerHTML = bestSellers.length ? bestSellers.map(productCard).join('') : '';
+    el('products-list').innerHTML = trendingPicks.length ? trendingPicks.map(productCard).join('') : productListHtml;
     el('products-list').classList.add('home-product-rail');
-    if (el('products-list').closest('section')) el('products-list').closest('section').hidden = bestSellers.length === 0;
   }
   if (el('top-deals-rail')) {
     el('top-deals-rail').innerHTML = dealPicks.map(productCard).join('');
+    el('top-deals-rail').classList.add('home-product-rail');
     if (el('top-deals-rail').closest('section')) el('top-deals-rail').closest('section').hidden = dealPicks.length === 0;
   }
   if (el('top-deals-list')) el('top-deals-list').innerHTML = dealPicks.map(productCard).join('');
-  document.querySelector('.spc-wrap')?.closest('section')?.setAttribute('hidden', '');
-  document.querySelector('.mm-benefits-grid')?.closest('section')?.setAttribute('hidden', '');
-  document.querySelector('.deal-banners-grid')?.closest('section')?.setAttribute('hidden', '');
   document.querySelector('.partner-cta-section')?.classList.add('mm-partner-footer');
   renderRecentlyViewedRail(displayProducts || []);
 }

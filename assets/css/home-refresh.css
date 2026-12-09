@@ -309,6 +309,30 @@
 .mm-homepage .floating-glass-bar { gap: 3px; }
 .mm-homepage .glass-action-btn { border: 1px solid transparent; border-radius: 14px; }
 .mm-homepage .glass-action-btn:hover { border-color: #e5e9ef; }
+
+/* Keep the home page useful above the fold, while preserving its full catalog. */
+.mm-homepage .home-catalog-section { padding-top: 26px !important; padding-bottom: 26px !important; }
+.mm-homepage .home-product-rail { grid-auto-columns: minmax(170px, 205px); gap: 14px; }
+.mm-homepage .mm-home-empty {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 22px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 16px;
+  background: #fff;
+  color: #64748b;
+}
+.mm-homepage .mm-home-empty strong { color: #142035; font-size: 1rem; }
+.mm-homepage .mm-home-empty p { margin: 0; font-size: .9rem; line-height: 1.5; }
+.mm-homepage .mm-home-empty a { display: inline-flex; min-height: 40px; align-items: center; gap: 7px; margin-top: 3px; padding: 0 14px; border-radius: 10px; background: #142035; color: #fff; font-size: .82rem; font-weight: 750; text-decoration: none; }
+.mm-homepage .mm-home-empty a:hover { background: #263a59; }
+
+@media (max-width: 640px) {
+  .mm-homepage .home-catalog-section { padding-top: 20px !important; padding-bottom: 20px !important; }
+  .mm-homepage .home-product-rail { grid-auto-columns: minmax(155px, 46vw); gap: 10px; }
+  .mm-homepage .mm-home-empty { padding: 18px; }
+}
 .mm-homepage #categories-list.category-rail { display: grid !important; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px !important; overflow: visible !important; padding: 0 !important; }
 .mm-homepage #categories-list .category-capsule-card { display: flex !important; width: 100% !important; min-width: 0 !important; flex-direction: column; align-items: stretch; gap: 0; padding: 0 !important; overflow: hidden; border-radius: 14px !important; box-shadow: 0 3px 12px rgba(15,23,42,.045) !important; }
 .mm-homepage #categories-list .category-capsule-img-wrap { width: 100% !important; height: auto !important; aspect-ratio: 1.25 / 1; border-radius: 0 !important; box-shadow: none !important; }
@@ -347,4 +371,13 @@
   .mm-homepage #flash-deals-list.product-grid { gap: 9px !important; }
   .mm-homepage #flash-deals-list .flash-media { height: 150px; }
   .mm-homepage #flash-deals-list .flash-content { padding: 11px; }
+}
+
+/* Final viewport sizing after the shared landing-page breakpoint rules. */
+@media (min-width: 768px) {
+  .mm-homepage > section:first-of-type { min-height: min(640px, 74svh); }
+}
+@media (max-width: 767px) {
+  .mm-homepage > section:first-of-type { min-height: min(570px, 76svh); }
+  .mm-homepage > section:first-of-type .container { padding-top: 3.25rem; padding-bottom: 3.25rem; }
 }
