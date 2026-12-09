@@ -306,6 +306,17 @@ async function loadAppData() {
     const raw = await fetch('./data/mock-data.json')
       .then((r) => r.ok ? r.json() : ({ malls: [], stores: [], products: [], categories: [], flashDeals: [] }))
       .catch(() => ({ malls: [], stores: [], products: [], categories: [], flashDeals: [] }));
+    const samples = await fetch('./data/product-search-samples.json')
+      .then((r) => r.ok ? r.json() : null)
+      .catch(() => null);
+    if (Array.isArray(samples) && samples.length >= 15 && samples.length <= 20) {
+      const currentPage = window.location.pathname.split('/').pop();
+      if (currentPage === 'products.html') raw.products = samples;
+      else {
+        const existingIds = new Set((raw.products || []).map((product) => String(product.id)));
+        raw.products = [...(raw.products || []), ...samples.filter((product) => !existingIds.has(String(product.id)))];
+      }
+    }
     return mergeData(raw);
   }
 
@@ -390,8 +401,9 @@ async function loadAppData() {
         originalPrice: Number(p.original_price_inr || 0),
         image: p.image_url || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=500',
         category: p.category || '',
-        rating: 4.5,
-        reviews: 0,
+        brand: p.brand || p.brand_name || p.manufacturer || '',
+        rating: Number(p.rating ?? p.rating_avg ?? 4.5),
+        reviews: Number(p.reviews || p.review_count || 0),
         inStock: stockCount > 0,
         stockCount,
         variants: [],
@@ -6971,7 +6983,7 @@ function renderAdminDashboardLocal(data) {
           <h1 class="text-3xl font-bold">ConnectOS Pilot Admin</h1>
           <p class="text-sm text-muted-foreground mt-1">Manually onboard the first local stores, give owners credentials, and launch QR storefronts.</p>
         </div>
-          <a href="autoshelf.html" class="sm-os-btn primary">${icon('shield')} Local Stores</a>
+          <a href="autoshelf.html?view=stores" class="sm-os-btn primary">${icon('shield')} Local Stores</a>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -8623,7 +8635,10 @@ async function init() {
   } catch { }
   if (file === 'index.html' || file === 'dashboard.html') renderIndex(window.appData);
   else if (file === 'malls.html') renderMalls(window.appData);
-  else if (file === 'products.html') renderProducts(window.appData);
+  else if (file === 'products.html') {
+    if (typeof window.MM_ProductSearchRenderer === 'function') await window.MM_ProductSearchRenderer(window.appData);
+    else renderProducts(window.appData);
+  }
   else if (file === 'product.html') renderProductDetail(window.appData);
   else if (file === 'mall.html') renderMallDetail(window.appData);
   else if (file === 'deals.html') renderDeals(window.appData);

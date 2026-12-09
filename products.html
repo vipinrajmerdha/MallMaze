@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="assets/css/tailwind.css">
     <link rel="stylesheet" href="assets/css/react-styles.css">
     <link rel="stylesheet" href="assets/css/styles.css">
-    <link rel="stylesheet" href="assets/css/shop-ux.css?v=shop-ux-20261209-5">
+    <link rel="stylesheet" href="assets/css/shop-ux.css?v=product-search-20261209-1">
       <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
   </head>
   <body class="bg-white">
@@ -23,66 +23,80 @@
         </div>
       </div>
 
-      <!-- Single Horizontal Search & Filter Block -->
-      <section class="products-toolbar sticky z-20 top-16 md:top-20 bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl sm:rounded-2xl p-2.5 sm:p-3 md:p-4 shadow-sm mb-4 md:mb-6">
-        <div class="space-y-2 sm:space-y-3">
-          <!-- Row 1: Compact Horizontal Search Bar (Single Row on Mobile & Desktop) -->
-          <form id="shop-search-form" class="flex items-center gap-2" onsubmit="event.preventDefault();">
-            <div class="flex-1 relative flex items-center">
-              <svg class="absolute left-3 h-4 w-4 text-slate-400 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-              <input id="search-input" type="search" placeholder="Search products, brands..." class="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 text-sm text-slate-900 focus:bg-white focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900/15" autocomplete="off" />
-            </div>
-            <button type="submit" id="shop-search-btn" class="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs sm:text-sm font-bold text-white hover:bg-slate-800 transition shadow-sm">
-              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-              <span>Search</span>
-            </button>
-          </form>
+      <form id="product-search-form" class="product-search-form" role="search">
+        <label class="product-search-field" for="product-search-input">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+          <input id="product-search-input" type="search" placeholder="Search products, brands, or categories" autocomplete="off" />
+        </label>
+        <button type="submit" class="product-search-submit">Search</button>
+        <button type="button" id="open-product-filters" class="product-filter-toggle" aria-controls="product-filter-panel" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10m-7 6h4"></path></svg>
+          Filters <span id="filter-selection-count" hidden>0</span>
+        </button>
+      </form>
 
-          <!-- Row 2: Single Horizontal Scrollable Filter Rail (Zero Vertical Clutter) -->
-          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5" style="-webkit-overflow-scrolling: touch;">
-            <!-- Category -->
-            <div class="shrink-0">
-              <select id="category-filter" class="rounded-full border border-slate-200 bg-slate-50 hover:bg-white px-3 py-1 text-xs font-semibold text-slate-800 focus:border-slate-900 focus:outline-none shadow-xs transition cursor-pointer">
-                <option value="">All Categories</option>
-              </select>
-            </div>
-
-            <!-- Sort -->
-            <div class="shrink-0">
-              <select id="sort-filter" class="rounded-full border border-slate-200 bg-slate-50 hover:bg-white px-3 py-1 text-xs font-semibold text-slate-800 focus:border-slate-900 focus:outline-none shadow-xs transition cursor-pointer">
-                <option value="rec">Recommended</option>
-                <option value="reco" style="display:none">Recommended</option>
-                <option value="price_asc">Price: Low --> High</option>
-                <option value="price_desc">Price: High &rarr; Low</option>
-                <option value="discount">Best Discount</option>
-                <option value="rating_desc">Top Rated</option>
-              </select>
-            </div>
-
-            <!-- Budget -->
-            <div class="shrink-0">
-              <select id="price-filter" class="rounded-full border border-slate-200 bg-slate-50 hover:bg-white px-3 py-1 text-xs font-semibold text-slate-800 focus:border-slate-900 focus:outline-none shadow-xs transition cursor-pointer">
-                <option value="">Price: Any</option>
-                <option value="0-499">Under ₹500</option>
-                <option value="0-999">Under ₹1,000</option>
-                <option value="500-999">₹500 - ₹999</option>
-                <option value="1000-1999">₹1,000 - ₹1,999</option>
-                <option value="2000-999999">₹2,000+</option>
-              </select>
-            </div>
-
-            <!-- Quick Chips & Reset -->
-            <button type="button" class="shrink-0 mm-chip text-xs px-3 py-1 rounded-full font-medium" data-q="discount">Deals</button>
-            <button type="button" class="shrink-0 mm-chip text-xs px-3 py-1 rounded-full font-medium" data-q="rating">Top Rated</button>
-            <button type="button" class="shrink-0 mm-chip text-xs px-3 py-1 rounded-full font-medium" data-q="price-low">Under ₹1,000</button>
-            <button type="button" id="filters-reset" class="shrink-0 text-xs font-bold text-rose-600 hover:underline px-2">Reset</button>
+      <div id="product-filter-backdrop" class="product-filter-backdrop" aria-hidden="true"></div>
+      <div class="product-discovery-layout">
+        <aside id="product-filter-panel" class="product-filter-panel" aria-label="Product filters" aria-hidden="false">
+          <div class="product-filter-panel-head">
+            <h2>Filters</h2>
+            <button type="button" id="close-product-filters" aria-label="Close filters">&times;</button>
           </div>
-        </div>
-      </section>
+          <div class="product-filter-scroll">
+            <div class="product-filter-group">
+              <label class="product-filter-label" for="product-category-filter">Category</label>
+              <select id="product-category-filter"><option value="">All categories</option></select>
+            </div>
+            <fieldset class="product-filter-group">
+              <legend class="product-filter-label">Brand</legend>
+              <div id="product-brand-options" class="product-brand-options"></div>
+            </fieldset>
+            <fieldset class="product-filter-group">
+              <legend class="product-filter-label">Price range</legend>
+              <div class="product-price-inputs">
+                <label><span>Min</span><input id="product-min-price" type="number" min="0" inputmode="numeric" placeholder="&#8377;0" /></label>
+                <span class="product-price-dash" aria-hidden="true">to</span>
+                <label><span>Max</span><input id="product-max-price" type="number" min="0" inputmode="numeric" placeholder="No max" /></label>
+              </div>
+            </fieldset>
+            <fieldset class="product-filter-group">
+              <legend class="product-filter-label">Customer rating</legend>
+              <label class="product-choice-row"><input type="radio" name="product-rating-filter" value="0" /><span>Any rating</span></label>
+              <label class="product-choice-row"><input type="radio" name="product-rating-filter" value="4" /><span>4&#9733; &amp; above</span></label>
+              <label class="product-choice-row"><input type="radio" name="product-rating-filter" value="3" /><span>3&#9733; &amp; above</span></label>
+            </fieldset>
+            <div class="product-filter-group product-stock-group">
+              <label class="product-choice-row" for="product-in-stock"><span>In stock</span><input id="product-in-stock" type="checkbox" /></label>
+              <p>Hide items that are currently unavailable.</p>
+            </div>
+          </div>
+          <div class="product-filter-desktop-actions">
+            <button type="button" id="clear-all-product-filters">Clear all</button>
+            <span>Results update as you choose filters.</span>
+          </div>
+          <div class="product-filter-mobile-actions">
+            <button type="button" id="clear-pending-product-filters">Clear all</button>
+            <button type="button" id="apply-product-filters">Show <span id="product-filter-result-count">0</span> results</button>
+          </div>
+        </aside>
 
-      <!-- Main Full-Width Product Grid -->
-      <div id="products-list" class="product-grid"></div>
-
+        <section class="product-results" aria-label="Product results">
+          <div class="product-results-head">
+            <div id="products-meta" role="status" aria-live="polite"><strong>Loading products</strong></div>
+            <label class="product-sort-label" for="product-sort-filter">Sort by
+              <select id="product-sort-filter">
+                <option value="rec">Recommended</option>
+                <option value="price_asc">Price: low to high</option>
+                <option value="price_desc">Price: high to low</option>
+                <option value="discount">Discount</option>
+                <option value="rating_desc">Customer rating</option>
+              </select>
+            </label>
+          </div>
+          <div id="active-filter-chips" class="active-filter-chips" aria-label="Applied filters"></div>
+          <div id="products-list" class="product-grid"></div>
+        </section>
+      </div>
       <!-- Recently Viewed Section -->
       <section class="mt-14 pt-8 border-t border-slate-200">
         <div class="mb-4 flex items-end justify-between gap-4">
@@ -90,7 +104,7 @@
             <h2 class="font-display text-lg font-bold text-slate-900">Recently Viewed</h2>
             <p class="text-xs text-slate-500">Pick up where you left off</p>
           </div>
-          <a href="compare.html" class="text-xs font-bold text-amber-600 hover:underline">Compare All →</a>
+          <a href="compare.html" class="text-xs font-bold text-amber-600 hover:underline">Compare All &#8594;</a>
         </div>
         <div id="rv-rail" class="flex gap-4 overflow-x-auto pb-2"></div>
       </section>
@@ -116,6 +130,7 @@
     <script src="assets/js/api-client.js" defer></script>
     <script src="assets/js/runtime-guard.js" defer></script>
     <script src="assets/js/marketplace.js" defer></script>
-    <script src="assets/js/main.js?v=shop-ux-20261209-3" defer></script>
+    <script src="assets/js/product-search.js?v=product-search-20261209-1" defer></script>
+    <script src="assets/js/main.js?v=product-search-20261209-1" defer></script>
   </body>
 </html>

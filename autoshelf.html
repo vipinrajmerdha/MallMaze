@@ -2784,15 +2784,19 @@
           console.warn("AutoShelf backend hydrate failed; using local cache.", error);
           showToast("Using local AutoShelf cache. Backend sync needs attention.");
         }
-        if (view === "stores") {
+        if (view === "stores" || (!view && !storeId)) {
           await renderStoreDirectory();
+          return;
+        }
+        if (view === "create") {
+          renderCreatePage();
           return;
         }
         const activeStore = storeId ? getStoreById(storeId) : null;
         if (storeId && activeStore) {
           renderAutoshelfStorePage(activeStore);
         } else {
-          renderCreatePage();
+          await renderStoreDirectory();
           if (storeId && !activeStore) showToast("Store not found. Showing all local stores.");
         }
       }

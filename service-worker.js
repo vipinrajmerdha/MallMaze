@@ -1,4 +1,4 @@
-const CACHE = 'mallmaze-static-v19';
+const CACHE = 'mallmaze-static-v20';
 
 const ASSETS = [
   '/',
@@ -21,7 +21,10 @@ const ASSETS = [
   '/verify-receipt.html',
   '/sw-reset.html',
   '/offline.html',
-  '/assets/js/main.js?v=connect-os-20260519-2',
+  '/assets/js/main.js?v=product-search-20261209-1',
+  '/assets/js/product-search.js?v=product-search-20261209-1',
+  '/assets/css/shop-ux.css?v=product-search-20261209-1',
+  '/data/product-search-samples.json',
   '/assets/js/qr.js',
   '/assets/js/runtime-guard.js',
   '/assets/js/config.js',
