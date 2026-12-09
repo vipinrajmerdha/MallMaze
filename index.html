@@ -35,9 +35,10 @@
     <link rel="stylesheet" href="assets/css/tailwind.css">
     <link rel="stylesheet" href="assets/css/react-styles.css">
     <link rel="stylesheet" href="assets/css/styles.css">
+    <link rel="stylesheet" href="assets/css/home-refresh.css">
       <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
   </head>
-  <body class="bg-white">
+  <body class="bg-white mm-homepage">
     <nav></nav>
 
     <section class="relative overflow-hidden bg-black text-white min-h-[calc(100vh-4rem)] flex items-center justify-center" style="background-color: #000000;">
@@ -63,6 +64,10 @@
             <input type="text" id="search-hero" placeholder="Search products, brands, or nearby stores..." class="flex-1 bg-transparent border-none text-white placeholder:text-slate-300 focus:outline-none px-2 text-sm sm:text-base font-medium" />
             <button type="submit" class="rounded-xl bg-amber-400 px-6 py-2.5 text-xs sm:text-sm font-extrabold text-slate-900 shadow hover:bg-amber-300 transition shrink-0">Search</button>
           </form>
+          <div class="mm-hero-actions" aria-label="Quick actions">
+            <a class="mm-hero-primary" href="products.html">Explore products <span aria-hidden="true">→</span></a>
+            <a class="mm-hero-secondary" href="autoshelf.html#stores">Discover local stores</a>
+          </div>
           <div class="mt-6 flex flex-wrap items-center justify-center gap-2 text-xs sm:text-sm text-slate-300">
             <span class="font-semibold text-slate-400">Popular:</span>
             <a href="products.html?search=Sneakers" class="rounded-full bg-white/10 px-3 py-1 text-xs hover:bg-white/20 text-slate-200 transition">Sneakers</a>
