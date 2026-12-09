@@ -8634,14 +8634,23 @@ async function init() {
     if (needsApi && !apiOk) showConfigBanner('Backend API is not configured. Start backend/server.js or set API_BASE_URL.', 'backend/README.md', 'Backend notes');
   } catch { }
   if (file === 'index.html' || file === 'dashboard.html') renderIndex(window.appData);
-  else if (file === 'malls.html') renderMalls(window.appData);
+  else if (file === 'malls.html') {
+    if (typeof window.MM_StorefrontRenderer?.renderMalls === 'function') window.MM_StorefrontRenderer.renderMalls(window.appData);
+    else renderMalls(window.appData);
+  }
   else if (file === 'products.html') {
     if (typeof window.MM_ProductSearchRenderer === 'function') await window.MM_ProductSearchRenderer(window.appData);
     else renderProducts(window.appData);
   }
   else if (file === 'product.html') renderProductDetail(window.appData);
-  else if (file === 'mall.html') renderMallDetail(window.appData);
-  else if (file === 'deals.html') renderDeals(window.appData);
+  else if (file === 'mall.html') {
+    if (typeof window.MM_StorefrontRenderer?.renderMallDetail === 'function') window.MM_StorefrontRenderer.renderMallDetail(window.appData);
+    else renderMallDetail(window.appData);
+  }
+  else if (file === 'deals.html') {
+    if (typeof window.MM_StorefrontRenderer?.renderDeals === 'function') window.MM_StorefrontRenderer.renderDeals(window.appData);
+    else renderDeals(window.appData);
+  }
   else if (file === 'cart.html') renderCart();
   else if (file === 'checkout-success.html') renderCheckoutSuccess();
   else if (file === 'login.html') renderLogin();
@@ -8649,7 +8658,10 @@ async function init() {
   else if (file === 'orders.html' && new URLSearchParams(location.search).get('view') === 'customer') renderOrders();
   else if (file === 'order.html' && new URLSearchParams(location.search).get('view') === 'customer') await renderOrderDetailPage();
   else if (file === 'support.html') await renderSupportCenter();
-  else if (file === 'store.html') renderStorePage(window.appData);
+  else if (file === 'store.html') {
+    renderStorePage(window.appData);
+    window.MM_StorefrontRenderer?.attachStoreActions?.(window.appData);
+  }
   else if (file === 'compare.html') renderComparePage(window.appData);
   else if (file === 'notifications.html') await renderNotificationsPage();
   else if (file === 'reservations.html') renderReservations();

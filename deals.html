@@ -9,21 +9,29 @@
     <link rel="stylesheet" href="assets/css/tailwind.css">
     <link rel="stylesheet" href="assets/css/react-styles.css">
     <link rel="stylesheet" href="assets/css/styles.css">
+    <link rel="stylesheet" href="assets/css/storefront-ux.css?v=storefront-ux-20261209-1">
       <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
       <meta property="og:title" content="MallMaze - Flash Deals & Offers" />
     <meta property="og:description" content="Discover top discounts, flash sales, and exclusive local store deals on MallMaze." />
     <meta property="og:type" content="website" />
   </head>
-  <body class="bg-white">
+  <body class="bg-white storefront-body">
     <nav></nav>
-    <main class="container mx-auto px-4 py-10">
-      <div class="flex items-end justify-between gap-4 mb-6">
+    <main class="container mx-auto px-4 py-10 storefront-page">
+      <div class="storefront-page-head">
         <div>
           <h1 class="mm-page-title">Deals</h1>
           <p class="mm-page-sub">Today's best offers across malls.</p>
         </div>
-        <a href="products.html" class="hidden md:inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold hover:bg-muted">Browse products &rarr;</a>
+        <a href="products.html" class="storefront-header-action">Browse products &rarr;</a>
       </div>
+      <form id="deals-discovery-form" class="storefront-toolbar deals-toolbar" role="search">
+        <label class="storefront-search-field" for="deals-search"><span>Search offers</span><input id="deals-search" type="search" placeholder="Search product, brand, or store" autocomplete="off"></label>
+        <label class="storefront-select-field" for="deals-category-filter"><span>Category</span><select id="deals-category-filter"><option value="">All categories</option></select></label>
+        <label class="storefront-select-field" for="deals-discount-filter"><span>Minimum discount</span><select id="deals-discount-filter"><option value="">Any saving</option><option value="10">10% or more</option><option value="25">25% or more</option><option value="50">50% or more</option></select></label>
+        <label class="storefront-select-field" for="deals-sort-filter"><span>Sort</span><select id="deals-sort-filter"><option value="discount">Best discount</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option><option value="rating">Top rated</option></select></label>
+        <span id="deals-result-count" class="storefront-result-count" role="status" aria-live="polite">Loading offers</span><button id="clear-deal-filters" class="storefront-reset-button" type="button">Reset</button>
+      </form>
       <div id="deals-list" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
     </main>
     <footer class="bg-slate-900 text-white py-10 border-t border-slate-800 mt-14">
@@ -45,6 +53,7 @@
     <script src="assets/js/config.js" defer></script>
     <script src="assets/js/api-client.js" defer></script>
     <script src="assets/js/runtime-guard.js" defer></script>
-    <script src="assets/js/main.js?v=shop-ux-20261209-3" defer></script>
+    <script src="assets/js/storefront-pages.js?v=storefront-ux-20261209-1" defer></script>
+    <script src="assets/js/main.js?v=mallmaze-ui-20261209-2" defer></script>
   </body>
 </html>

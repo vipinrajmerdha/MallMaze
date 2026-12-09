@@ -10,18 +10,25 @@
     <link rel="stylesheet" href="assets/css/tailwind.css">
     <link rel="stylesheet" href="assets/css/react-styles.css">
     <link rel="stylesheet" href="assets/css/styles.css">
+    <link rel="stylesheet" href="assets/css/storefront-ux.css?v=storefront-ux-20261209-1">
       <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
   </head>
-  <body class="bg-white">
+  <body class="bg-white storefront-body">
     <nav></nav>
-    <main class="container mx-auto px-4 mm-page">
-      <div class="flex items-end justify-between gap-4 mb-6">
+    <main class="container mx-auto px-4 mm-page storefront-page">
+      <div class="storefront-page-head">
         <div>
           <h1 class="mm-page-title">Malls</h1>
           <p class="mm-page-sub">Pick a mall to explore stores.</p>
         </div>
-        <a href="products.html" class="hidden md:inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold hover:bg-muted">Shop products &rarr;</a>
+        <a href="products.html" class="storefront-header-action">Shop products &rarr;</a>
       </div>
+      <form id="mall-discovery-form" class="storefront-toolbar" role="search">
+        <label class="storefront-search-field" for="mall-search"><span>Find a mall</span><input id="mall-search" type="search" placeholder="Search mall, area, or city" autocomplete="off"></label>
+        <label class="storefront-select-field" for="mall-city-filter"><span>City</span><select id="mall-city-filter"><option value="">All cities</option></select></label>
+        <label class="storefront-select-field" for="mall-sort-filter"><span>Sort</span><select id="mall-sort-filter"><option value="popular">Top rated</option><option value="name">Name: A to Z</option></select></label>
+        <span id="mall-result-count" class="storefront-result-count" role="status" aria-live="polite">Loading malls</span><button id="clear-mall-filters" class="storefront-reset-button" type="button">Reset</button>
+      </form>
       <div id="malls-list" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
     </main>
     <footer class="bg-slate-900 text-white py-10 border-t border-slate-800 mt-14">
@@ -43,6 +50,7 @@
     <script src="assets/js/config.js" defer></script>
     <script src="assets/js/api-client.js" defer></script>
     <script src="assets/js/runtime-guard.js" defer></script>
-    <script src="assets/js/main.js?v=shop-ux-20261209-3" defer></script>
+    <script src="assets/js/storefront-pages.js?v=storefront-ux-20261209-1" defer></script>
+    <script src="assets/js/main.js?v=mallmaze-ui-20261209-2" defer></script>
   </body>
 </html>
