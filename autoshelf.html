@@ -2077,7 +2077,7 @@
                 </form>
               </section>
 
-              <section class="mm-card mm-card-pad">
+              <section id="created-stores" class="mm-card mm-card-pad" style="scroll-margin-top: 110px">
                 <div class="vs-panel-title">
                   <div>
                     <h2 class="font-display text-3xl font-bold text-slate-900">Created stores</h2>
@@ -2228,6 +2228,9 @@
         bindCreatePageSearch();
         bindProductActions();
         updateHeaderCounts();
+        if (window.location.hash === "#created-stores") {
+          requestAnimationFrame(() => document.getElementById("created-stores")?.scrollIntoView({ block: "start" }));
+        }
 
         document.querySelectorAll("[data-verify-store]").forEach((button) => {
           button.addEventListener("click", async () => {

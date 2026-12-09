@@ -645,7 +645,7 @@ function renderNavbar() {
         ${navItem('index.html', 'Home', file === 'index.html')}
         ${navItem('products.html', 'Shop', file === 'products.html' || file === 'product.html')}
         ${navItem('deals.html', 'Deals', file === 'deals.html')}
-        ${navItem('autoshelf.html', 'Local Stores', file === 'autoshelf.html' || file === 'store.html')}
+        ${navItem('autoshelf.html#created-stores', 'Local Stores', file === 'autoshelf.html' || file === 'store.html')}
         ${navItem('scan.html', 'Scan & Go', file === 'scan.html')}
         ${navItem('compare.html', 'Compare Prices', file === 'compare.html')}
       </div>
@@ -1562,8 +1562,7 @@ function removeFromCart(index) {
 
 function renderIndex(data) {
   const s = scoped(data);
-  // Mall data is parked for the first launch phase; local stores are the active surface.
-  const displayMalls = [];
+  const displayMalls = s.malls || data.malls || [];
   const displayStores = (s.stores && s.stores.length) ? s.stores : (data.stores || []);
   const displayProducts = (s.products && s.products.length) ? s.products : (data.products || []);
   const displayCategories = (s.categories && s.categories.length) ? s.categories : (data.categories || []);
@@ -1600,12 +1599,12 @@ function renderIndex(data) {
     `).join('');
   }
   if (el('malls-near-list')) {
-    el('malls-near-list').innerHTML = displayMalls.slice(0, 4).map((m) => `
-      <div class="group overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-        <a href="walkthrough.html?mallId=${m.id}"><div class="relative aspect-[16/9] overflow-hidden bg-muted"><img src="${m.image}" alt="${escapeHtml(m.name)}" class="h-full w-full object-cover" loading="lazy" decoding="async" /></div></a>
-        <div class="p-3"><h5 class="text-sm font-bold mb-0.5">${m.name}</h5><p class="text-xs text-muted-foreground">${m.location}</p></div>
-      </div>
-    `).join('');
+    el('malls-near-list').innerHTML = displayMalls.length ? displayMalls.slice(0, 4).map((m) => `
+      <a class="mm-mall-card" href="mall.html?id=${encodeURIComponent(String(m.id))}">
+        <div class="mm-mall-image"><img src="${escapeHtml(m.image || 'assets/media/hero-mall.jpg')}" alt="${escapeHtml(m.name)}" loading="lazy" decoding="async" /></div>
+        <div class="mm-mall-info"><h3>${escapeHtml(m.name)}</h3><p>${escapeHtml(m.location || 'Explore local stores')}</p><span>Explore mall <span aria-hidden="true">→</span></span></div>
+      </a>
+    `).join('') : '<p class="mm-malls-empty">Mall listings will appear here as they become available.</p>';
   }
   if (el('flash-deals-list')) {
     const deals = Array.isArray(s.flashDeals) ? s.flashDeals : [];
