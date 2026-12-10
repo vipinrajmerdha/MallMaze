@@ -3,54 +3,77 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MallMaze - Compare</title>
-    <meta name="theme-color" content="#0f172a" />
-    <meta name="description" content="Compare prices across stores and malls. Pin items and pick the best value." />
-    <meta property="og:title" content="MallMaze - Compare prices" />
-    <meta property="og:description" content="Pin items and compare prices across stores and malls to find the best value." />
+    <title>Compare Prices | MallMaze</title>
+    <meta name="theme-color" content="#f7f7f4" />
+    <meta name="description" content="Compare current prices from nearby MallMaze stores and find the best local offer." />
+    <meta property="og:title" content="Compare Prices | MallMaze" />
+    <meta property="og:description" content="Compare prices from nearby stores and choose the offer that works for you." />
     <link rel="stylesheet" href="assets/css/tailwind.css" />
     <link rel="stylesheet" href="assets/css/react-styles.css?v=marketplace-20261209-3" />
-      <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
+    <link rel="stylesheet" href="assets/css/compare-ux.css?v=compare-20261210-1" />
+    <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico" />
   </head>
   <body class="bg-white">
     <nav></nav>
 
-    <main class="container mx-auto px-4 mm-page">
-      <div class="mm-page-head">
-        <div>
-          <h1 class="mm-page-title">Compare</h1>
-          <p class="mm-page-sub">Pin items and see the best value across stores.</p>
+    <main class="container mx-auto px-4 mm-page cmp-page">
+      <section class="cmp-hero" aria-labelledby="cmp-title">
+        <div class="cmp-hero-copy">
+          <span class="cmp-kicker"><span aria-hidden="true">↔</span> Smart local shopping</span>
+          <h1 id="cmp-title">Compare prices.<br /><span>Choose with confidence.</span></h1>
+          <p>Check current listings from nearby stores, compare delivery and ratings, and keep products together while you shop.</p>
         </div>
-        <a href="products.html" class="rounded-xl border px-4 py-2 font-semibold hover:bg-muted">Browse</a>
-      </div>
+        <div class="cmp-hero-art" aria-hidden="true">
+          <div class="cmp-art-card cmp-art-card-back"><span>Local offers</span><b>✓</b></div>
+          <div class="cmp-art-card cmp-art-card-front"><span>Best price</span><strong>₹</strong><i>•••</i></div>
+          <span class="cmp-art-spark cmp-art-spark-one">✦</span>
+          <span class="cmp-art-spark cmp-art-spark-two">✦</span>
+        </div>
+      </section>
 
-      <div class="mm-card mm-card-pad mb-6">
-        <form id="cmp-form" class="grid grid-cols-1 md:grid-cols-12 gap-3" role="search">
-          <div class="md:col-span-9">
-            <label class="sr-only" for="cmp-input">Product</label>
-            <input id="cmp-input" list="cmp-products" type="text" placeholder="Type a product name to compare"¦" class="w-full rounded-xl border px-3.5 py-2.5" />
-            <datalist id="cmp-products"></datalist>
+      <section class="cmp-search-panel" aria-label="Find a product to compare">
+        <div class="cmp-search-heading">
+          <div>
+            <p class="cmp-eyebrow">Start a comparison</p>
+            <h2>What are you looking for?</h2>
           </div>
-          <div class="md:col-span-3">
-            <button type="submit" class="w-full rounded-xl bg-primary px-4 py-2.5 text-white font-semibold">Add to compare</button>
-          </div>
+          <span class="cmp-search-note"><span class="cmp-live-dot"></span> Local listings</span>
+        </div>
+        <form id="cmp-form" class="cmp-search-form" role="search">
+          <label class="sr-only" for="cmp-input">Search product name</label>
+          <span class="cmp-search-icon" aria-hidden="true">⌕</span>
+          <input id="cmp-input" list="cmp-products" type="search" autocomplete="off" placeholder="Search headphones, skincare, shoes…" aria-describedby="cmp-search-hint" />
+          <datalist id="cmp-products"></datalist>
+          <button type="submit"><span>Compare prices</span><span aria-hidden="true">→</span></button>
         </form>
-        <p class="text-xs text-muted-foreground mt-3">Tip: You can pin multiple items and switch between them.</p>
-      </div>
+        <p id="cmp-search-hint" class="cmp-search-hint">Choose a listed product to see store, delivery, and rating details side by side.</p>
+      </section>
 
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <aside class="lg:col-span-4">
-          <div class="mm-card mm-card-pad">
-            <div class="flex items-center justify-between gap-3 mb-3">
-              <p class="font-extrabold">Pinned items</p>
-              <button id="cmp-clear" type="button" class="text-sm font-semibold text-primary hover:underline">Clear</button>
-            </div>
-            <div id="cmp-list" class="space-y-2"></div>
+      <section class="cmp-picks-section" aria-labelledby="cmp-picks-title">
+        <div class="cmp-section-heading">
+          <div>
+            <p class="cmp-eyebrow">Quick start</p>
+            <h2 id="cmp-picks-title">Popular picks</h2>
           </div>
+          <span class="cmp-section-caption">Tap a product to compare its listings</span>
+        </div>
+        <div id="cmp-quick-picks" class="cmp-quick-picks" aria-live="polite"></div>
+      </section>
+
+      <div class="cmp-layout">
+        <aside class="cmp-pinned-panel" aria-labelledby="cmp-pinned-title">
+          <div class="cmp-panel-heading">
+            <div>
+              <p class="cmp-eyebrow">Keep them handy</p>
+              <h2 id="cmp-pinned-title">Your list <span id="cmp-count" class="cmp-count">0</span></h2>
+            </div>
+            <button id="cmp-clear" type="button" class="cmp-clear" hidden>Clear all</button>
+          </div>
+          <p class="cmp-panel-sub">Save products here to return to their local offers.</p>
+          <div id="cmp-list" class="cmp-pinned-list" aria-live="polite"></div>
         </aside>
-        <section class="lg:col-span-8">
-          <div id="cmp-results"></div>
-        </section>
+
+        <section id="cmp-results" class="cmp-results" aria-live="polite" aria-label="Price comparison results"></section>
       </div>
     </main>
 
@@ -59,12 +82,12 @@
         <div class="mm-footer-row">
           <div class="mm-footer-brand">
             <div class="mm-footer-logo">MallMaze</div>
-            <div class="mm-footer-sub">Best value, instantly.</div>
+            <div class="mm-footer-sub">Good finds, close by.</div>
           </div>
           <div class="mm-footer-links">
             <a href="products.html">Products</a>
             <a href="deals.html">Deals</a>
-            <a href="scan.html">Scan&Go</a>
+            <a href="scan.html">Scan &amp; Go</a>
             <a href="support.html">Support</a>
           </div>
         </div>
@@ -74,7 +97,6 @@
     <script src="assets/js/config.js" defer></script>
     <script src="assets/js/api-client.js" defer></script>
     <script src="assets/js/runtime-guard.js" defer></script>
-    <script src="assets/js/main.js?v=marketplace-20261209-7" defer></script>
+    <script src="assets/js/main.js?v=marketplace-20261210-1" defer></script>
   </body>
 </html>
-

@@ -6,11 +6,11 @@
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 
-  async function ensureLogin() {
+  async function ensureLogin(role = "customer") {
     if (window.MM_API?.token?.()) return true;
     toast?.("Please sign in first.", { type: "bad", title: "Sign In Required" });
     const next = `${location.pathname.split("/").pop() || "index.html"}${location.search || ""}`;
-    setTimeout(() => { window.location.href = `login.html?next=${encodeURIComponent(next)}`; }, 500);
+    setTimeout(() => { window.location.href = `login.html?role=${encodeURIComponent(role)}&next=${encodeURIComponent(next)}`; }, 500);
     return false;
   }
 
@@ -168,6 +168,18 @@
   async function renderRegisterStorePage() {
     const root = document.getElementById("register-store-root");
     if (!root) return;
+    if (!(await ensureLogin("shop"))) {
+      root.innerHTML = `
+        <section class="mx-auto max-w-2xl rounded-2xl border border-amber-200 bg-white p-7 text-center shadow-sm">
+          <span class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-amber-50 text-xl text-amber-800" aria-hidden="true">↗</span>
+          <h2 class="mt-4 text-xl font-extrabold text-slate-900">Sign in to register your store</h2>
+          <p class="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">Use your MallMaze account first. After you submit your store details, we’ll send you to the Merchant POS portal.</p>
+          <a class="mt-5 inline-flex items-center justify-center rounded-xl bg-slate-900 px-5 py-3 text-sm font-extrabold text-white hover:bg-slate-700" href="login.html?role=shop&amp;next=register-store.html">Continue as a Store Partner <span class="ml-2" aria-hidden="true">→</span></a>
+        </section>`;
+      return;
+    }
+    let account = {};
+    try { account = (await window.MM_API.me())?.user || {}; } catch { account = {}; }
     root.innerHTML = `
       <div class="mm-register-shell">
         <aside class="mm-register-aside">
@@ -208,11 +220,11 @@
               <div class="mm-form-grid cols-2">
                 <label class="mm-field" style="grid-column:1/-1"><span class="mm-field-label">Store name <span class="mm-req">*</span></span><input required id="rs-name" class="mm-input" placeholder="e.g. FitZone Sports Hyderabad" /></label>
                 <label class="mm-field"><span class="mm-field-label">Category <span class="mm-req">*</span></span>
-                  <select id="rs-category" class="mm-select">
-                    <option>Fashion</option><option>Sports</option><option>Electronics</option><option>Beauty</option><option>Home & Living</option><option>Gym Equipment</option><option>General</option>
+                  <select id="rs-category" class="mm-select" required>
+                    <option value="" disabled selected>Choose a category</option><option>Fashion</option><option>Sports</option><option>Electronics</option><option>Beauty</option><option>Home & Living</option><option>Gym Equipment</option><option>General</option>
                   </select>
                 </label>
-                <label class="mm-field"><span class="mm-field-label">City <span class="mm-req">*</span></span><input required id="rs-city" value="Hyderabad" class="mm-input" /></label>
+                <label class="mm-field"><span class="mm-field-label">City <span class="mm-req">*</span></span><input required id="rs-city" class="mm-input" autocomplete="address-level2" placeholder="Your store city" /></label>
                 <label class="mm-field" style="grid-column:1/-1"><span class="mm-field-label">Full address <span class="mm-req">*</span></span><input required id="rs-address" class="mm-input" placeholder="Area, landmark, pincode" /></label>
               </div>
             </section>
@@ -226,8 +238,8 @@
                 <span class="mm-form-section-badge">Step 2</span>
               </div>
               <div class="mm-form-grid cols-2">
-                <label class="mm-field"><span class="mm-field-label">Owner name <span class="mm-req">*</span></span><input required id="rs-owner" class="mm-input" /></label>
-                <label class="mm-field"><span class="mm-field-label">Phone <span class="mm-req">*</span></span><input required id="rs-phone" class="mm-input" inputmode="tel" placeholder="+91 90000 12345" /></label>
+                <label class="mm-field"><span class="mm-field-label">Owner name <span class="mm-req">*</span></span><input required id="rs-owner" class="mm-input" value="${escapeHtml(account.name || "")}" autocomplete="name" /></label>
+                <label class="mm-field"><span class="mm-field-label">Phone <span class="mm-req">*</span></span><input required id="rs-phone" class="mm-input" inputmode="tel" placeholder="+91 90000 12345" value="${escapeHtml(account.phone || "")}" autocomplete="tel" /></label>
                 <label class="mm-field" style="grid-column:1/-1"><span class="mm-field-label">GST / Shop ID</span><span class="mm-field-hint">Optional — speeds up verification</span><input id="rs-doc" class="mm-input" placeholder="GSTIN or license reference" /></label>
               </div>
             </section>
@@ -242,7 +254,7 @@
               </div>
               <div class="mm-form-grid cols-2">
                 <label class="mm-field" style="grid-column:1/-1"><span class="mm-field-label">Account holder name <span class="mm-req">*</span></span><input required id="rs-beneficiary" class="mm-input" placeholder="Exactly as per bank records" /></label>
-                <label class="mm-field" style="grid-column:1/-1"><span class="mm-field-label">Account number <span class="mm-req">*</span></span><input required id="rs-account" class="mm-input" inputmode="numeric" autocomplete="off" placeholder="Bank account number" /></label>
+                <label class="mm-field" style="grid-column:1/-1"><span class="mm-field-label">Account number <span class="mm-req">*</span></span><input required id="rs-account" type="password" class="mm-input" inputmode="numeric" autocomplete="off" placeholder="Bank account number" /></label>
                 <label class="mm-field"><span class="mm-field-label">IFSC code <span class="mm-req">*</span></span><input required id="rs-ifsc" class="mm-input uppercase" placeholder="HDFC0001234" /></label>
                 <label class="mm-field"><span class="mm-field-label">Account type <span class="mm-req">*</span></span>
                   <select id="rs-account-type" class="mm-select" required>
@@ -252,7 +264,7 @@
                 </label>
                 <label class="mm-field"><span class="mm-field-label">State <span class="mm-req">*</span></span>
                   <select id="rs-state" class="mm-select" required>
-                    <option value="Telangana">Telangana</option><option value="Andhra Pradesh">Andhra Pradesh</option><option value="Karnataka">Karnataka</option>
+                    <option value="" disabled selected>Choose a state</option><option value="Telangana">Telangana</option><option value="Andhra Pradesh">Andhra Pradesh</option><option value="Karnataka">Karnataka</option>
                     <option value="Maharashtra">Maharashtra</option><option value="Tamil Nadu">Tamil Nadu</option><option value="Delhi">Delhi</option>
                     <option value="Gujarat">Gujarat</option><option value="Kerala">Kerala</option><option value="West Bengal">West Bengal</option>
                     <option value="Uttar Pradesh">Uttar Pradesh</option><option value="Rajasthan">Rajasthan</option><option value="Punjab">Punjab</option>
@@ -267,9 +279,12 @@
         </form>
       </div>
     `;
-    document.getElementById("register-store-form")?.addEventListener("submit", async (e) => {
+    const storeForm = document.getElementById("register-store-form");
+    storeForm?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!(await ensureLogin())) return;
+      if (!(await ensureLogin("shop"))) return;
+      const submit = storeForm.querySelector('[type="submit"]');
+      if (submit) { submit.disabled = true; submit.textContent = "Submitting store…"; }
       try {
         const payload = {
           name: document.getElementById("rs-name")?.value,
@@ -278,6 +293,7 @@
           state: document.getElementById("rs-state")?.value,
           address: document.getElementById("rs-address")?.value,
           owner_name: document.getElementById("rs-owner")?.value,
+          owner_email: account.email || "",
           phone: document.getElementById("rs-phone")?.value,
           verification_doc: document.getElementById("rs-doc")?.value,
           beneficiary_name: document.getElementById("rs-beneficiary")?.value,
@@ -287,10 +303,25 @@
           pan: document.getElementById("rs-pan")?.value
         };
         const result = await window.MM_API.registerStore(payload);
-        toast?.("Store submitted! Admin will verify within 24–48 hours.", { type: "ok", title: "Registration", ms: 4000 });
-        setTimeout(() => { window.location.href = `store-dashboard.html?store=${encodeURIComponent(result.store?.id || "")}`; }, 1000);
+        const storeId = String(result.store?.id || "");
+        if (!storeId) throw new Error("The store was saved, but MallMaze did not return its store ID. Please contact support before submitting again.");
+        toast?.("Store submitted for review. Opening your POS portal…", { type: "ok", title: "Registration", ms: 4000 });
+        root.innerHTML = `
+          <section class="mx-auto max-w-2xl rounded-2xl border border-emerald-200 bg-white p-7 text-center shadow-sm">
+            <span class="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-xl font-black text-emerald-700" aria-hidden="true">✓</span>
+            <p class="mt-4 text-xs font-extrabold uppercase tracking-widest text-emerald-700">Application submitted</p>
+            <h2 class="mt-2 text-2xl font-extrabold text-slate-900">${escapeHtml(result.store?.name || payload.name)} is in review</h2>
+            <p class="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">Your store profile has been received. You can now open the Merchant POS portal. Store verification status is shown in your account.</p>
+            <div class="mt-5 flex flex-wrap justify-center gap-3">
+              <a class="inline-flex items-center justify-center rounded-xl bg-slate-900 px-5 py-3 text-sm font-extrabold text-white hover:bg-slate-700" href="dashboard.html?store=${encodeURIComponent(storeId)}">Open Merchant POS <span class="ml-2" aria-hidden="true">→</span></a>
+              <a class="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50" href="store-dashboard.html?store=${encodeURIComponent(storeId)}">Store management</a>
+            </div>
+            <p class="mt-4 text-xs text-slate-500">Taking you to Merchant POS…</p>
+          </section>`;
+        setTimeout(() => { window.location.href = `dashboard.html?store=${encodeURIComponent(storeId)}`; }, 1600);
       } catch (error) {
         toast?.(error.message || String(error), { type: "bad", title: "Registration" });
+        if (submit) { submit.disabled = false; submit.textContent = "Submit for verification"; }
       }
     });
   }

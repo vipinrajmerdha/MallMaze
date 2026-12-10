@@ -826,14 +826,14 @@ function renderNavbar() {
                 <div class="sm-account-head">
                   <p class="sm-account-name">${escapeHtml(state.user.name || 'MallMaze Member')}</p>
                   <p class="sm-account-sub">${escapeHtml(state.user.phone || state.user.email || 'Verified Session')}</p>
-                  <span class="sm-account-role">${state.user.role === 'admin' ? 'Platform Admin' : (state.user.role === 'shop' || state.user.role === 'shop_owner') ? 'Store Manager' : 'Shopper'}</span>
+                <span class="sm-account-role">${state.user.role === 'admin' ? 'Platform Admin' : (state.user.role === 'shop' || state.user.role === 'shop_owner' || state.user.role === 'merchant') ? 'Store Manager' : 'Shopper'}</span>
                 </div>
                 <a href="orders.html?view=customer" class="sm-account-link" role="menuitem"><span>My Orders</span><span>&rarr;</span></a>
                 <a href="wishlist.html" class="sm-account-link" role="menuitem"><span>Saved Wishlist</span><span>&rarr;</span></a>
                 <a href="reservations.html" class="sm-account-link" role="menuitem"><span>Store Reservations</span><span>&rarr;</span></a>
                 <a href="notifications.html" class="sm-account-link" role="menuitem"><span>Notifications</span><span>&rarr;</span></a>
-                ${(state.user.role === 'shop' || state.user.role === 'shop_owner' || state.user.role === 'admin') ? `<a href="store-dashboard.html" class="sm-account-link" role="menuitem"><span>Store Dashboard</span><span>&rarr;</span></a>` : ''}
-                ${(state.user.role === 'shop' || state.user.role === 'shop_owner' || state.user.role === 'admin') ? `<a href="dashboard.html" class="sm-account-link" role="menuitem"><span>Merchant POS</span><span>&rarr;</span></a>` : ''}
+                ${(state.user.role === 'shop' || state.user.role === 'shop_owner' || state.user.role === 'merchant' || state.user.role === 'admin') ? `<a href="store-dashboard.html" class="sm-account-link" role="menuitem"><span>Store Dashboard</span><span>&rarr;</span></a>` : ''}
+                ${(state.user.role === 'shop' || state.user.role === 'shop_owner' || state.user.role === 'merchant' || state.user.role === 'admin') ? `<a href="dashboard.html" class="sm-account-link" role="menuitem"><span>Merchant POS</span><span>&rarr;</span></a>` : ''}
                 ${state.user.role === 'admin' ? `<a href="admin-dashboard.html" class="sm-account-link" role="menuitem"><span>Admin Console</span><span>&rarr;</span></a>` : ''}
                 <a href="login.html" class="sm-account-link" role="menuitem"><span>Account &amp; Security</span><span>&rarr;</span></a>
                 <button type="button" id="sm-account-signout" class="sm-account-link sm-account-signout" role="menuitem"><span>Sign Out</span></button>
@@ -2650,12 +2650,13 @@ function renderComparePage(data) {
   const list = el('cmp-list');
   const results = el('cmp-results');
   const clearBtn = el('cmp-clear');
+  const quickPicks = el('cmp-quick-picks');
+  const count = el('cmp-count');
   if (!input || !dl || !form || !list || !results || !clearBtn) return;
 
   const key = 'mm_compare';
   const readPinned = () => { try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch { return []; } };
   const writePinned = (v) => localStorage.setItem(key, JSON.stringify(v));
-
   const products = s.products || [];
   dl.innerHTML = products.slice(0, 400).map((p) => `<option value="${escapeHtml(String(p.name || '').replaceAll('"', '&quot;'))}"></option>`).join('');
 
@@ -2664,6 +2665,13 @@ function renderComparePage(data) {
     const qq = normalize(q);
     if (!qq) return null;
     return products.find((p) => normalize(p.name) === qq) || products.find((p) => normalize(p.name).includes(qq)) || null;
+  };
+  const addPinned = (p) => {
+    const pinned = readPinned();
+    if (!pinned.some((x) => String(x.id) === String(p.id))) {
+      pinned.unshift({ id: String(p.id), name: String(p.name || ''), price: Number(p.price || 0), originalPrice: Number(p.originalPrice || 0) });
+      writePinned(pinned.slice(0, 12));
+    }
   };
 
   // Shareable compare URL (?pinned=id1,id2&active=id)
@@ -2684,7 +2692,6 @@ function renderComparePage(data) {
       .map((p) => ({ id: String(p.id), name: String(p.name || ''), price: Number(p.price || 0), originalPrice: Number(p.originalPrice || 0) }));
     if (next.length) writePinned(next);
   };
-
   const setUrl = (pinnedIds, activeId) => {
     try {
       const u = new URL(location.href);
@@ -2696,32 +2703,50 @@ function renderComparePage(data) {
     } catch { }
   };
 
+  const renderQuickPicks = () => {
+    if (!quickPicks) return;
+    const seenCategories = new Set();
+    const picks = [];
+    for (const product of products) {
+      const category = normalize(product.category) || String(product.id);
+      if (seenCategories.has(category)) continue;
+      seenCategories.add(category);
+      picks.push(product);
+      if (picks.length === 5) break;
+    }
+    quickPicks.innerHTML = picks.map((p) => `
+      <button type="button" class="cmp-pick-card" data-cmp-pick="${escapeHtml(p.id)}" aria-label="Compare ${escapeHtml(p.name)}">
+        <span class="cmp-pick-image">${p.image ? `<img src="${escapeHtml(p.image)}" alt="" loading="lazy" />` : '<span aria-hidden="true">✦</span>'}</span>
+        <span class="cmp-pick-copy"><span class="cmp-pick-category">${escapeHtml(p.category || 'Local pick')}</span><strong>${escapeHtml(p.name)}</strong><span class="cmp-pick-price">${money(p.price)}</span></span>
+        <span class="cmp-pick-arrow" aria-hidden="true">↗</span>
+      </button>
+    `).join('') || `<p class="cmp-picks-empty">Products will appear here when local listings are available.</p>`;
+  };
+
   const renderPinned = (activeId) => {
     const pinned = readPinned();
+    if (count) count.textContent = String(pinned.length);
+    clearBtn.hidden = !pinned.length;
     if (!pinned.length) {
-      list.innerHTML = `<div class="text-sm text-muted-foreground">No pinned items yet.</div>`;
+      list.innerHTML = `<div class="cmp-pinned-empty"><span aria-hidden="true">＋</span><strong>Your compare list is ready</strong><p>Add a product above to keep its local offers close at hand.</p><a href="products.html">Browse all products <span aria-hidden="true">→</span></a></div>`;
       return;
     }
     list.innerHTML = pinned.map((p) => `
-      <div class="rounded-xl border border-border bg-card p-3 hover:bg-muted ${String(p.id) === String(activeId) ? 'ring-2 ring-amber-300' : ''}">
-        <button type="button" class="w-full text-left" data-cmp-id="${escapeHtml(p.id)}">
-          <p class="font-extrabold truncate">${escapeHtml(p.name)}</p>
-          <p class="text-xs text-muted-foreground mt-1">${money(p.price)} ${p.originalPrice > p.price ? `· <span class="line-through">${money(p.originalPrice)}</span>` : ''}</p>
+      <div class="cmp-pinned-item ${String(p.id) === String(activeId) ? 'is-active' : ''}">
+        <button type="button" class="cmp-pinned-select" data-cmp-id="${escapeHtml(p.id)}" aria-current="${String(p.id) === String(activeId) ? 'true' : 'false'}">
+          <span class="cmp-pinned-indicator" aria-hidden="true">${String(p.id) === String(activeId) ? '✓' : '↔'}</span>
+          <span class="cmp-pinned-copy"><strong>${escapeHtml(p.name)}</strong><span>${money(p.price)}${p.originalPrice > p.price ? ` <del>${money(p.originalPrice)}</del>` : ''}</span></span>
         </button>
-        <div class="mt-2 flex gap-2">
-          <button type="button" class="mm-action mm-action-ghost mm-action-sm cmp-remove" data-cmp-remove="${escapeHtml(p.id)}">Remove</button>
-        </div>
+        <button type="button" class="cmp-remove" data-cmp-remove="${escapeHtml(p.id)}" aria-label="Remove ${escapeHtml(p.name)}">×</button>
       </div>
     `).join('');
   };
 
   const renderResults = (p) => {
     if (!p?.id) {
-      results.innerHTML = emptyState({ title: 'Pick an item to compare', subtitle: 'Add a product above or select a pinned one.' });
+      results.innerHTML = `<div class="cmp-result-empty"><span class="cmp-empty-icon" aria-hidden="true">↔</span><p class="cmp-eyebrow">Your price check</p><h2>Compare your first product</h2><p>Search above or pick one of the popular items. We’ll show the listed store offers, delivery time, and customer rating.</p><a href="products.html" class="cmp-secondary-link">Explore the full catalogue <span aria-hidden="true">→</span></a></div>`;
       return;
     }
-    // This demo dataset already contains a “best offer” per product, so we simulate multi-offer compare:
-    // We generate variants by looking for same name in other stores (if any), otherwise show store + mall as best.
     const offersBase = products
       .filter((x) => normalize(x.name) === normalize(p.name))
       .map((x) => ({
@@ -2733,8 +2758,7 @@ function renderComparePage(data) {
         rating: Number(x.rating || 0),
         delivery: x.deliveryTime || '—',
         url: `product.html?id=${encodeURIComponent(String(x.id))}`
-      }))
-      ;
+      }));
 
     const sortKey = String(new URLSearchParams(location.search).get('sort') || 'price');
     const sortOffers = (arr) => {
@@ -2744,46 +2768,48 @@ function renderComparePage(data) {
       return [...arr].sort((a, b) => a.price - b.price);
     };
     const offers = sortOffers(offersBase);
-
-    const best = offers[0];
+    const bestPrice = [...offersBase].sort((a, b) => a.price - b.price)[0];
     const pinnedIds = readPinned().map((x) => String(x.id));
     setUrl(pinnedIds, p.id);
+    const savings = p.originalPrice > p.price ? Math.round(((p.originalPrice - p.price) / p.originalPrice) * 100) : 0;
     results.innerHTML = `
-      <div class="mm-card mm-card-pad">
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <p class="text-xs text-muted-foreground">Comparing</p>
-            <p class="text-xl font-extrabold">${escapeHtml(p.name)}</p>
-            <p class="text-sm text-muted-foreground mt-1">Best price highlighted.</p>
+      <div class="cmp-comparison-head">
+        <div class="cmp-product-overview">
+          <div class="cmp-product-image">${p.image ? `<img src="${escapeHtml(p.image)}" alt="" />` : '<span aria-hidden="true">✦</span>'}</div>
+          <div class="cmp-product-copy">
+            <p class="cmp-eyebrow">${escapeHtml(p.category || 'Local product')} · ${offers.length} ${offers.length === 1 ? 'listing' : 'listings'}</p>
+            <h2>${escapeHtml(p.name)}</h2>
+            <p>${escapeHtml(p.brand || p.storeName || 'Available from local stores')}</p>
+            ${savings ? `<span class="cmp-savings-pill">Save ${savings}% on listed price</span>` : ''}
           </div>
-          <div class="flex flex-wrap gap-2 justify-end">
-            <select id="cmp-sort" class="rounded-xl border px-3 py-2 text-sm font-semibold">
-              <option value="price" ${sortKey === 'price' ? 'selected' : ''}>Lowest price</option>
-              <option value="save" ${sortKey === 'save' ? 'selected' : ''}>Best savings</option>
-              <option value="rating" ${sortKey === 'rating' ? 'selected' : ''}>Top rated</option>
-              <option value="delivery" ${sortKey === 'delivery' ? 'selected' : ''}>Fastest delivery</option>
-            </select>
-            <button type="button" id="cmp-share" class="mm-action mm-action-outline mm-action-sm">Share</button>
-            <a href="product.html?id=${encodeURIComponent(String(p.id))}" class="mm-action mm-action-ghost mm-action-sm">Open product</a>
+        </div>
+        <div class="cmp-result-actions">
+          <label class="cmp-sort-label" for="cmp-sort">Sort offers</label>
+          <select id="cmp-sort" aria-label="Sort offers">
+            <option value="price" ${sortKey === 'price' ? 'selected' : ''}>Lowest price</option>
+            <option value="save" ${sortKey === 'save' ? 'selected' : ''}>Best savings</option>
+            <option value="rating" ${sortKey === 'rating' ? 'selected' : ''}>Top rated</option>
+            <option value="delivery" ${sortKey === 'delivery' ? 'selected' : ''}>Fastest delivery</option>
+          </select>
+          <div class="cmp-action-links">
+            <button type="button" id="cmp-share">Share comparison</button>
+            <a href="product.html?id=${encodeURIComponent(String(p.id))}">View product <span aria-hidden="true">↗</span></a>
           </div>
         </div>
       </div>
-      <div class="mt-4 space-y-2">
+      <div class="cmp-offers-heading"><div><p class="cmp-eyebrow">Store offers</p><h3>Available near you</h3></div><span>${offers.length} ${offers.length === 1 ? 'offer' : 'offers'}</span></div>
+      ${offers.length === 1 ? `<p class="cmp-single-offer-note">We found one current listing for this product. More store offers will appear here when available.</p>` : ''}
+      <div class="cmp-offers-list">
         ${offers.map((o) => `
-          <a href="${o.url}" class="block rounded-2xl border border-border bg-card p-4 hover:shadow-card-hover ${o.id === best.id ? 'ring-2 ring-emerald-300' : ''}">
-            <div class="flex items-start justify-between gap-3">
-              <div class="min-w-0">
-                <p class="font-extrabold truncate">${escapeHtml(o.storeName)} · ${escapeHtml(o.mallName)}</p>
-                <p class="text-xs text-muted-foreground mt-1">Delivery ${escapeHtml(o.delivery)} · Rating ${o.rating.toFixed(1)}★</p>
-              </div>
-              <div class="text-right">
-                <p class="text-lg font-extrabold">${money(o.price)}</p>
-                ${o.originalPrice > o.price ? `<p class="text-xs text-muted-foreground line-through">${money(o.originalPrice)}</p>` : ''}
-                ${o.id === best.id ? `<p class="text-xs font-extrabold text-emerald-700 mt-1">Best price</p>` : ''}
-              </div>
-            </div>
+          <a href="${o.url}" class="cmp-offer-card ${String(o.id) === String(bestPrice?.id) ? 'is-best-price' : ''}">
+            <span class="cmp-offer-store-icon" aria-hidden="true">⌂</span>
+            <span class="cmp-offer-store"><strong>${escapeHtml(o.storeName)}</strong><span>${escapeHtml(o.mallName)}</span></span>
+            <span class="cmp-offer-details"><span>Delivery</span><strong>${escapeHtml(o.delivery)}</strong></span>
+            <span class="cmp-offer-details"><span>Store rating</span><strong>${o.rating ? `${o.rating.toFixed(1)} ★` : 'New listing'}</strong></span>
+            <span class="cmp-offer-price"><strong>${money(o.price)}</strong>${o.originalPrice > o.price ? `<del>${money(o.originalPrice)}</del>` : ''}${String(o.id) === String(bestPrice?.id) ? '<span class="cmp-best-badge">Best listed price</span>' : ''}</span>
+            <span class="cmp-offer-arrow" aria-hidden="true">→</span>
           </a>
-        `).join('') || `<div class="text-sm text-muted-foreground">No offers found.</div>`}
+        `).join('') || `<div class="cmp-no-offers">No current store listings were found for this product.</div>`}
       </div>
     `;
 
@@ -2806,21 +2832,27 @@ function renderComparePage(data) {
     });
   };
 
-  const addPinned = (p) => {
-    const pinned = readPinned();
-    if (pinned.some((x) => String(x.id) === String(p.id))) return;
-    pinned.unshift({ id: String(p.id), name: String(p.name || ''), price: Number(p.price || 0), originalPrice: Number(p.originalPrice || 0) });
-    writePinned(pinned.slice(0, 12));
+  const compareProduct = (p) => {
+    if (!p?.id) return;
+    addPinned(p);
+    input.value = '';
+    renderPinned(String(p.id));
+    renderResults(p);
   };
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const p = findProduct(input.value);
-    if (!p) return toast('Pick a valid product name.', { type: 'bad', title: 'Compare' });
-    addPinned(p);
-    renderPinned(p.id);
-    renderResults(p);
+    if (!p) return toast('Choose a product from the suggestions, then compare its store offers.', { type: 'bad', title: 'Product not found' });
+    compareProduct(p);
     toast('Added to compare.', { type: 'ok', title: 'Compare', ms: 1200 });
+  });
+
+  quickPicks?.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-cmp-pick]');
+    if (!button) return;
+    const product = products.find((x) => String(x.id) === String(button.getAttribute('data-cmp-pick')));
+    if (product) compareProduct(product);
   });
 
   list.addEventListener('click', (e) => {
@@ -2830,7 +2862,6 @@ function renderComparePage(data) {
     const pinned = readPinned();
     const hit = pinned.find((x) => String(x.id) === id);
     if (!hit) return;
-    // Find full product record for offers
     const p = products.find((x) => String(x.id) === id) || hit;
     renderPinned(id);
     renderResults(p);
@@ -2842,22 +2873,23 @@ function renderComparePage(data) {
     const id = String(b.getAttribute('data-cmp-remove') || '');
     const pinned = readPinned().filter((x) => String(x.id) !== id);
     writePinned(pinned);
-    renderPinned('');
     const first = pinned[0] ? products.find((x) => String(x.id) === String(pinned[0].id)) : null;
     renderPinned(first?.id || '');
+    if (!first) setUrl([], '');
     renderResults(first);
     toast('Removed.', { type: 'ok', title: 'Compare', ms: 900 });
   });
 
   clearBtn.addEventListener('click', () => {
     writePinned([]);
+    setUrl([], '');
     renderPinned('');
     renderResults(null);
     toast('Cleared compare list.', { type: 'ok', title: 'Compare', ms: 1200 });
   });
 
-  // Apply URL pinned once on load (share links)
   applyUrlPinned();
+  renderQuickPicks();
   const pinned = readPinned();
   const activeFromUrl = String(new URLSearchParams(location.search).get('active') || '').trim();
   const first = activeFromUrl
@@ -2866,7 +2898,6 @@ function renderComparePage(data) {
   renderPinned(first?.id || '');
   renderResults(first);
 }
-
 function renderCart() {
   const container = el('cart-container');
   if (!container) return;
@@ -3292,12 +3323,17 @@ function parseAuthIdentifier(raw) {
   return { valid: false, channel: 'phone', value: compact, display: trimmed, error: 'Enter a valid 10-digit mobile number (+91) or email address.' };
 }
 
-function safeRedirectTarget(rawNext, userRole) {
+function safeRedirectTarget(rawNext, userRole, requestedRole) {
   const r = String(userRole || '').toLowerCase();
-  const fallback = r === 'admin' ? 'admin-dashboard.html' : (r === 'shop' || r === 'shop_owner') ? 'store-dashboard.html' : 'index.html';
+  const isShop = ['shop', 'shop_owner', 'merchant'].includes(r);
+  const fallback = r === 'admin' ? 'admin-dashboard.html' : isShop ? 'dashboard.html' : String(requestedRole || '').toLowerCase() === 'shop' ? 'register-store.html' : 'index.html';
   const candidate = String(rawNext || '').trim();
   if (!candidate || candidate.startsWith('//') || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(candidate)) {
     return fallback;
+  }
+  const candidatePage = candidate.split(/[?#]/, 1)[0].split('/').pop().toLowerCase();
+  if (String(requestedRole || '').toLowerCase() === 'shop' && !isShop && r !== 'admin' && ['dashboard.html', 'store-dashboard.html'].includes(candidatePage)) {
+    return 'register-store.html';
   }
   return candidate;
 }
@@ -3340,20 +3376,24 @@ function renderLogin() {
     persist();
     renderNavbar();
     toast(`Signed in as ${authPayload.user.name || 'MallMaze Member'}`, { type: 'ok', title: 'Welcome to MallMaze' });
-    const target = safeRedirectTarget(params.get('next'), authPayload.user?.role);
+    const target = safeRedirectTarget(params.get('next'), authPayload.user?.role, loginRole);
     setTimeout(() => { window.location.href = target; }, 220);
   };
 
   if (state.user && window.MM_API?.token?.()) {
     const uRole = String(state.user.role || 'user').toLowerCase();
-    const isShop = uRole === 'shop' || uRole === 'shop_owner';
+    const isShop = uRole === 'shop' || uRole === 'shop_owner' || uRole === 'merchant';
     const isAdmin = uRole === 'admin';
-    const roleBadge = isAdmin ? 'Platform Admin' : isShop ? 'Store Manager' : 'Verified Shopper';
-    const nextUrl = safeRedirectTarget(params.get('next'), state.user.role);
+    const roleBadge = isAdmin ? 'Platform Admin' : isShop ? 'Store Partner' : 'Verified Shopper';
+    const nextUrl = safeRedirectTarget(params.get('next'), state.user.role, loginRole);
     const nextLabel = params.get('next')
       ? 'Continue Where You Left Off'
-      : (isAdmin || isShop)
-        ? `Go to ${roleBadge} Dashboard`
+      : isAdmin
+        ? 'Go to Admin Console'
+        : isShop
+          ? 'Open Merchant POS Portal'
+        : loginRole === 'shop'
+          ? 'Continue Store Registration'
         : 'Continue Shopping';
     const hasPw = Boolean(state.user.has_password);
     const missingChannel = !state.user.email ? 'email' : (!state.user.phone ? 'phone' : '');
@@ -3363,7 +3403,7 @@ function renderLogin() {
           <div>
             <span class="mm-auth-kicker">Verified Session</span>
             <h2>Welcome back, ${escapeHtml(state.user.name || 'Shopper')}</h2>
-            <p class="mm-auth-aside-sub">Your MallMaze account is ready to manage your orders and saved items.</p>
+            <p class="mm-auth-aside-sub">${isShop ? 'Your store account is ready. Continue to Merchant POS or manage your store.' : 'Your MallMaze account is ready to manage your orders and saved items.'}</p>
           </div>
           <div class="mm-auth-trust-strip">
             <span>Account active</span>
