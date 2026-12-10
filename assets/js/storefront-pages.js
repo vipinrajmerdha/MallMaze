@@ -141,6 +141,7 @@
     const discount = byId('deals-discount-filter');
     const sort = byId('deals-sort-filter');
     const meta = byId('deals-result-count');
+    const activeFilters = byId('deals-active-filters');
     const discounted = products.filter(function (product) { return Number(product.originalPrice || 0) > Number(product.price || 0); });
     const labelledDeals = products.filter(function (product) { return /deal|offer|sale|discount/i.test(String(product.badge || '')); });
     const base = discounted.length ? discounted : labelledDeals;
@@ -169,6 +170,17 @@
         return db - da;
       });
       if (meta) meta.textContent = items.length + ' offer' + (items.length === 1 ? '' : 's');
+      if (activeFilters) {
+        const chips = [];
+        if (search.value.trim()) chips.push(['search', 'Search: ' + search.value.trim()]);
+        if (category.value) chips.push(['category', 'Category: ' + category.value]);
+        if (minimum) chips.push(['discount', minimum + '% off or more']);
+        activeFilters.innerHTML = chips.map(function (chip) { return '<button type="button" class="deals-filter-chip" data-remove-deal-filter="' + chip[0] + '">' + esc(chip[1]) + '<span aria-hidden="true">&times;</span></button>'; }).join('');
+      }
+      document.querySelectorAll('[data-deal-quick]').forEach(function (button) {
+        button.classList.toggle('is-active', Number(button.getAttribute('data-deal-quick')) === minimum);
+        button.setAttribute('aria-pressed', String(Number(button.getAttribute('data-deal-quick')) === minimum));
+      });
       if (!items.length) {
         list.innerHTML = base.length
           ? emptyMarkup('No offers match those filters.', 'Try a broader search or lower the minimum discount.') + '<button type="button" class="storefront-clear-inline" data-clear-deals>Clear filters</button>'
@@ -178,7 +190,11 @@
           const original = Number(product.originalPrice || 0);
           const price = Number(product.price || 0);
           const saved = original > price && original > 0 ? Math.round((original - price) * 100 / original) : 0;
-          return '<a class="storefront-deal-card" href="product.html?id=' + encodeURIComponent(String(product.id)) + '"><div class="storefront-deal-media"><img src="' + esc(product.image || 'assets/media/hero-mall.jpg') + '" alt="' + esc(product.name) + '" loading="lazy" decoding="async"><span class="storefront-discount">' + (saved ? saved + '% off' : 'Local pick') + '</span></div><div class="storefront-deal-copy"><span class="storefront-deal-meta">' + esc(product.brand || product.storeName || 'Nearby store') + '</span><h2>' + esc(product.name) + '</h2><p class="storefront-deal-meta">' + esc(product.storeName || 'Local store') + '</p><div class="storefront-deal-prices"><strong class="storefront-deal-price">' + (typeof money === 'function' ? money(price) : price.toLocaleString('en-IN')) + '</strong>' + (original > price ? '<del>' + (typeof money === 'function' ? money(original) : original.toLocaleString('en-IN')) + '</del>' : '') + '</div></div></a>';
+          const rating = Number(product.rating || 0);
+          const currentPrice = typeof money === 'function' ? money(price) : price.toLocaleString('en-IN');
+          const originalPrice = typeof money === 'function' ? money(original) : original.toLocaleString('en-IN');
+          const savedPrice = typeof money === 'function' ? money(original - price) : (original - price).toLocaleString('en-IN');
+          return '<a class="storefront-deal-card" href="product.html?id=' + encodeURIComponent(String(product.id)) + '"><div class="storefront-deal-media"><img src="' + esc(product.image || 'assets/media/hero-mall.jpg') + '" alt="' + esc(product.name) + '" loading="lazy" decoding="async"><span class="storefront-discount">' + (saved ? saved + '% off' : 'Local offer') + '</span></div><div class="storefront-deal-copy"><span class="storefront-deal-meta">' + esc(product.brand || product.category || 'Nearby find') + '</span><h2>' + esc(product.name) + '</h2><div class="storefront-deal-card-meta"><span class="storefront-deal-store">' + esc(product.storeName || 'Local store') + '</span>' + (rating > 0 ? '<span class="storefront-deal-rating" aria-label="Rated ' + rating.toFixed(1) + ' out of 5">&#9733; ' + rating.toFixed(1) + '</span>' : '') + '</div><div class="storefront-deal-prices"><strong class="storefront-deal-price">' + currentPrice + '</strong>' + (original > price ? '<del>' + originalPrice + '</del>' : '') + '</div>' + (original > price ? '<span class="storefront-deal-saved">Save ' + savedPrice + '</span>' : '') + '<span class="storefront-deal-view">View offer <span aria-hidden="true">&rarr;</span></span></div></a>';
         }).join('');
       }
       updateQuery({ dealSearch: search.value.trim(), dealCategory: category.value, minDiscount: discount.value, dealSort: sort.value === 'discount' ? '' : sort.value }, ['search', 'category', 'price']);
@@ -190,6 +206,20 @@
       category.value = '';
       discount.value = '';
       sort.value = 'discount';
+      draw();
+    });
+    document.querySelectorAll('[data-deal-quick]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        discount.value = button.getAttribute('data-deal-quick') === discount.value ? '' : button.getAttribute('data-deal-quick');
+        draw();
+      });
+    });
+    if (activeFilters) activeFilters.addEventListener('click', function (event) {
+      const chip = event.target.closest('[data-remove-deal-filter]');
+      if (!chip) return;
+      if (chip.getAttribute('data-remove-deal-filter') === 'search') search.value = '';
+      if (chip.getAttribute('data-remove-deal-filter') === 'category') category.value = '';
+      if (chip.getAttribute('data-remove-deal-filter') === 'discount') discount.value = '';
       draw();
     });
     search.addEventListener('input', draw);
