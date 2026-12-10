@@ -336,8 +336,8 @@
   .mm-homepage .home-product-rail { grid-auto-columns: minmax(155px, 46vw); gap: 10px; }
   .mm-homepage .mm-home-empty { padding: 18px; }
 }
-.mm-homepage #categories-list.category-rail { display: flex !important; gap: 9px !important; overflow-x: auto !important; overflow-y: hidden !important; padding: 0 1px 7px !important; scroll-snap-type: x proximity; scrollbar-width: thin; }
-.mm-homepage #categories-list .category-capsule-card { display: flex !important; width: 178px !important; min-width: 178px !important; min-height: 66px; flex: 0 0 178px !important; align-items: center; gap: 9px; padding: 7px 9px !important; border: 1px solid #e3e8ef !important; border-radius: 12px !important; background: #fff !important; box-shadow: 0 2px 8px rgba(15,23,42,.035) !important; scroll-snap-align: start; }
+.mm-homepage #categories-list.category-rail { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)) !important; gap: 9px !important; overflow: visible !important; padding: 0 1px 7px !important; scrollbar-width: thin; }
+.mm-homepage #categories-list .category-capsule-card { display: flex !important; width: auto !important; min-width: 0 !important; min-height: 66px; flex: initial !important; align-items: center; gap: 9px; padding: 7px 9px !important; border: 1px solid #e3e8ef !important; border-radius: 12px !important; background: #fff !important; box-shadow: 0 2px 8px rgba(15,23,42,.035) !important; }
 .mm-homepage #categories-list .category-capsule-card:hover { transform: translateY(-1px); border-color: #dfb74f !important; box-shadow: 0 6px 14px rgba(15,23,42,.08) !important; }
 .mm-homepage #categories-list .category-capsule-img-wrap { width: 38px !important; height: 38px !important; flex: 0 0 38px !important; border-radius: 10px !important; }
 .mm-homepage #categories-list .category-capsule-info { min-height: 0; justify-content: center; gap: 2px; padding: 0; }
@@ -367,7 +367,6 @@
   .mm-homepage #flash-deals-list.product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 }
 @media (max-width: 430px) {
-  .mm-homepage #categories-list .category-capsule-card { width: 158px !important; min-width: 158px !important; flex-basis: 158px !important; }
   .mm-homepage #categories-list .category-capsule-img-wrap { width: 34px !important; height: 34px !important; flex-basis: 34px !important; }
   .mm-homepage #flash-deals-list.product-grid { gap: 9px !important; }
   .mm-homepage #flash-deals-list .flash-media { height: 150px; }

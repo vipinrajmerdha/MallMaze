@@ -1377,14 +1377,21 @@ function categoryConfig(name) {
 
 function categoryCard(cat) {
   const cfg = categoryConfig(cat.name);
+  const params = new URLSearchParams();
+  params.set('category', cat.parent || cat.name);
+  if (cat.search) params.set('search', cat.search);
+  const itemCount = Number(cat.count || 0);
+  const sublabel = cat.parent
+    ? `${cat.parent} | ${itemCount} ${itemCount === 1 ? 'item' : 'items'}`
+    : `${itemCount} ${itemCount === 1 ? 'item' : 'items'}`;
   return `
-    <a href="products.html?category=${encodeURIComponent(cat.name)}" class="category-capsule-card group">
+    <a href="products.html?${params.toString()}" class="category-capsule-card group" aria-label="Shop ${escapeHtml(cat.name)}">
       <div class="category-capsule-img-wrap">
-        <img src="${cfg.image}" alt="${escapeHtml(cat.name)}" loading="lazy" decoding="async" onerror="this.src='assets/media/hero-mall.jpg'" />
+        <img src="${escapeHtml(cat.image || cfg.image)}" alt="" loading="lazy" decoding="async" onerror="this.src='assets/media/hero-mall.jpg'" />
       </div>
       <div class="category-capsule-info">
         <span class="category-capsule-title">${escapeHtml(cat.name)}</span>
-        <span class="category-capsule-sub">${Number(cat.count || 0).toLocaleString('en-IN')}+ Items</span>
+        <span class="category-capsule-sub">${escapeHtml(sublabel)}</span>
       </div>
       <div class="category-capsule-arrow">→</div>
     </a>
@@ -1897,14 +1904,27 @@ function renderIndex(data) {
       const name = String(category.name || '').trim();
       if (name && !categoryCounts.has(name) && Number(category.count || 0) > 0) categoryCounts.set(name, Number(category.count));
     });
-    const preferredOrder = ['Fashion', 'Electronics', 'Beauty', 'Sports', 'Home & Living', 'Books', 'Kids', 'Food & Dining'];
-    const ordered = [...categoryCounts.entries()]
+    const preferredOrder = ['Grocery', 'Fashion', 'Electronics', 'Beauty', 'Sports', 'Home & Living', 'Books', 'Kids', 'Food & Dining'];
+    const primaryCategories = [...categoryCounts.entries()]
       .sort((a, b) => {
         const ai = preferredOrder.indexOf(a[0]); const bi = preferredOrder.indexOf(b[0]);
         return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || a[0].localeCompare(b[0]);
       })
       .slice(0, 8)
       .map(([name, count]) => ({ name, count }));
+    const categoryShortcuts = [
+      { parent: 'Grocery', name: 'Rice & Grains', search: 'rice', image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=600&auto=format&fit=crop&q=80' },
+      { parent: 'Grocery', name: 'Cooking Oils', search: 'oil', image: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=600&auto=format&fit=crop&q=80' },
+      { parent: 'Electronics', name: 'TVs & Displays', search: 'tv', image: 'https://images.unsplash.com/photo-1593359677879-a4bb92f829d1?w=600&auto=format&fit=crop&q=80' },
+      { parent: 'Electronics', name: 'Headphones & Audio', search: 'headphones', image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&auto=format&fit=crop&q=80' },
+      { parent: 'Fashion', name: 'Sarees & Festive Wear', search: 'saree', image: 'https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=600&auto=format&fit=crop&q=80' },
+      { parent: 'Fashion', name: "Men's Ethnic Wear", search: 'kurta', image: 'https://images.unsplash.com/photo-1617137968427-85924c800a22?w=600&auto=format&fit=crop&q=80' }
+    ].map((shortcut) => ({
+      ...shortcut,
+      count: visibleProducts.filter((product) => String(product.category || '').toLowerCase() === shortcut.parent.toLowerCase()
+        && normalizeText(product.name).includes(normalizeText(shortcut.search))).length
+    })).filter((shortcut) => shortcut.count > 0);
+    const ordered = [...primaryCategories, ...categoryShortcuts];
     el('categories-list').innerHTML = ordered.map(categoryCard).join('');
     const categoriesSection = el('categories-list').closest('section');
     if (categoriesSection) categoriesSection.hidden = ordered.length === 0;
