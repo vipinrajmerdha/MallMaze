@@ -3347,15 +3347,18 @@ function safeRedirectTarget(rawNext, userRole, requestedRole) {
   const r = String(userRole || '').toLowerCase();
   const isShop = ['shop', 'shop_owner', 'merchant'].includes(r);
   const fallback = r === 'admin' ? 'admin-dashboard.html' : isShop ? 'dashboard.html' : String(requestedRole || '').toLowerCase() === 'shop' ? 'register-store.html' : 'index.html';
-  const candidate = String(rawNext || '').trim();
-  if (!candidate || candidate.startsWith('//') || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(candidate)) {
-    return fallback;
-  }
-  const candidatePage = candidate.split(/[?#]/, 1)[0].split('/').pop().toLowerCase();
+  let candidate = String(rawNext || '').trim();
+  if (!candidate) return fallback;
+  try { candidate = decodeURIComponent(candidate); } catch { return fallback; }
+  if (candidate.includes('\\') || candidate.includes(':') || candidate.startsWith('//') || !/^[a-z0-9-]+\.html(?:\?[^#\\]*)?(?:#.*)?$/i.test(candidate)) return fallback;
+  let target;
+  try { target = new URL(candidate, window.location.origin); } catch { return fallback; }
+  if (target.origin !== window.location.origin || !/^\/[a-z0-9-]+\.html$/i.test(target.pathname)) return fallback;
+  const candidatePage = target.pathname.slice(1).toLowerCase();
   if (String(requestedRole || '').toLowerCase() === 'shop' && !isShop && r !== 'admin' && ['dashboard.html', 'store-dashboard.html'].includes(candidatePage)) {
     return 'register-store.html';
   }
-  return candidate;
+  return `${target.pathname.slice(1)}${target.search}${target.hash}`;
 }
 
 function wirePasswordToggles(root) {
@@ -3379,6 +3382,7 @@ function renderLogin() {
 
   const params = new URLSearchParams(location.search);
   const rawRoleParam = String(params.get('role') || '').toLowerCase();
+  const isLocalDevHost = ['localhost', '127.0.0.1'].includes(String(window.location.hostname || '').toLowerCase());
   let loginRole = ['customer', 'shop', 'admin'].includes(rawRoleParam) ? rawRoleParam : 'customer';
   let keepSignedIn = true;
 
@@ -3533,7 +3537,7 @@ function renderLogin() {
                   <label class="mm-auth-label" for="account-bind-input">Add &amp; verify ${missingChannel === 'email' ? 'email address' : 'mobile number'}</label>
                   <input type="text" id="account-bind-input" class="mm-auth-input" placeholder="${missingChannel === 'email' ? 'name@example.com' : '10-digit mobile number'}" />
                   <div id="account-bind-otp-wrap" class="space-y-2" hidden>
-                    <div id="account-bind-dev-note" class="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2" hidden></div>
+                    ${isLocalDevHost ? '<div id="account-bind-dev-note" class="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2" hidden></div>' : ''}
                     <input type="text" id="account-bind-otp" class="mm-auth-input" inputmode="numeric" maxlength="6" placeholder="Enter 6-digit OTP" />
                   </div>
                   <div id="account-bind-msg" class="text-xs font-semibold text-slate-600" hidden></div>
@@ -3620,9 +3624,12 @@ function renderLogin() {
       try {
         if (!bindChallengeId) {
           const res = await window.MM_API.requestOtp({ identifier: parsed.value, purpose: 'bind_contact' });
+          if (!isLocalDevHost && res?.delivery?.delivered === false) {
+            throw new Error('MallMaze could not deliver a verification code. Email/SMS delivery is not configured.');
+          }
           bindChallengeId = res.challenge_id;
           if (otpWrap) otpWrap.hidden = false;
-          if (devNote && res.dev_otp) {
+          if (isLocalDevHost && devNote && res.dev_otp) {
             devNote.hidden = false;
             devNote.textContent = `Dev OTP: ${res.dev_otp}`;
           }
@@ -3878,15 +3885,14 @@ function renderLogin() {
             By continuing, you agree to MallMaze’s <a href="support.html">Conditions of Use</a> and <a href="support.html">Privacy Notice</a>.
           </p>
 
-          <details class="mm-auth-help mm-auth-demo-panel">
+          ${isLocalDevHost ? `<details class="mm-auth-help mm-auth-demo-panel">
             <summary>Need help or quick demo sign-in?</summary>
             <p class="mm-auth-hint mt-2">Explore dashboards instantly with a pre-verified demo account:</p>
             <div class="mm-auth-demo-grid">
               <button type="button" class="mm-auth-demo-btn" data-demo-role="customer">Demo Shopper</button>
               <button type="button" class="mm-auth-demo-btn" data-demo-role="shop">Demo Store</button>
-              <button type="button" class="mm-auth-demo-btn" data-demo-role="admin">Demo Admin</button>
             </div>
-          </details>
+          </details>` : ''}
         </form>
 
         <!-- STEP 2: VERIFY OTP OR PASSWORD -->
@@ -3902,13 +3908,13 @@ function renderLogin() {
             <button type="button" id="otp-back" class="mm-auth-link-btn">Change</button>
           </div>
 
-          <div id="otp-dev-banner" class="mm-auth-banner mm-auth-banner-dev" hidden>
+          ${isLocalDevHost ? `<div id="otp-dev-banner" class="mm-auth-banner mm-auth-banner-dev" hidden>
             <div>
               <span class="font-bold">Dev/Demo OTP ready:</span>
               <code id="otp-dev-code" class="font-mono font-extrabold text-sm"></code>
             </div>
             <button type="button" id="otp-fill-dev-btn" class="mm-auth-link-btn">Fill code</button>
-          </div>
+          </div>` : ''}
 
           <div id="new-user-name-wrap" class="mm-auth-field" hidden>
             <label class="mm-auth-label" for="login-name">Your full name <span aria-hidden="true">*</span></label>
@@ -4363,7 +4369,10 @@ function renderLogin() {
     try {
       if (!challengeId) {
         const res = await requestOtpChallenge(activeIdentity, 'reset_password');
-        lastDevOtp = String(res?.dev_otp || '').trim();
+        if (!isLocalDevHost && res?.delivery?.delivered === false) {
+          throw new Error('MallMaze could not deliver a reset code. Email/SMS verification is not available right now.');
+        }
+        lastDevOtp = isLocalDevHost ? String(res?.dev_otp || '').trim() : '';
         const devCodeEl = el('otp-dev-code');
         const devBanner = el('otp-dev-banner');
         if (devCodeEl && devBanner) {
@@ -4375,7 +4384,7 @@ function renderLogin() {
       if (resetPwInput) resetPwInput.value = '';
       setOtpValue('');
       applyVerifyMode('reset');
-      toast(`OTP ready to reset password for ${activeIdentity.display}`, { type: 'ok', title: 'Password Reset' });
+      toast(`Reset code sent to ${activeIdentity.display}`, { type: 'ok', title: 'Password Reset' });
     } catch (err) {
       showServerError(err.message || 'Could not start password reset.');
     }
@@ -4401,7 +4410,7 @@ function renderLogin() {
     userExists = Boolean(res?.user_exists);
     userHasPassword = Boolean(res?.has_password);
     existingUserName = String(res?.user_name || '').trim();
-    lastDevOtp = String(res?.dev_otp || '').trim();
+    lastDevOtp = isLocalDevHost ? String(res?.dev_otp || '').trim() : '';
 
     if (reqForm) reqForm.hidden = true;
     if (verifyForm) verifyForm.hidden = false;
@@ -4466,6 +4475,30 @@ function renderLogin() {
     return res;
   };
 
+  const showPasswordFallback = (parsed) => {
+    activeIdentity = parsed;
+    userExists = true;
+    userHasPassword = true;
+    existingUserName = '';
+    if (reqForm) reqForm.hidden = true;
+    if (verifyForm) verifyForm.hidden = false;
+    if (nameWrap) nameWrap.hidden = true;
+    if (nameInput) nameInput.required = false;
+    if (modeSwitchWrap) modeSwitchWrap.hidden = true;
+    if (stepPill1) {
+      stepPill1.removeAttribute('aria-current');
+      stepPill1.classList.add('is-done');
+    }
+    stepPill2?.setAttribute('aria-current', 'step');
+    const disp = el('otp-display-identifier');
+    if (disp) disp.textContent = parsed.display;
+    if (el('otp-dev-banner')) el('otp-dev-banner').hidden = true;
+    setOtpValue('');
+    applyVerifyMode('password');
+    showServerError('OTP delivery is unavailable. Sign in with your account password, or wait until email/SMS verification is configured.');
+    pwInput?.focus();
+  };
+
   idInput?.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
     if (e.key === 'Enter') {
@@ -4492,10 +4525,24 @@ function renderLogin() {
 
     try {
       const response = await requestOtpChallenge(parsed);
-      toast(response?.dev_otp ? `OTP ready for ${parsed.display}` : `OTP sent to ${parsed.display}`, { type: 'ok', title: 'Code Dispatched' });
+      const deliveryUnavailable = response?.delivery?.delivered === false && response?.delivery?.provider !== 'recent_request';
+      if (!isLocalDevHost && deliveryUnavailable) {
+        if (response?.user_exists && response?.has_password && !requiresShopPortal && !requiresAdminPortal) {
+          showServerError('MallMaze could not deliver a code. You can still sign in with your saved password.');
+          goStep2(response, parsed);
+        } else {
+          showServerError('MallMaze could not deliver a verification code. Email/SMS delivery is not configured, so OTP sign-in is unavailable right now.');
+        }
+        return;
+      }
+      toast(`OTP sent to ${parsed.display}`, { type: 'ok', title: 'Code Dispatched' });
       goStep2(response, parsed);
     } catch (err) {
-      showServerError(err.message || 'Unable to send OTP right now. Please try again.');
+      if (/OTP delivery is not configured/i.test(String(err?.message || '')) && !isLocalDevHost) {
+        showPasswordFallback(parsed);
+      } else {
+        showServerError(err.message || 'Unable to send OTP right now. Please try again.');
+      }
     } finally {
       if (sendBtn) sendBtn.disabled = false;
       if (sendLabel) sendLabel.textContent = 'Continue';
@@ -4521,7 +4568,10 @@ function renderLogin() {
     if (resendBtn) resendBtn.disabled = true;
     try {
       const res = await requestOtpChallenge(activeIdentity);
-      lastDevOtp = String(res?.dev_otp || '').trim();
+      if (!isLocalDevHost && res?.delivery?.delivered === false) {
+        throw new Error('MallMaze could not deliver a verification code. Email/SMS delivery is not configured.');
+      }
+      lastDevOtp = isLocalDevHost ? String(res?.dev_otp || '').trim() : '';
       const devCodeEl = el('otp-dev-code');
       const devBanner = el('otp-dev-banner');
       if (devCodeEl && devBanner) {
@@ -4653,7 +4703,7 @@ function renderLogin() {
 
   el('otp-back')?.addEventListener('click', goStep1);
 
-  reqForm?.querySelectorAll('[data-demo-role]').forEach((btn) => {
+  if (isLocalDevHost) reqForm?.querySelectorAll('[data-demo-role]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const demoRole = btn.getAttribute('data-demo-role') || 'customer';
       showServerError('');

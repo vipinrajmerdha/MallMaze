@@ -16,6 +16,14 @@
   function showGateOverlay({ title, message, showSwitchAccount }) {
     const existing = document.getElementById("mm-auth-gate-overlay");
     if (existing) existing.remove();
+    if (requiredRole === "shop" || requiredRole === "admin") {
+      const clearProtectedView = () => document.querySelectorAll(".app-container").forEach((root) => {
+        root.replaceChildren();
+        root.setAttribute("aria-hidden", "true");
+      });
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", clearProtectedView, { once: true });
+      else window.setTimeout(clearProtectedView, 0);
+    }
     const overlay = document.createElement("div");
     overlay.id = "mm-auth-gate-overlay";
     overlay.style.cssText = [
@@ -58,7 +66,9 @@
             : `This browser is signed in as ${String(user.role || "user").toLowerCase() === "user" ? "Shopper" : user.role} (${user.email || user.phone || user.name}). POS access requires a Store Partner or Platform Admin session. Switch accounts and sign in with email OTP. Administrator access does not require store registration or bank details.`,
           showSwitchAccount: true
         });
+        return;
       }
+      document.body.classList.add("mm-access-verified");
     } catch {
       window.MM_API?.setToken?.("");
       showGateOverlay({

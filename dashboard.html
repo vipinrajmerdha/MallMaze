@@ -1581,6 +1581,9 @@
       }
     }
 
+    /* Hide demo business data until the server confirms a portal role. */
+    body:not(.mm-access-verified) .app-container { visibility: hidden; }
+
     /* Ensure mobile dock is NEVER visible on desktop */
     @media (min-width: 901px) {
       .mobile-bottom-nav,
@@ -2953,6 +2956,6 @@
     });
   </script>
 <script src="assets/js/api-client.js"></script>
-<script src="assets/js/auth-guard.js?v=pos-access-20261210-1" data-require-role="shop"></script>
+<script src="assets/js/auth-guard.js?v=auth-hardening-20261210-1" data-require-role="shop"></script>
 </body>
 </html>

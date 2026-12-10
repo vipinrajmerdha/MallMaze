@@ -45,6 +45,7 @@ function loadEnvFile(envPath) {
 
 loadEnvFile(path.join(ROOT, ".env"));
 
+const IS_PRODUCTION = String(process.env.NODE_ENV || "").toLowerCase() === "production";
 const PORT = Number(process.env.PORT || 4000);
 const DATA_DIR = path.join(__dirname, "data");
 const DB_FILE = process.env.MM_DB_FILE || path.join(DATA_DIR, "app-db.json");
@@ -68,11 +69,12 @@ const STATIC_TYPES = {
 let pgPool = null;
 
 const env = {
+  isProduction: IS_PRODUCTION,
   appOrigin: process.env.APP_ORIGIN || process.env.RENDER_EXTERNAL_URL || "http://localhost:8080",
-  jwtSecret: process.env.JWT_SECRET || "dev-change-me",
-  otpDevMode: String(process.env.OTP_DEV_MODE || "true").toLowerCase() !== "false",
-  allowDemoLogin: String(process.env.ALLOW_DEMO_LOGIN || (String(process.env.OTP_DEV_MODE || "true").toLowerCase() !== "false" ? "true" : "false")).toLowerCase() === "true",
-  adminEmails: String(process.env.ADMIN_EMAILS || "admin@mallmaze.in").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean),
+  jwtSecret: process.env.JWT_SECRET || (IS_PRODUCTION ? "" : "dev-change-me"),
+  otpDevMode: !IS_PRODUCTION && String(process.env.OTP_DEV_MODE || "false").toLowerCase() === "true",
+  allowDemoLogin: !IS_PRODUCTION && String(process.env.ALLOW_DEMO_LOGIN || "false").toLowerCase() === "true",
+  adminEmails: String(process.env.ADMIN_EMAILS || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean),
   adminPhonesRaw: String(process.env.ADMIN_PHONES || "").split(",").map((x) => x.trim()).filter(Boolean),
   otpEmailFrom: process.env.OTP_EMAIL_FROM || "MallMaze <no-reply@mallmaze.in>",
   resendApiKey: process.env.RESEND_API_KEY || "",
@@ -94,8 +96,12 @@ const env = {
   storeCommissionBps: Number(process.env.STORE_COMMISSION_BPS || 1000),
   payoutHoldHours: Number(process.env.PAYOUT_HOLD_HOURS || 0),
   supabaseUrl: String(process.env.SUPABASE_URL || "https://tyorlxcsbkgewmjjensa.supabase.co").trim().replace(/\/+$/, ""),
-  supabaseAnonKey: String(process.env.SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR5b3JseGNzYmtnZXdtamplbnNhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyNTg0MDAsImV4cCI6MjA5MTgzNDQwMH0.b2yUGXzkpLlgaXm6wkJHCOGZpix0ooX9NYEOkb4fxwo").trim()
+  supabaseAnonKey: String(process.env.SUPABASE_ANON_KEY || "").trim()
 };
+
+if (env.isProduction && env.jwtSecret.length < 32) {
+  throw new Error("JWT_SECRET must be configured with at least 32 characters in production.");
+}
 
 function razorpayCreds() {
   return { keyId: env.razorpayKeyId, keySecret: env.razorpayKeySecret };
@@ -2449,7 +2455,7 @@ const routes = {
           user_name: existingUser?.name || "",
           has_password: Boolean(existingUser?.password_hash),
           expires_in_seconds: Math.max(1, Math.round((Number(recent.expires_at || now) - now) / 1000)),
-          dev_otp: env.otpDevMode ? recent.raw_otp_dev : undefined,
+          dev_otp: env.otpDevMode && !env.isProduction ? recent.raw_otp_dev : undefined,
           delivery: { reused: true, provider: "recent_request" },
           message: `OTP already sent to ${identity.value}. Please wait before requesting another code.`
         });
@@ -2469,7 +2475,7 @@ const routes = {
         value: identity.value,
         purpose,
         otp_hash: crypto.createHash("sha256").update(otp).digest("hex"),
-        raw_otp_dev: env.otpDevMode ? otp : undefined,
+        raw_otp_dev: env.otpDevMode && !env.isProduction ? otp : undefined,
         expires_at: Date.now() + 5 * 60 * 1000,
         attempts: 0,
         consumed: false,
@@ -2491,7 +2497,7 @@ const routes = {
         user_name: existingUser?.name || "",
         has_password: Boolean(existingUser?.password_hash),
         expires_in_seconds: 300,
-        dev_otp: env.otpDevMode ? otp : undefined,
+        dev_otp: env.otpDevMode && !env.isProduction ? otp : undefined,
         delivery,
         message: `Verification OTP dispatched to ${identity.value}`
       });
@@ -2513,7 +2519,7 @@ const routes = {
       challenge.attempts = Number(challenge.attempts || 0) + 1;
       const otpStr = String(body.otp || "").trim();
       const hash = crypto.createHash("sha256").update(otpStr).digest("hex");
-      const isDevMatch = env.otpDevMode && (otpStr === "123456" || otpStr === String(challenge.raw_otp_dev));
+      const isDevMatch = env.otpDevMode && Boolean(challenge.raw_otp_dev) && otpStr === String(challenge.raw_otp_dev);
       if (challenge.otp_hash !== hash && !isDevMatch) {
         if (challenge.attempts >= 5) challenge.consumed = true;
         await writeDb(db);
@@ -2647,7 +2653,7 @@ const routes = {
       challenge.attempts = Number(challenge.attempts || 0) + 1;
       const otpStr = String(body.otp || "").trim();
       const hash = crypto.createHash("sha256").update(otpStr).digest("hex");
-      const isDevMatch = env.otpDevMode && (otpStr === "123456" || otpStr === String(challenge.raw_otp_dev));
+      const isDevMatch = env.otpDevMode && Boolean(challenge.raw_otp_dev) && otpStr === String(challenge.raw_otp_dev);
       if (challenge.otp_hash !== hash && !isDevMatch) {
         if (challenge.attempts >= 5) challenge.consumed = true;
         await writeDb(db);
@@ -2726,7 +2732,7 @@ const routes = {
         }
         const otpStr = String(body.otp || "").trim();
         const hash = crypto.createHash("sha256").update(otpStr).digest("hex");
-        const isDevMatch = env.otpDevMode && (otpStr === "123456" || otpStr === String(challenge.raw_otp_dev));
+        const isDevMatch = env.otpDevMode && Boolean(challenge.raw_otp_dev) && otpStr === String(challenge.raw_otp_dev);
         if (challenge.otp_hash !== hash && !isDevMatch) {
           return send(res, 400, { error: "Invalid verification code." });
         }
@@ -2782,12 +2788,13 @@ const routes = {
     }
     const body = await readBody(req);
     const role = String(body.role || "customer").toLowerCase();
+    if (role === "admin") {
+      return send(res, 403, { error: "Administrator demo sign-in is disabled." });
+    }
     return withDbLock(async () => {
       const db = await readDb();
       let demoUser = null;
-      if (role === "admin") {
-        demoUser = { id: "usr-demo-admin", name: "Platform Admin", email: "admin@mallmaze.in", phone: "+919999900000", role: "admin", token_version: 1, created_at: new Date().toISOString() };
-      } else if (role === "shop" || role === "store" || role === "merchant") {
+      if (role === "shop" || role === "store" || role === "merchant") {
         demoUser = { id: "usr-demo-shop", name: "Luxe Store Partner", email: "store.luxe@mallmaze.in", phone: "+919888811111", role: "shop", token_version: 1, created_at: new Date().toISOString() };
       } else {
         demoUser = { id: "usr-demo-customer", name: "Demo Shopper", email: "shopper@mallmaze.in", phone: "+919777722222", role: "user", token_version: 1, created_at: new Date().toISOString() };

@@ -7,6 +7,7 @@ const tmpDbFile = path.join(os.tmpdir(), `mallmaze-auth-test-${Date.now()}-${Mat
 process.env.DATABASE_URL = '';
 process.env.MM_DB_FILE = tmpDbFile;
 process.env.OTP_DEV_MODE = 'true';
+process.env.ALLOW_DEMO_LOGIN = 'true';
 process.env.JWT_SECRET = 'test-secret-key';
 
 const app = require('../server');

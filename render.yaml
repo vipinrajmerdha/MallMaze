@@ -21,7 +21,15 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: OTP_DEV_MODE
-        value: "true"
+        value: "false"
+      - key: ALLOW_DEMO_LOGIN
+        value: "false"
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: OTP_EMAIL_FROM
+        sync: false
       - key: DELIVERY_PROVIDER
         value: manual_ops
       # Postgres service dpg-dc78on68bjmc73feftig-a.
