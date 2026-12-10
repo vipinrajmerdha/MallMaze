@@ -344,6 +344,7 @@
 .mm-homepage #categories-list .category-capsule-title { font-size: .74rem !important; }
 .mm-homepage #categories-list .category-capsule-sub { margin-top: 0 !important; color: #7a8595 !important; font-size: .62rem !important; }
 .mm-homepage #categories-list .category-capsule-arrow { display: none !important; }
+.mm-homepage video:not(#mm-home-hero-video) { display: none !important; }
 .mm-homepage #flash-deals-list.product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; align-items: stretch; }
 .mm-homepage #flash-deals-list .flash-card { border-radius: 15px !important; }
 .mm-homepage #flash-deals-list .flash-media { height: clamp(160px, 18vw, 205px); }

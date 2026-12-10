@@ -1,4 +1,4 @@
-const CACHE = 'mallmaze-static-v30';
+const CACHE = 'mallmaze-static-v31';
 
 const ASSETS = [
   '/',
@@ -28,6 +28,7 @@ const ASSETS = [
   '/sw-reset.html',
   '/offline.html',
   '/assets/js/main.js?v=marketplace-20261210-2',
+  '/assets/js/home-video-guard.js?v=video-guard-20261210-1',
   '/assets/js/marketplace.js?v=marketplace-20261210-1',
   '/assets/css/compare-ux.css?v=compare-20261210-1',
   '/assets/css/tokens.css?v=ux-20261209-2',
@@ -38,7 +39,7 @@ const ASSETS = [
   '/assets/js/storefront-pages.js?v=marketplace-20261209-3',
   '/assets/css/storefront-ux.css?v=marketplace-20261209-2',
   '/assets/css/storefront-ux.css?v=marketplace-20261209-3',
-  '/assets/css/home-refresh.css?v=marketplace-20261210-1',
+  '/assets/css/home-refresh.css?v=marketplace-20261210-2',
   '/assets/css/store-directory.css?v=marketplace-20261209-3',
   '/data/product-search-samples.json',
   '/assets/js/qr.js',
