@@ -13,7 +13,7 @@
     return Boolean(user && user.id);
   }
 
-  function showGateOverlay({ title, message, showRegisterStore, showSwitchAccount }) {
+  function showGateOverlay({ title, message, showSwitchAccount }) {
     const existing = document.getElementById("mm-auth-gate-overlay");
     if (existing) existing.remove();
     const overlay = document.createElement("div");
@@ -29,8 +29,7 @@
         <h2 style="margin:0 0 8px;font-size:20px;font-weight:800;">${title}</h2>
         <p style="margin:0 0 20px;font-size:14px;line-height:1.5;color:#475569;">${message}</p>
         <div style="display:flex;flex-direction:column;gap:10px;">
-          <a href="${loginUrl}" style="display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;background:#f5a900;color:#0f172a;font-weight:800;font-size:14px;text-decoration:none;padding:0 16px;">${showSwitchAccount ? "Sign in with Authorized Account" : "Sign In to Continue"}</a>
-          ${showRegisterStore ? `<a href="register-store.html" style="display:inline-flex;align-items:center;justify-content:center;min-height:42px;border-radius:10px;border:1px solid #cbd5e1;color:#0f172a;font-weight:700;font-size:13px;text-decoration:none;padding:0 16px;">Register a Store on MallMaze</a>` : ""}
+          <a href="${loginUrl}" style="display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;background:#f5a900;color:#0f172a;font-weight:800;font-size:14px;text-decoration:none;padding:0 16px;">${showSwitchAccount ? "Switch account and sign in" : requiredRole === "shop" ? "Sign in to POS Portal" : "Sign in to continue"}</a>
           <a href="index.html" style="display:inline-flex;align-items:center;justify-content:center;min-height:38px;color:#475569;font-weight:600;font-size:13px;text-decoration:underline;">Back to MallMaze Home</a>
         </div>
       </div>
@@ -41,9 +40,8 @@
   async function verifyAccess() {
     if (!window.MM_API?.token?.()) {
       showGateOverlay({
-        title: "Authentication Required",
-        message: `Please sign in to access ${requiredRole === "admin" ? "the Admin Console" : requiredRole === "shop" ? "the Store Partner Dashboard" : "your MallMaze account"}.`,
-        showRegisterStore: false,
+        title: requiredRole === "shop" ? "POS Portal sign-in required" : "Sign-in required",
+        message: `Sign in to access ${requiredRole === "admin" ? "the Admin Console" : requiredRole === "shop" ? "the POS Portal" : "your MallMaze account"}.`,
         showSwitchAccount: false
       });
       return;
@@ -54,11 +52,10 @@
       if (!user) throw new Error("Login required");
       if (!isAuthorized(user)) {
         showGateOverlay({
-          title: "403 · Access Restricted",
+          title: requiredRole === "shop" ? "POS Portal access needed" : "Admin Console access needed",
           message: requiredRole === "admin"
             ? `Your account (${user.email || user.phone || user.name}) has role "${user.role}". Administrator privileges are required.`
-            : `Your account (${user.email || user.phone || user.name}) is a Shopper account. Register your store or sign in as a Store Partner to access this dashboard.`,
-          showRegisterStore: requiredRole === "shop",
+            : `This browser is signed in as ${String(user.role || "user").toLowerCase() === "user" ? "Shopper" : user.role} (${user.email || user.phone || user.name}). POS access requires a Store Partner or Platform Admin session. Switch accounts and sign in with email OTP. Administrator access does not require store registration or bank details.`,
           showSwitchAccount: true
         });
       }
@@ -67,7 +64,6 @@
       showGateOverlay({
         title: "Session Expired",
         message: "Your sign-in session is no longer valid. Please sign in again.",
-        showRegisterStore: false,
         showSwitchAccount: false
       });
     }

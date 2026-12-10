@@ -3382,6 +3382,52 @@ function renderLogin() {
   let loginRole = ['customer', 'shop', 'admin'].includes(rawRoleParam) ? rawRoleParam : 'customer';
   let keepSignedIn = true;
 
+  const requestedPage = String(params.get('next') || '').split(/[?#]/, 1)[0].split('/').pop().toLowerCase();
+  const requiresShopPortal = ['dashboard.html', 'store-dashboard.html'].includes(requestedPage);
+  let requiresAdminPortal = loginRole === 'admin' || requestedPage === 'admin-dashboard.html';
+  const hasPortalAccess = (user) => {
+    const role = String(user?.role || '').toLowerCase();
+    if (requiresAdminPortal) return role === 'admin';
+    if (requiresShopPortal) return ['admin', 'shop', 'shop_owner', 'merchant'].includes(role);
+    return true;
+  };
+
+  if (state.user && window.MM_API?.token?.() && !hasPortalAccess(state.user)) {
+    const role = String(state.user.role || 'user').toLowerCase();
+    const roleLabel = role === 'user' ? 'Shopper' : role === 'admin' ? 'Platform Admin' : role;
+    const targetLabel = requiresAdminPortal ? 'Admin Console' : 'POS Portal';
+    const requiredRoleLabel = requiresAdminPortal ? 'Platform Admin' : 'Store Partner or Platform Admin';
+    container.innerHTML = `
+      <section class="mm-auth-shell" aria-labelledby="auth-switch-account-heading">
+        <div class="mm-auth-aside">
+          <div>
+            <span class="mm-auth-kicker">Account switch required</span>
+            <h2>Use your ${targetLabel} account</h2>
+            <p class="mm-auth-aside-sub">This browser is signed in as ${escapeHtml(roleLabel)}. ${targetLabel} access requires a ${requiredRoleLabel} session. Switch accounts, then sign in with email OTP.</p>
+          </div>
+          <div class="mm-auth-trust-strip"><span>Your current account will only be signed out on this browser.</span></div>
+        </div>
+        <div class="mm-auth-panel text-center">
+          <h1 id="auth-switch-account-heading" class="mm-auth-heading">Switch account</h1>
+          <p class="text-sm text-slate-600 mt-2 mb-5">No store registration or bank details are needed for an administrator account.</p>
+          <div class="space-y-3 text-left">
+            <button type="button" id="mm-switch-portal-account" class="mm-auth-btn-primary">Sign out and sign in to ${targetLabel}</button>
+            <a href="index.html" class="mm-auth-btn-secondary text-center inline-flex items-center justify-center">Return to shopping</a>
+          </div>
+        </div>
+      </section>
+    `;
+    el('mm-switch-portal-account')?.addEventListener('click', () => {
+      window.MM_API?.setToken?.('', false);
+      try { sessionStorage.removeItem('mm_session_only'); } catch { }
+      state.user = null;
+      persist();
+      renderNavbar();
+      renderLogin();
+    });
+    return;
+  }
+
   const completeSignIn = (authPayload) => {
     stopLoginWebOtp();
     try {
@@ -3390,6 +3436,19 @@ function renderLogin() {
     } catch { }
     if (!authPayload?.token || !authPayload?.user) {
       throw new Error('Authentication server did not issue a valid session.');
+    }
+    if (!hasPortalAccess(authPayload.user)) {
+      window.MM_API?.setToken?.('', false);
+      try { sessionStorage.removeItem('mm_session_only'); } catch { }
+      state.user = null;
+      persist();
+      renderNavbar();
+      const portalName = requiresAdminPortal ? 'Admin Console' : 'POS Portal';
+      const accessHint = requiresAdminPortal
+        ? 'Confirm this email is in ADMIN_EMAILS on the mallmaze-5xfi Render service, deploy that setting, then sign in here with email OTP.'
+        : 'If this is your admin account, confirm its email is in ADMIN_EMAILS on the mallmaze-5xfi Render service and sign in with email OTP. Otherwise, use an account that already has Store Partner access.';
+      showServerError(`You signed in, but the server still identifies this account as a Shopper. ${portalName} access was not granted, so MallMaze has kept you out of store registration. ${accessHint}`);
+      return;
     }
     window.MM_API?.setToken?.(authPayload.token, keepSignedIn);
     state.user = authPayload.user;
@@ -4200,6 +4259,7 @@ function renderLogin() {
   reqForm?.querySelectorAll('input[name="auth_role"]').forEach((radio) => {
     radio.addEventListener('change', () => {
       loginRole = radio.value;
+      requiresAdminPortal = loginRole === 'admin' || requestedPage === 'admin-dashboard.html';
       localStorage.setItem('mm_login_role', loginRole);
     });
   });
@@ -4359,7 +4419,8 @@ function renderLogin() {
       if (nameWrap) nameWrap.hidden = false;
       if (nameInput) nameInput.required = true;
     }
-    if (modeSwitchWrap) modeSwitchWrap.hidden = !(userExists && userHasPassword);
+    const portalOtpRequired = requiresShopPortal || requiresAdminPortal;
+    if (modeSwitchWrap) modeSwitchWrap.hidden = portalOtpRequired || !(userExists && userHasPassword);
 
     const devBanner = el('otp-dev-banner');
     const devCodeEl = el('otp-dev-code');
@@ -4375,7 +4436,7 @@ function renderLogin() {
     setOtpValue('');
     if (pwInput) pwInput.value = '';
     if (resetPwInput) resetPwInput.value = '';
-    applyVerifyMode(userExists && userHasPassword ? 'password' : 'otp');
+    applyVerifyMode(!portalOtpRequired && userExists && userHasPassword ? 'password' : 'otp');
     startResendTimer();
     startWebOtp();
     if (authVerifyMode === 'password') {
@@ -6127,6 +6188,7 @@ async function renderStoreDashboardApi(data) {
     stores = (data.stores || []).filter((s) => s.virtualSource || !s.mallId);
   }
   const selectedStore = stores.find((st) => String(st.id) === String(urlStoreId)) || stores[0] || null;
+  const isPlatformAdmin = String(state.user?.role || '').toLowerCase() === 'admin';
   if (selectedStore?.id) {
     try { analytics = await window.MM_API.storeAnalytics(selectedStore.id); } catch { }
     try { payoutData = await window.MM_API.storePayouts(selectedStore.id); } catch { }
@@ -6625,6 +6687,7 @@ async function renderStoreDashboardApi(data) {
                     </table>
                   ` : `<p class="mm-payout-empty">No payouts yet. They appear after customers pay for your products.</p>`}
                 </div>
+                ${isPlatformAdmin ? `<details class="rounded-xl border border-slate-200 bg-slate-50 p-3"><summary class="cursor-pointer text-sm font-bold text-slate-700">Manage this store's payout account (optional)</summary><p class="mt-2 text-xs leading-5 text-slate-600">Administrator access does not require bank details. Only open this if you are updating the selected store's payout account on its owner's behalf.</p>` : ''}
                 <form id="owner-bank-form" class="mm-bank-update">
                   <p class="mm-bank-update-title">Update bank details</p>
                   <label class="mm-field"><span class="mm-field-label">Account holder</span><input id="owner-bank-beneficiary" required class="mm-input" value="${escapeHtml(selectedStore.bank?.beneficiary_name || '')}" /></label>
@@ -6635,6 +6698,7 @@ async function renderStoreDashboardApi(data) {
                   </div>
                   <button type="submit" class="mm-form-submit">Save &amp; re-activate payouts</button>
                 </form>
+                ${isPlatformAdmin ? '</details>' : ''}
               </div>
             </section>
             ` : ''}
