@@ -4431,7 +4431,9 @@ function renderLogin() {
       if (nameWrap) nameWrap.hidden = false;
       if (nameInput) nameInput.required = true;
     }
-    const portalOtpRequired = requiresShopPortal || requiresAdminPortal;
+    // Shoppers and store partners may use an existing MallMaze password.
+    // Keep the Admin Portal on OTP verification.
+    const portalOtpRequired = requiresAdminPortal;
     if (modeSwitchWrap) modeSwitchWrap.hidden = portalOtpRequired || !(userExists && userHasPassword);
 
     const devBanner = el('otp-dev-banner');
@@ -4530,7 +4532,7 @@ function renderLogin() {
       const response = await requestOtpChallenge(parsed);
       const deliveryUnavailable = response?.delivery?.delivered === false && response?.delivery?.provider !== 'recent_request';
       if (!isLocalDevHost && deliveryUnavailable) {
-        if (response?.user_exists && response?.has_password && !requiresShopPortal && !requiresAdminPortal) {
+        if (response?.user_exists && response?.has_password && !requiresAdminPortal) {
           showServerError('MallMaze could not deliver a code. You can still sign in with your saved password.');
           goStep2(response, parsed);
         } else {
