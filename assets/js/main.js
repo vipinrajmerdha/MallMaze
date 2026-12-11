@@ -3466,7 +3466,11 @@ function renderLogin() {
     persist();
     renderNavbar();
     toast(`Signed in as ${authPayload.user.name || 'MallMaze Member'}`, { type: 'ok', title: 'Welcome to MallMaze' });
-    const target = safeRedirectTarget(params.get('next'), authPayload.user?.role, loginRole);
+    const signedInRole = String(authPayload.user?.role || 'user').toLowerCase();
+    const hasStoreRole = ['shop', 'shop_owner', 'merchant', 'admin'].includes(signedInRole);
+    const target = loginRole === 'shop' && !hasStoreRole
+      ? 'register-store.html'
+      : safeRedirectTarget(params.get('next'), signedInRole, loginRole);
     setTimeout(() => { window.location.href = target; }, 220);
   };
 
@@ -3474,9 +3478,12 @@ function renderLogin() {
     const uRole = String(state.user.role || 'user').toLowerCase();
     const isShop = uRole === 'shop' || uRole === 'shop_owner' || uRole === 'merchant';
     const isAdmin = uRole === 'admin';
-    const roleBadge = isAdmin ? 'Platform Admin' : isShop ? 'Store Partner' : 'Verified Shopper';
-    const nextUrl = safeRedirectTarget(params.get('next'), state.user.role, loginRole);
-    const nextLabel = params.get('next')
+    const isShopSetup = loginRole === 'shop' && !isShop && !isAdmin;
+    const roleBadge = isAdmin ? 'Platform Admin' : isShop ? 'Store Partner' : isShopSetup ? 'Store setup' : 'Verified Shopper';
+    const nextUrl = isShopSetup ? 'register-store.html' : safeRedirectTarget(params.get('next'), state.user.role, loginRole);
+    const nextLabel = isShopSetup
+      ? 'Continue Store Registration'
+      : params.get('next')
       ? 'Continue Where You Left Off'
       : isAdmin
         ? 'Go to Admin Console'
@@ -3493,12 +3500,12 @@ function renderLogin() {
           <div>
             <span class="mm-auth-kicker">Verified Session</span>
             <h2>Welcome back, ${escapeHtml(state.user.name || 'Shopper')}</h2>
-            <p class="mm-auth-aside-sub">${isShop ? 'Your store account is ready. Continue to Merchant POS or manage your store.' : 'Your MallMaze account is ready to manage your orders and saved items.'}</p>
+            <p class="mm-auth-aside-sub">${isShop ? 'Your store account is ready. Continue to Merchant POS or manage your store.' : isShopSetup ? 'Your Google account is signed in. Register a store to activate Store Partner access.' : 'Your MallMaze account is ready to manage your orders and saved items.'}</p>
           </div>
           <div class="mm-auth-trust-strip">
             <span>Account active</span>
             <span>&bull;</span>
-            <span>Orders &amp; saved items</span>
+            <span>${isShopSetup ? 'Store registration required' : isShop ? 'Store Partner access' : 'Orders &amp; saved items'}</span>
           </div>
         </div>
         <div class="mm-auth-panel text-center">
@@ -3527,6 +3534,8 @@ function renderLogin() {
                 <a href="store-dashboard.html" class="mm-auth-btn-secondary text-center inline-flex items-center justify-center">Store Dashboard</a>
                 ${isAdmin ? `<a href="admin-dashboard.html" class="mm-auth-btn-secondary text-center inline-flex items-center justify-center">Admin Console</a>` : `<a href="dashboard.html" class="mm-auth-btn-secondary text-center inline-flex items-center justify-center">Merchant POS</a>`}
               </div>
+            ` : isShopSetup ? `
+              <a href="index.html" class="mm-auth-btn-secondary text-center inline-flex items-center justify-center">Continue Shopping</a>
             ` : `
               <a href="register-store.html" class="mm-auth-btn-secondary text-center inline-flex items-center justify-center">Sell on MallMaze &middot; Register Store</a>
             `}

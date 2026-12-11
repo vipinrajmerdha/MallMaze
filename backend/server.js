@@ -1630,6 +1630,17 @@ function cityOfAddress(address) {
   return parts.length ? parts[parts.length - 1] : "";
 }
 
+function syncStorePartnerRole(db, user) {
+  if (!user) return user;
+  const currentRole = String(user.role || "").toLowerCase();
+  if (currentRole === "admin" || ["shop", "shop_owner", "merchant"].includes(currentRole)) return user;
+  const userId = String(user.id || user.sub || "");
+  if (!userId) return user;
+  const ownsStore = (db.stores || []).some((store) => String(store.owner_user_id || "") === userId);
+  if (ownsStore) user.role = "shop";
+  return user;
+}
+
 function authUser(req, db) {
   const auth = verifyToken(requestAuthHeader(req));
   if (!auth || !auth.sub) return null;
@@ -1640,6 +1651,7 @@ function authUser(req, db) {
     const sess = (db.sessions || []).find((s) => s.id === auth.jti && s.user_id === user.id);
     if (!sess || sess.revoked_at || Date.now() > Number(sess.expires_at || 0)) return null;
   }
+  syncStorePartnerRole(db, user);
   return { ...auth, ...user, sub: user.id, session_id: auth.jti || "" };
 }
 
@@ -2502,7 +2514,7 @@ const routes = {
     const existing = (db.stores || []).find((s) => String(s.id) === String(body.id || ""));
     const store = normalizeStorePayload(body);
     const uid = gate.user.sub || gate.user.id;
-    if (!store.owner_user_id) store.owner_user_id = String(uid);
+    store.owner_user_id = existing?.owner_user_id || String(uid);
     if (existing) {
       const access = requireShopAccess(req, db, store.id);
       if (access.error) return send(res, access.status, { error: access.error });
@@ -2521,6 +2533,8 @@ const routes = {
       store.payout_error = existing.payout_error;
       store.payout_updated_at = existing.payout_updated_at;
     }
+    const ownerUser = (db.users || []).find((user) => String(user.id) === String(store.owner_user_id));
+    if (ownerUser && String(ownerUser.role || "").toLowerCase() !== "admin") ownerUser.role = "shop";
     db.stores = upsertById(db.stores, store);
     await writeDb(db);
     send(res, 200, { ok: true, store: publicStore({ ...store, products: (db.products || []).filter((p) => p.store_id === store.id) }) });
@@ -2914,6 +2928,7 @@ const routes = {
         Object.assign(user, existing);
       }
 
+      syncStorePartnerRole(db, user);
       const { session, token } = createUserSession(db, user, req, {
         channel: `${challenge.channel}_otp`,
         remember: body.remember !== false
@@ -2965,6 +2980,7 @@ const routes = {
       if (!String(existing.password_hash || "").startsWith("scrypt$")) {
         existing.password_hash = await hashPassword(password);
       }
+      syncStorePartnerRole(db, existing);
       const { session, token } = createUserSession(db, existing, req, {
         channel: "password",
         remember: body.remember !== false
@@ -3033,6 +3049,9 @@ const routes = {
       user.locked_until = null;
       if (isNewUser) db.users = [user, ...(db.users || [])];
 
+      // Store access follows an existing owner relationship. Selecting the
+      // Store Partner portal alone never grants merchant permissions.
+      syncStorePartnerRole(db, user);
       const { session, token } = createUserSession(db, user, req, { channel: "google", remember: body.remember !== false });
       await writeDb(db);
       sendAuthSuccess(res, 200, { ok: true, token, session_id: session.id, user: publicUser(user) }, body.remember !== false);
