@@ -3829,6 +3829,24 @@ function renderLogin() {
           <h1 id="auth-main-heading" class="mm-auth-heading" tabindex="-1">Sign in or create account</h1>
           <p class="mm-auth-subheading">Sign in with your MallMaze username or email and password, or create an account.</p>
 
+          <div class="mm-auth-portal-note">
+            <fieldset class="mm-role-fieldset" aria-label="Choose sign-in portal">
+              <legend class="mm-role-legend">Continue as</legend>
+              <div class="mm-role-grid" role="group" aria-label="Choose Shopper, Store Partner, or Admin">
+                <div class="mm-role-option">
+                  <button type="button" id="role-customer" class="mm-role-label" data-login-role="customer" aria-pressed="${loginRole === 'customer'}">Shopper</button>
+                </div>
+                <div class="mm-role-option">
+                  <button type="button" id="role-shop" class="mm-role-label" data-login-role="shop" aria-pressed="${loginRole === 'shop'}">Store Partner</button>
+                </div>
+                <div class="mm-role-option">
+                  <button type="button" id="role-admin" class="mm-role-label" data-login-role="admin" aria-pressed="${loginRole === 'admin'}">Admin</button>
+                </div>
+              </div>
+            </fieldset>
+            <p class="mm-auth-hint mt-2">Your account permissions are checked securely when you sign in.</p>
+          </div>
+
           <div class="mm-auth-field" id="field-login-identifier">
             <div class="mm-auth-label-row">
               <label class="mm-auth-label" for="login-identifier">Email, username, or mobile number <span aria-hidden="true">*</span></label>
@@ -3859,30 +3877,6 @@ function renderLogin() {
               <span role="img" aria-label="Error">!</span>
               <span id="login-identifier-error-text">Enter a valid 10-digit mobile number (+91) or email address.</span>
             </div>
-          </div>
-
-          <div class="mm-auth-portal-note">
-            <details id="auth-portal-details" class="mm-auth-help" ${loginRole !== 'customer' ? 'open' : ''}>
-              <summary>${loginRole === 'admin' ? 'Signing in to Admin Portal' : loginRole === 'shop' ? 'Signing in to Store Manager Portal' : 'Store Partner or Admin sign-in?'}</summary>
-              <p class="mm-auth-hint mt-2">Select your portal. Access is strictly verified against your account permissions in the database.</p>
-              <fieldset class="mm-role-fieldset mt-2 mb-0">
-                <legend class="visually-hidden">Portal</legend>
-                <div class="mm-role-grid">
-                  <div class="mm-role-option">
-                    <input class="visually-hidden" type="radio" id="role-customer" name="auth_role" value="customer" ${loginRole === 'customer' ? 'checked' : ''} />
-                    <label class="mm-role-label" for="role-customer">Shopper</label>
-                  </div>
-                  <div class="mm-role-option">
-                    <input class="visually-hidden" type="radio" id="role-shop" name="auth_role" value="shop" ${loginRole === 'shop' ? 'checked' : ''} />
-                    <label class="mm-role-label" for="role-shop">Store Partner</label>
-                  </div>
-                  <div class="mm-role-option">
-                    <input class="visually-hidden" type="radio" id="role-admin" name="auth_role" value="admin" ${loginRole === 'admin' ? 'checked' : ''} />
-                    <label class="mm-role-label" for="role-admin">Admin</label>
-                  </div>
-                </div>
-              </fieldset>
-            </details>
           </div>
 
           <label class="mm-auth-checkbox-row" for="keep-signed-in">
@@ -4177,6 +4171,28 @@ function renderLogin() {
   const syncSignupVisibility = () => {
     if (showSignupBtn) showSignupBtn.hidden = requiresAdminPortal;
   };
+  const portalButtons = Array.from(reqForm?.querySelectorAll('[data-login-role]') || []);
+  const syncPortalSelection = () => {
+    portalButtons.forEach((button) => {
+      const isSelected = button.dataset.loginRole === loginRole;
+      button.setAttribute('aria-pressed', String(isSelected));
+      button.classList.toggle('is-selected', isSelected);
+    });
+  };
+  const selectLoginRole = (role) => {
+    if (!['customer', 'shop', 'admin'].includes(role)) return;
+    loginRole = role;
+    requiresAdminPortal = loginRole === 'admin' || requestedPage === 'admin-dashboard.html';
+    if (signupRoleInput && loginRole !== 'admin') signupRoleInput.value = loginRole;
+    try { localStorage.setItem('mm_login_role', loginRole); } catch { }
+    syncPortalSelection();
+    syncGoogleSignInVisibility();
+    syncSignupVisibility();
+  };
+  portalButtons.forEach((button) => {
+    button.addEventListener('click', () => selectLoginRole(button.dataset.loginRole));
+  });
+  syncPortalSelection();
   syncSignupVisibility();
   const initializeGoogleSignIn = async () => {
     try {
@@ -4436,23 +4452,8 @@ function renderLogin() {
     box.addEventListener('focus', () => box.select?.());
   });
 
-  reqForm?.querySelectorAll('input[name="auth_role"]').forEach((radio) => {
-    radio.addEventListener('change', () => {
-      loginRole = radio.value;
-      requiresAdminPortal = loginRole === 'admin' || requestedPage === 'admin-dashboard.html';
-      syncGoogleSignInVisibility();
-      syncSignupVisibility();
-      if (signupRoleInput && loginRole !== 'admin') signupRoleInput.value = loginRole;
-      localStorage.setItem('mm_login_role', loginRole);
-    });
-  });
-
   signupRoleInput?.addEventListener('change', () => {
-    loginRole = signupRoleInput.value === 'shop' ? 'shop' : 'customer';
-    requiresAdminPortal = requestedPage === 'admin-dashboard.html';
-    const matchingRole = reqForm?.querySelector(`input[name="auth_role"][value="${loginRole}"]`);
-    if (matchingRole) matchingRole.checked = true;
-    localStorage.setItem('mm_login_role', loginRole);
+    selectLoginRole(signupRoleInput.value === 'shop' ? 'shop' : 'customer');
   });
 
   const startResendTimer = () => {

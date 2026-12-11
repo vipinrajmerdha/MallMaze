@@ -1161,10 +1161,8 @@ nav.sm-header {
   margin-bottom: 1rem;
 }
 
-.mm-auth-portal-note .mm-auth-help {
-  margin-top: 0;
-  border-top: 0;
-  padding-top: 0;
+.mm-auth-portal-note .mm-role-fieldset {
+  margin-bottom: 0;
 }
 
 .mm-otp-boxes {
@@ -1299,6 +1297,8 @@ nav.sm-header {
 }
 
 .mm-role-label {
+  width: 100%;
+  appearance: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1310,21 +1310,40 @@ nav.sm-header {
   background: #ffffff;
   color: #334155;
   font-size: 0.78rem;
+  font-family: inherit;
+  line-height: 1.2;
   font-weight: 700;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
-.mm-role-option input:checked + .mm-role-label {
+.mm-role-label:hover {
+  border-color: #f5a900;
+  background: #fffdf5;
+}
+
+.mm-role-label[aria-pressed="true"] {
   border-color: #d98b00;
   background: #fffbeb;
   color: #0f172a;
   box-shadow: 0 0 0 1px #f5a900;
 }
 
-.mm-role-option input:focus-visible + .mm-role-label {
+.mm-role-label:focus-visible {
   outline: 3px solid #101a35;
   outline-offset: 2px;
+}
+
+@media (max-width: 420px) {
+  .mm-role-grid {
+    gap: 0.35rem;
+  }
+
+  .mm-role-label {
+    min-height: 48px;
+    padding-inline: 0.3rem;
+    font-size: 0.7rem;
+  }
 }
 
 .mm-auth-btn-primary {
