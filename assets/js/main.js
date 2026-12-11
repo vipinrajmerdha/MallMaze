@@ -3320,9 +3320,9 @@ function stopLoginWebOtp() {
 function parseAuthIdentifier(raw) {
   const trimmed = String(raw || '').trim();
   if (!trimmed) {
-    return { valid: false, channel: 'auto', value: '', display: '', error: 'Enter your 10-digit mobile number or email address.' };
+    return { valid: false, channel: 'auto', value: '', display: '', error: 'Enter your email, username, or mobile number.' };
   }
-  if (trimmed.includes('@') || /[a-zA-Z]/.test(trimmed)) {
+  if (trimmed.includes('@')) {
     const email = trimmed.toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
       return { valid: false, channel: 'email', value: email, display: email, error: 'Enter a valid email address in the format name@example.com.' };
@@ -3340,7 +3340,11 @@ function parseAuthIdentifier(raw) {
   if (/^\+[1-9]\d{7,14}$/.test(compact)) {
     return { valid: true, channel: 'phone', value: compact, display: compact, error: '' };
   }
-  return { valid: false, channel: 'phone', value: compact, display: trimmed, error: 'Enter a valid 10-digit mobile number (+91) or email address.' };
+  const username = trimmed.toLowerCase();
+  if (/^[a-z0-9][a-z0-9._]{2,23}$/.test(username) && /[a-z]/.test(username) && !/[._]{2}/.test(username) && !/[._]$/.test(username)) {
+    return { valid: true, channel: 'username', value: username, display: trimmed, error: '' };
+  }
+  return { valid: false, channel: 'username', value: username, display: trimmed, error: 'Enter a valid email, MallMaze username, or mobile number.' };
 }
 
 function safeRedirectTarget(rawNext, userRole, requestedRole) {
@@ -3532,8 +3536,10 @@ function renderLogin() {
               <form id="account-profile-form" class="mt-3 space-y-2" novalidate>
                 <label class="mm-auth-label" for="account-full-name">Full name</label>
                 <input type="text" id="account-full-name" class="mm-auth-input" minlength="2" maxlength="80" value="${escapeHtml(state.user.name || '')}" required />
+                <label class="mm-auth-label" for="account-username">Username</label>
+                <input type="text" id="account-username" class="mm-auth-input" minlength="3" maxlength="24" autocomplete="username" value="${escapeHtml(state.user.username || '')}" placeholder="Choose a unique username" />
                 <div id="account-profile-msg" class="text-xs font-semibold text-slate-600" hidden></div>
-                <button type="submit" id="account-save-profile-btn" class="mm-auth-btn-secondary">Save Name</button>
+                <button type="submit" id="account-save-profile-btn" class="mm-auth-btn-secondary">Save Profile</button>
               </form>
               ${missingChannel ? `
                 <form id="account-bind-form" class="mt-4 pt-3 border-t border-slate-200 space-y-2" novalidate>
@@ -3550,7 +3556,7 @@ function renderLogin() {
             </details>
 
             <details class="mm-auth-help">
-              <summary>${hasPw ? 'Login &amp; Security — Change password' : 'Login &amp; Security — Set a password (optional)'}</summary>
+              <summary>${hasPw ? 'Login &amp; Security — Change password' : 'Login &amp; Security — Set a password'}</summary>
               <form id="account-set-pw-form" class="mt-3 space-y-2" novalidate>
                 ${hasPw ? `
                   <div class="mm-pw-wrap">
@@ -3559,7 +3565,7 @@ function renderLogin() {
                   </div>
                 ` : ''}
                 <div class="mm-pw-wrap">
-                  <input type="password" id="account-new-pw" class="mm-auth-input mm-pw-input" minlength="6" placeholder="New password (min 6 characters)" autocomplete="new-password" required />
+                  <input type="password" id="account-new-pw" class="mm-auth-input mm-pw-input" minlength="8" maxlength="128" placeholder="New password (min 8 characters)" autocomplete="new-password" required />
                   <button type="button" class="mm-pw-toggle" data-pw-target="account-new-pw" aria-pressed="false">Show</button>
                 </div>
                 <div id="account-pw-msg" class="text-xs font-semibold text-slate-600" hidden></div>
@@ -3586,15 +3592,20 @@ function renderLogin() {
     el('account-profile-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const nameVal = String(el('account-full-name')?.value || '').trim();
+      const usernameVal = String(el('account-username')?.value || '').trim();
       const msgEl = el('account-profile-msg');
       const saveBtn = el('account-save-profile-btn');
       if (nameVal.length < 2) {
         if (msgEl) { msgEl.hidden = false; msgEl.className = 'text-xs font-semibold text-rose-600'; msgEl.textContent = 'Name must be at least 2 characters.'; }
         return;
       }
+      if (usernameVal && (!/^[a-z0-9][a-z0-9._]{2,23}$/i.test(usernameVal) || !/[a-z]/i.test(usernameVal) || /[._]{2}/.test(usernameVal) || /[._]$/.test(usernameVal))) {
+        if (msgEl) { msgEl.hidden = false; msgEl.className = 'text-xs font-semibold text-rose-600'; msgEl.textContent = 'Username must be 3–24 characters with at least one letter.'; }
+        return;
+      }
       if (saveBtn) saveBtn.disabled = true;
       try {
-        const res = await window.MM_API.updateProfile({ name: nameVal });
+        const res = await window.MM_API.updateProfile({ name: nameVal, ...(usernameVal ? { username: usernameVal } : {}) });
         if (res?.user) {
           state.user = res.user;
           persist();
@@ -3674,8 +3685,8 @@ function renderLogin() {
         curInput?.focus();
         return;
       }
-      if (pw.length < 6) {
-        if (msgEl) { msgEl.hidden = false; msgEl.className = 'text-xs font-semibold text-rose-600'; msgEl.textContent = 'New password must be at least 6 characters.'; }
+      if (pw.length < 8) {
+        if (msgEl) { msgEl.hidden = false; msgEl.className = 'text-xs font-semibold text-rose-600'; msgEl.textContent = 'New password must be at least 8 characters.'; }
         pwInput?.focus();
         return;
       }
@@ -3759,9 +3770,9 @@ function renderLogin() {
     <section class="mm-auth-shell" aria-labelledby="auth-main-heading">
       <div class="mm-auth-aside">
         <div>
-          <span class="mm-auth-kicker">MallMaze Express Access</span>
+          <span class="mm-auth-kicker">MallMaze Account</span>
           <h2>Sign in or create your account</h2>
-          <p class="mm-auth-aside-sub">One fast 6-digit OTP unlocks live store delivery, Scan &amp; Go receipts, and partner portals.</p>
+          <p class="mm-auth-aside-sub">Create a MallMaze username and password, or sign in with Google.</p>
         </div>
 
         <ul class="mm-auth-perks">
@@ -3797,9 +3808,9 @@ function renderLogin() {
         <div class="mm-auth-trust-strip">
           <span>TLS Encrypted</span>
           <span>&bull;</span>
-          <span>OTP &amp; Password Ready</span>
+          <span>Username &amp; Password</span>
           <span>&bull;</span>
-          <span>1-Tap Verification</span>
+          <span>Google Sign-In</span>
         </div>
       </div>
 
@@ -3807,7 +3818,7 @@ function renderLogin() {
         <div id="auth-live-announcer" class="visually-hidden" aria-live="polite"></div>
 
         <ol class="mm-auth-progress" aria-label="Sign in progress">
-          <li id="auth-step-pill-1" class="mm-auth-step-pill" aria-current="step">1. Mobile or Email</li>
+          <li id="auth-step-pill-1" class="mm-auth-step-pill" aria-current="step">1. Email or Username</li>
           <li id="auth-step-pill-2" class="mm-auth-step-pill">2. Verify</li>
         </ol>
 
@@ -3816,14 +3827,14 @@ function renderLogin() {
         <!-- STEP 1: IDENTIFIER -->
         <form id="otp-request-form" method="POST" action="/api/auth/otp/request" novalidate aria-labelledby="auth-main-heading">
           <h1 id="auth-main-heading" class="mm-auth-heading" tabindex="-1">Sign in or create account</h1>
-          <p class="mm-auth-subheading">Enter your mobile number or email. New to MallMaze? We’ll create your account in seconds.</p>
+          <p class="mm-auth-subheading">Sign in with your MallMaze username or email and password, or create an account.</p>
 
           <div class="mm-auth-field" id="field-login-identifier">
             <div class="mm-auth-label-row">
-              <label class="mm-auth-label" for="login-identifier">Mobile number or email <span aria-hidden="true">*</span></label>
-              <span id="identifier-type-badge" class="mm-auth-detect-badge">Mobile or Email</span>
+              <label class="mm-auth-label" for="login-identifier">Email, username, or mobile number <span aria-hidden="true">*</span></label>
+              <span id="identifier-type-badge" class="mm-auth-detect-badge">Email, Username, or Mobile</span>
             </div>
-            <p id="login-identifier-hint" class="mm-auth-hint">Example: 9876543210 or name@gmail.com</p>
+            <p id="login-identifier-hint" class="mm-auth-hint">Example: name@gmail.com or your MallMaze username</p>
             <div class="mm-auth-prefix-wrap">
               <span id="id-country-prefix" class="mm-auth-prefix" hidden>+91</span>
               <input
@@ -3837,7 +3848,7 @@ function renderLogin() {
                 autocapitalize="none"
                 spellcheck="false"
                 enterkeyhint="next"
-                placeholder="Enter 10-digit mobile or email"
+                placeholder="Email, username, or mobile number"
                 aria-describedby="login-identifier-hint"
                 aria-invalid="false"
                 data-error="login-identifier-error"
@@ -3884,6 +3895,16 @@ function renderLogin() {
             <span aria-hidden="true">&rarr;</span>
           </button>
 
+          <div class="mm-auth-mode-switch">
+            <span>New to MallMaze?</span>
+            <button type="button" id="show-signup-btn" class="mm-auth-link-btn">Create an account</button>
+          </div>
+
+          <div id="google-signin-wrap" class="mt-4" hidden>
+            <div class="mm-auth-divider"><span>or</span></div>
+            <div id="google-signin-button" class="flex justify-center min-h-10"></div>
+          </div>
+
           <p class="mm-auth-legal">
             By continuing, you agree to MallMaze’s <a href="support.html">Conditions of Use</a> and <a href="support.html">Privacy Notice</a>.
           </p>
@@ -3896,6 +3917,53 @@ function renderLogin() {
               <button type="button" class="mm-auth-demo-btn" data-demo-role="shop">Demo Store</button>
             </div>
           </details>` : ''}
+        </form>
+
+        <form id="auth-signup-form" method="POST" action="/api/auth/register" novalidate hidden aria-labelledby="signup-heading">
+          <h1 id="signup-heading" class="mm-auth-heading" tabindex="-1">Create your account</h1>
+          <p class="mm-auth-subheading">Choose a username and password. You can use them to sign in on any device.</p>
+
+          <div class="mm-auth-field">
+            <label class="mm-auth-label" for="signup-name">Full name <span aria-hidden="true">*</span></label>
+            <input class="mm-auth-input" type="text" id="signup-name" name="name" autocomplete="name" minlength="2" maxlength="80" placeholder="Your full name" required />
+          </div>
+          <div class="mm-auth-field">
+            <label class="mm-auth-label" for="signup-email">Email address <span aria-hidden="true">*</span></label>
+            <input class="mm-auth-input" type="email" id="signup-email" name="email" autocomplete="email" maxlength="254" placeholder="name@example.com" autocapitalize="none" required />
+            <p class="mm-auth-hint">Use an address you control. Password sign-up does not verify it; email recovery needs MallMaze OTP email delivery.</p>
+          </div>
+          <div class="mm-auth-field">
+            <label class="mm-auth-label" for="signup-username">Username <span aria-hidden="true">*</span></label>
+            <input class="mm-auth-input" type="text" id="signup-username" name="username" autocomplete="username" minlength="3" maxlength="24" placeholder="e.g. rahul.sharma" autocapitalize="none" required />
+            <p class="mm-auth-hint">3–24 characters with at least one letter. You can also use numbers, dots, or underscores.</p>
+          </div>
+          <div class="mm-auth-field">
+            <label class="mm-auth-label" for="signup-password">Password <span aria-hidden="true">*</span></label>
+            <div class="mm-pw-wrap">
+              <input class="mm-auth-input mm-pw-input" type="password" id="signup-password" name="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="At least 8 characters" required />
+              <button type="button" class="mm-pw-toggle" data-pw-target="signup-password" aria-pressed="false">Show</button>
+            </div>
+          </div>
+          <div class="mm-auth-field">
+            <label class="mm-auth-label" for="signup-password-confirm">Confirm password <span aria-hidden="true">*</span></label>
+            <div class="mm-pw-wrap">
+              <input class="mm-auth-input mm-pw-input" type="password" id="signup-password-confirm" name="password_confirm" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Enter the same password again" required />
+              <button type="button" class="mm-pw-toggle" data-pw-target="signup-password-confirm" aria-pressed="false">Show</button>
+            </div>
+          </div>
+          <div class="mm-auth-field">
+            <label class="mm-auth-label" for="signup-role">I am joining as</label>
+            <select class="mm-auth-input" id="signup-role" name="signup_role">
+              <option value="customer">Shopper</option>
+              <option value="shop">Store Partner</option>
+            </select>
+            <p class="mm-auth-hint">Store Partner accounts start with store registration. Dashboard access is granted after approval.</p>
+          </div>
+          <button type="submit" id="signup-submit-btn" class="mm-auth-btn-primary">Create account</button>
+          <div class="mm-auth-mode-switch">
+            <span>Already have an account?</span>
+            <button type="button" id="show-login-btn" class="mm-auth-link-btn">Sign in</button>
+          </div>
         </form>
 
         <!-- STEP 2: VERIFY OTP OR PASSWORD -->
@@ -3942,8 +4010,15 @@ function renderLogin() {
             </div>
 
             <div class="mt-3">
-              <label class="mm-auth-label" for="login-new-password">Password (optional)</label>
-              <p id="login-new-password-hint" class="mm-auth-hint">Leave blank to always sign in with OTP, or set 6+ chars.</p>
+              <label class="mm-auth-label" for="login-username">Create a username <span aria-hidden="true">*</span></label>
+              <p id="login-username-hint" class="mm-auth-hint">3–24 characters with at least one letter. Usernames are case-insensitive.</p>
+              <input class="mm-auth-input" type="text" id="login-username" name="username" autocomplete="username" minlength="3" maxlength="24" placeholder="e.g. rahul.sharma" aria-describedby="login-username-hint" aria-invalid="false" data-error="login-username-error" />
+              <div id="login-username-error" class="mm-auth-error"><span role="img" aria-label="Error">!</span><span>Choose a username with 3–24 characters and at least one letter.</span></div>
+            </div>
+
+            <div class="mt-3">
+              <label class="mm-auth-label" for="login-new-password">Create a password <span aria-hidden="true">*</span></label>
+              <p id="login-new-password-hint" class="mm-auth-hint">Use at least 8 characters. You can use it to sign in next time.</p>
               <div class="mm-pw-wrap">
                 <input
                   class="mm-auth-input mm-pw-input"
@@ -3951,8 +4026,8 @@ function renderLogin() {
                   id="login-new-password"
                   name="new_password"
                   autocomplete="new-password"
-                  minlength="6"
-                  placeholder="Optional password (min 6 characters)"
+                  minlength="8"
+                  placeholder="Create a password (min 8 characters)"
                   aria-describedby="login-new-password-hint"
                   aria-invalid="false"
                   data-error="login-new-password-error"
@@ -3961,7 +4036,7 @@ function renderLogin() {
               </div>
               <div id="login-new-password-error" class="mm-auth-error">
                 <span role="img" aria-label="Error">!</span>
-                <span>Password must be at least 6 characters (or leave blank).</span>
+                <span>Password must be at least 8 characters.</span>
               </div>
             </div>
           </div>
@@ -4005,6 +4080,7 @@ function renderLogin() {
                 id="login-password"
                 name="password"
                 autocomplete="current-password"
+                maxlength="128"
                 placeholder="Enter your MallMaze password"
                 aria-invalid="false"
                 data-error="login-password-error"
@@ -4019,7 +4095,7 @@ function renderLogin() {
 
           <div id="reset-password-section" class="mm-auth-field" hidden>
             <label class="mm-auth-label" for="login-reset-password">New password <span aria-hidden="true">*</span></label>
-            <p class="mm-auth-hint">Set a new password (min 6 characters). Other devices will be signed out.</p>
+            <p class="mm-auth-hint">Set a new password (min 8 characters). Other devices will be signed out.</p>
             <div class="mm-pw-wrap">
               <input
                 class="mm-auth-input mm-pw-input"
@@ -4027,8 +4103,9 @@ function renderLogin() {
                 id="login-reset-password"
                 name="reset_password"
                 autocomplete="new-password"
-                minlength="6"
-                placeholder="Enter new password (min 6 chars)"
+                minlength="8"
+                maxlength="128"
+                placeholder="Enter new password (min 8 chars)"
                 aria-invalid="false"
                 data-error="login-reset-password-error"
               />
@@ -4036,7 +4113,7 @@ function renderLogin() {
             </div>
             <div id="login-reset-password-error" class="mm-auth-error">
               <span role="img" aria-label="Error">!</span>
-              <span>Password must be at least 6 characters.</span>
+              <span>Password must be at least 8 characters.</span>
             </div>
           </div>
 
@@ -4054,11 +4131,22 @@ function renderLogin() {
 
   const reqForm = el('otp-request-form');
   const verifyForm = el('otp-verify-form');
+  const signupForm = el('auth-signup-form');
+  const showSignupBtn = el('show-signup-btn');
+  const showLoginBtn = el('show-login-btn');
+  const signupNameInput = el('signup-name');
+  const signupEmailInput = el('signup-email');
+  const signupUsernameInput = el('signup-username');
+  const signupPasswordInput = el('signup-password');
+  const signupPasswordConfirmInput = el('signup-password-confirm');
+  const signupRoleInput = el('signup-role');
+  const signupSubmitBtn = el('signup-submit-btn');
   const idInput = el('login-identifier');
   const idPrefix = el('id-country-prefix');
   const keepChk = el('keep-signed-in');
   const nameWrap = el('new-user-name-wrap');
   const nameInput = el('login-name');
+  const usernameInput = el('login-username');
   const newPwInput = el('login-new-password');
   const otpInput = el('login-otp');
   const otpBoxesWrap = el('otp-boxes-wrap');
@@ -4077,6 +4165,73 @@ function renderLogin() {
   wirePasswordToggles(container);
   const stepPill1 = el('auth-step-pill-1');
   const stepPill2 = el('auth-step-pill-2');
+  const googleSignInWrap = el('google-signin-wrap');
+  const googleSignInButton = el('google-signin-button');
+  let googleClientId = '';
+  let googleNonce = '';
+
+  const newGoogleNonce = () => {
+    const bytes = new Uint8Array(32);
+    window.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  };
+  const syncGoogleSignInVisibility = () => {
+    if (googleSignInWrap) googleSignInWrap.hidden = !googleClientId || requiresAdminPortal;
+  };
+  const syncSignupVisibility = () => {
+    if (showSignupBtn) showSignupBtn.hidden = requiresAdminPortal;
+  };
+  syncSignupVisibility();
+  const initializeGoogleSignIn = async () => {
+    try {
+      const authConfig = await window.MM_API?.authConfig?.();
+      googleClientId = String(authConfig?.google_client_id || '').trim();
+    } catch {
+      return;
+    }
+    if (!googleClientId || !googleSignInWrap || !googleSignInButton) return;
+    let retries = 0;
+    const renderGoogleButton = () => {
+      if (!window.google?.accounts?.id) {
+        if (retries++ < 40) setTimeout(renderGoogleButton, 150);
+        return;
+      }
+      googleNonce = newGoogleNonce();
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        nonce: googleNonce,
+        auto_select: false,
+        callback: async (response) => {
+          if (!response?.credential) {
+            showServerError('Google did not return a sign-in credential. Please try again.');
+            return;
+          }
+          showServerError('');
+          try {
+            const authPayload = await window.MM_API.loginWithGoogle({
+              credential: response.credential,
+              nonce: googleNonce,
+              portal: loginRole,
+              remember: keepSignedIn
+            });
+            completeSignIn(authPayload);
+          } catch (error) {
+            showServerError(error.message || 'Google sign-in failed. Please try again.');
+          }
+        }
+      });
+      window.google.accounts.id.renderButton(googleSignInButton, {
+        theme: 'outline',
+        size: 'large',
+        shape: 'rectangular',
+        text: 'continue_with',
+        width: Math.max(240, Math.min(340, window.innerWidth - 40))
+      });
+      syncGoogleSignInVisibility();
+    };
+    renderGoogleButton();
+  };
+  initializeGoogleSignIn();
 
   let challengeId = '';
   let activeIdentity = null;
@@ -4098,6 +4253,14 @@ function renderLogin() {
     if (otpInput) otpInput.value = digits.join('');
     otpBoxesWrap?.classList.remove('user-invalid-fallback');
   };
+  const canAutoSubmitOtp = () => nameWrap?.hidden || (
+    String(nameInput?.value || '').trim().length >= 2
+    && /^[a-z0-9][a-z0-9._]{2,23}$/i.test(String(usernameInput?.value || '').trim())
+    && /[a-z]/i.test(String(usernameInput?.value || '').trim())
+    && !/[._]{2}/.test(String(usernameInput?.value || '').trim())
+    && !/[._]$/.test(String(usernameInput?.value || '').trim())
+    && String(newPwInput?.value || '').length >= 8
+  );
 
   const showServerError = (msg) => {
     if (!serverErrBox) return;
@@ -4131,13 +4294,16 @@ function renderLogin() {
       if (errTextEl && customMsg) errTextEl.textContent = customMsg;
     } else if (inputEl === nameInput && !nameWrap?.hidden) {
       if (String(inputEl.value || '').trim().length < 2) customMsg = 'Please enter your full name (at least 2 characters).';
+    } else if (inputEl === usernameInput && !nameWrap?.hidden) {
+      const v = String(inputEl.value || '').trim();
+      if (!/^[a-z0-9][a-z0-9._]{2,23}$/i.test(v) || !/[a-z]/i.test(v) || /[._]{2}/.test(v) || /[._]$/.test(v)) customMsg = 'Username must be 3–24 characters with at least one letter.';
     } else if (inputEl === newPwInput && !nameWrap?.hidden) {
       const v = String(inputEl.value || '');
-      if (v && v.length < 6) customMsg = 'Password must be at least 6 characters (or leave blank).';
+      if (v.length < 8) customMsg = 'Password must be at least 8 characters.';
     } else if (inputEl === pwInput && authVerifyMode === 'password') {
       if (!String(inputEl.value || '')) customMsg = 'Please enter your password.';
     } else if (inputEl === resetPwInput && authVerifyMode === 'reset') {
-      if (String(inputEl.value || '').length < 6) customMsg = 'Password must be at least 6 characters.';
+      if (String(inputEl.value || '').length < 8) customMsg = 'Password must be at least 8 characters.';
     } else if (inputEl === otpInput && (authVerifyMode === 'otp' || authVerifyMode === 'reset')) {
       const code = getOtpValue();
       if (!/^\d{6}$/.test(code)) customMsg = 'Enter all 6 numeric digits of your verification code.';
@@ -4167,7 +4333,7 @@ function renderLogin() {
     keepSignedIn = Boolean(keepChk.checked);
   });
 
-  [idInput, nameInput, newPwInput, pwInput, resetPwInput].forEach((field) => {
+  [idInput, nameInput, usernameInput, newPwInput, pwInput, resetPwInput].forEach((field) => {
     if (!field) return;
     field.addEventListener('input', () => {
       interacted.add(field);
@@ -4175,19 +4341,23 @@ function renderLogin() {
       showServerError('');
       if (field === idInput) {
         const raw = field.value.trim();
-        const isDigitsPhone = Boolean(raw) && !raw.includes('@') && !/[a-zA-Z]/.test(raw) && !raw.startsWith('+');
+        const compactPhone = raw.replace(/[\s\-()]/g, '');
+        const isDigitsPhone = /^(?:[6-9]\d{9}|91[6-9]\d{9}|\+?91[6-9]\d{9}|\+[1-9]\d{7,14})$/.test(compactPhone);
         if (idPrefix) idPrefix.hidden = !isDigitsPhone;
         field.classList.toggle('has-prefix', isDigitsPhone);
         if (typeBadge) {
           if (!raw) {
-            typeBadge.textContent = 'Mobile or Email';
+            typeBadge.textContent = 'Email, Username, or Mobile';
             typeBadge.className = 'mm-auth-detect-badge';
-          } else if (raw.includes('@') || /[a-zA-Z]/.test(raw)) {
+          } else if (raw.includes('@')) {
             typeBadge.textContent = 'Email';
             typeBadge.className = 'mm-auth-detect-badge is-email';
-          } else {
+          } else if (isDigitsPhone || raw.startsWith('+')) {
             typeBadge.textContent = '+91 Mobile';
             typeBadge.className = 'mm-auth-detect-badge is-phone';
+          } else {
+            typeBadge.textContent = 'Username';
+            typeBadge.className = 'mm-auth-detect-badge';
           }
         }
       }
@@ -4212,7 +4382,7 @@ function renderLogin() {
         setOtpValue(cleaned);
         const targetIdx = Math.min(5, cleaned.length - 1);
         otpBoxes[targetIdx]?.focus();
-        if (cleaned.length >= 6 && (nameWrap?.hidden || String(nameInput?.value || '').trim().length >= 2)) {
+        if (cleaned.length >= 6 && canAutoSubmitOtp()) {
           verifyForm?.requestSubmit();
         }
         return;
@@ -4257,7 +4427,7 @@ function renderLogin() {
         e.preventDefault();
         setOtpValue(digits);
         otpBoxes[Math.min(5, digits.length - 1)]?.focus();
-        if (digits.length === 6 && (nameWrap?.hidden || String(nameInput?.value || '').trim().length >= 2)) {
+        if (digits.length === 6 && canAutoSubmitOtp()) {
           verifyForm?.requestSubmit();
         }
       }
@@ -4269,8 +4439,19 @@ function renderLogin() {
     radio.addEventListener('change', () => {
       loginRole = radio.value;
       requiresAdminPortal = loginRole === 'admin' || requestedPage === 'admin-dashboard.html';
+      syncGoogleSignInVisibility();
+      syncSignupVisibility();
+      if (signupRoleInput && loginRole !== 'admin') signupRoleInput.value = loginRole;
       localStorage.setItem('mm_login_role', loginRole);
     });
+  });
+
+  signupRoleInput?.addEventListener('change', () => {
+    loginRole = signupRoleInput.value === 'shop' ? 'shop' : 'customer';
+    requiresAdminPortal = requestedPage === 'admin-dashboard.html';
+    const matchingRole = reqForm?.querySelector(`input[name="auth_role"][value="${loginRole}"]`);
+    if (matchingRole) matchingRole.checked = true;
+    localStorage.setItem('mm_login_role', loginRole);
   });
 
   const startResendTimer = () => {
@@ -4301,7 +4482,7 @@ function renderLogin() {
       const cred = await navigator.credentials.get({ otp: { transport: ['sms'] }, signal: ac.signal });
       if (cred?.code) {
         setOtpValue(cred.code);
-        if (getOtpValue().length === 6 && (nameWrap?.hidden || String(nameInput?.value || '').trim().length >= 2)) {
+        if (getOtpValue().length === 6 && canAutoSubmitOtp()) {
           verifyForm?.requestSubmit();
         }
       }
@@ -4311,6 +4492,7 @@ function renderLogin() {
   };
 
   const applyVerifyMode = (mode) => {
+    if (forgotPwBtn) forgotPwBtn.hidden = activeIdentity?.channel === 'username';
     authVerifyMode = mode === 'password' && userHasPassword
       ? 'password'
       : mode === 'reset' && userExists
@@ -4424,12 +4606,16 @@ function renderLogin() {
     const disp = el('otp-display-identifier');
     if (disp) disp.textContent = parsed.display;
 
-    if (userExists && existingUserName) {
+    if (userExists) {
       if (nameWrap) nameWrap.hidden = true;
       if (nameInput) nameInput.required = false;
+      if (usernameInput) usernameInput.required = false;
+      if (newPwInput) newPwInput.required = false;
     } else {
       if (nameWrap) nameWrap.hidden = false;
       if (nameInput) nameInput.required = true;
+      if (usernameInput) usernameInput.required = true;
+      if (newPwInput) newPwInput.required = true;
     }
     // Shoppers and store partners may use an existing MallMaze password.
     // Keep the Admin Portal on OTP verification.
@@ -4480,7 +4666,7 @@ function renderLogin() {
     return res;
   };
 
-  const showPasswordFallback = (parsed) => {
+  const showPasswordFallback = (parsed, message = 'OTP delivery is unavailable. Sign in with your account password, or wait until email/SMS verification is configured.') => {
     activeIdentity = parsed;
     userExists = true;
     userHasPassword = true;
@@ -4489,7 +4675,11 @@ function renderLogin() {
     if (verifyForm) verifyForm.hidden = false;
     if (nameWrap) nameWrap.hidden = true;
     if (nameInput) nameInput.required = false;
-    if (modeSwitchWrap) modeSwitchWrap.hidden = true;
+    if (usernameInput) usernameInput.required = false;
+    if (newPwInput) newPwInput.required = false;
+    if (modeSwitchWrap) modeSwitchWrap.hidden = requiresAdminPortal || parsed.channel === 'username';
+    if (modeToggleBtn) modeToggleBtn.textContent = 'Sign in with OTP instead';
+    if (forgotPwBtn) forgotPwBtn.hidden = parsed.channel === 'username';
     if (stepPill1) {
       stepPill1.removeAttribute('aria-current');
       stepPill1.classList.add('is-done');
@@ -4500,9 +4690,88 @@ function renderLogin() {
     if (el('otp-dev-banner')) el('otp-dev-banner').hidden = true;
     setOtpValue('');
     applyVerifyMode('password');
-    showServerError('OTP delivery is unavailable. Sign in with your account password, or wait until email/SMS verification is configured.');
+    showServerError(message);
     pwInput?.focus();
   };
+
+  showSignupBtn?.addEventListener('click', () => {
+    showServerError('');
+    reqForm.hidden = true;
+    verifyForm.hidden = true;
+    signupForm.hidden = false;
+    syncGoogleSignInVisibility();
+    stepPill1?.removeAttribute('aria-current');
+    stepPill2?.removeAttribute('aria-current');
+    if (signupRoleInput) signupRoleInput.value = loginRole === 'shop' ? 'shop' : 'customer';
+    signupNameInput?.focus();
+  });
+
+  showLoginBtn?.addEventListener('click', () => {
+    showServerError('');
+    signupForm.hidden = true;
+    verifyForm.hidden = true;
+    reqForm.hidden = false;
+    stepPill1?.setAttribute('aria-current', 'step');
+    idInput?.focus();
+  });
+
+  signupForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showServerError('');
+    const name = String(signupNameInput?.value || '').trim();
+    const email = String(signupEmailInput?.value || '').trim().toLowerCase();
+    const username = String(signupUsernameInput?.value || '').trim().toLowerCase();
+    const password = String(signupPasswordInput?.value || '');
+    const confirmPassword = String(signupPasswordConfirmInput?.value || '');
+    if (name.length < 2 || name.length > 80) {
+      showServerError('Enter your full name (2–80 characters).');
+      signupNameInput?.focus();
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) {
+      showServerError('Enter a valid email address.');
+      signupEmailInput?.focus();
+      return;
+    }
+    if (!/^[a-z0-9][a-z0-9._]{2,23}$/.test(username) || !/[a-z]/.test(username) || /[._]{2}/.test(username) || /[._]$/.test(username)) {
+      showServerError('Username must be 3–24 characters with at least one letter.');
+      signupUsernameInput?.focus();
+      return;
+    }
+    if (password.length < 8 || password.length > 128) {
+      showServerError('Password must be between 8 and 128 characters.');
+      signupPasswordInput?.focus();
+      return;
+    }
+    if (password !== confirmPassword) {
+      showServerError('The passwords do not match.');
+      signupPasswordConfirmInput?.focus();
+      return;
+    }
+    if (requiresAdminPortal) {
+      showServerError('Administrator accounts must sign in with email OTP.');
+      return;
+    }
+    if (signupSubmitBtn) signupSubmitBtn.disabled = true;
+    if (signupSubmitBtn) signupSubmitBtn.textContent = 'Creating account...';
+    try {
+      if (!window.MM_API?.hasApi?.()) throw new Error('Authentication server is not configured.');
+      const response = await window.MM_API.registerAccount({
+        name,
+        email,
+        username,
+        password,
+        role: loginRole,
+        remember: keepSignedIn
+      });
+      completeSignIn(response);
+    } catch (err) {
+      showServerError(err.message || 'Could not create your account. Please try again.');
+    } finally {
+      if (signupSubmitBtn) signupSubmitBtn.disabled = false;
+      if (signupSubmitBtn) signupSubmitBtn.textContent = 'Create account';
+    }
+  });
 
   idInput?.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
@@ -4520,6 +4789,11 @@ function renderLogin() {
     const parsed = parseAuthIdentifier(idInput?.value);
     if (!validateField(idInput, true) || !parsed.valid) {
       idInput?.focus();
+      return;
+    }
+
+    if (parsed.channel === 'username' || (parsed.channel === 'email' && !requiresAdminPortal)) {
+      showPasswordFallback(parsed, '');
       return;
     }
 
@@ -4543,7 +4817,7 @@ function renderLogin() {
       toast(`OTP sent to ${parsed.display}`, { type: 'ok', title: 'Code Dispatched' });
       goStep2(response, parsed);
     } catch (err) {
-      if (/OTP delivery is not configured/i.test(String(err?.message || '')) && !isLocalDevHost) {
+      if (/OTP delivery is not configured/i.test(String(err?.message || '')) && !isLocalDevHost && !requiresAdminPortal) {
         showPasswordFallback(parsed);
       } else {
         showServerError(err.message || 'Unable to send OTP right now. Please try again.');
@@ -4613,7 +4887,9 @@ function renderLogin() {
       if (verifyLabel) verifyLabel.textContent = 'Signing in...';
       try {
         const res = await window.MM_API.loginWithPassword({
-          identifier: activeIdentity?.value,
+          ...(activeIdentity?.channel === 'username'
+            ? { username: activeIdentity.value }
+            : { identifier: activeIdentity?.value }),
           password: String(pwInput?.value || ''),
           role: loginRole,
           portal: loginRole,
@@ -4662,23 +4938,26 @@ function renderLogin() {
     if (needName) {
       blurred.add(nameInput);
       interacted.add(nameInput);
-      if (String(newPwInput?.value || '')) {
-        blurred.add(newPwInput);
-        interacted.add(newPwInput);
-      }
+      blurred.add(usernameInput);
+      interacted.add(usernameInput);
+      blurred.add(newPwInput);
+      interacted.add(newPwInput);
     }
     blurred.add(otpInput);
     interacted.add(otpInput);
 
     const nameOk = !needName || validateField(nameInput, true);
+    const usernameOk = !needName || validateField(usernameInput, true);
     const newPwOk = !needName || validateField(newPwInput, false);
     const otpOk = validateField(otpInput, !needName);
     if (!nameOk) { nameInput?.focus(); return; }
+    if (!usernameOk) { usernameInput?.focus(); return; }
     if (!newPwOk) { newPwInput?.focus(); return; }
     if (!otpOk) { otpBoxes[0]?.focus(); return; }
 
     const enteredOtp = getOtpValue();
     const enteredName = needName ? String(nameInput?.value || '').trim() : existingUserName;
+    const enteredUsername = needName ? String(usernameInput?.value || '').trim().toLowerCase() : '';
     const enteredNewPw = needName ? String(newPwInput?.value || '') : '';
     if (verifyBtn) verifyBtn.disabled = true;
     if (verifyLabel) verifyLabel.textContent = 'Verifying...';
@@ -4691,6 +4970,7 @@ function renderLogin() {
         challenge_id: challengeId,
         otp: enteredOtp,
         name: enteredName,
+        username: enteredUsername || undefined,
         password: enteredNewPw || undefined,
         role: loginRole,
         portal: loginRole,

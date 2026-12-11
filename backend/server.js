@@ -80,6 +80,7 @@ const env = {
   adminPhonesRaw: String(process.env.ADMIN_PHONES || "").split(",").map((x) => x.trim()).filter(Boolean),
   otpEmailFrom: process.env.OTP_EMAIL_FROM || "MallMaze <no-reply@mallmaze.in>",
   resendApiKey: process.env.RESEND_API_KEY || "",
+  googleClientId: String(process.env.GOOGLE_CLIENT_ID || "").trim(),
   sendgridApiKey: process.env.SENDGRID_API_KEY || "",
   emailOtpWebhookUrl: process.env.EMAIL_OTP_WEBHOOK_URL || "",
   emailOtpWebhookToken: process.env.EMAIL_OTP_WEBHOOK_TOKEN || "",
@@ -870,6 +871,7 @@ function publicUser(user) {
   return {
     id: user.id,
     name: user.name || "",
+    username: user.username || "",
     email: user.email || "",
     phone: user.phone || "",
     role: user.role || "user",
@@ -921,6 +923,110 @@ function normalizeIdentity({ identifier, email, phone } = {}) {
   return null;
 }
 
+function normalizeUsername(value) {
+  const username = String(value || "").trim().toLowerCase();
+  return /^[a-z0-9][a-z0-9._]{2,23}$/.test(username) && /[a-z]/.test(username) && !/[._]{2}/.test(username) && !/[._]$/.test(username)
+    ? username
+    : "";
+}
+
+function passwordIdentity(body = {}) {
+  const identity = normalizeIdentity(body);
+  if (identity) return identity;
+  const username = normalizeUsername(body.username || body.identifier);
+  return username ? { channel: "username", value: username } : null;
+}
+
+function createUniqueUsername(users, hint) {
+  const safeHint = String(hint || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9._]/g, "")
+    .replace(/[._]{2,}/g, "_")
+    .replace(/^[^a-z0-9]+|[._]+$/g, "")
+    .slice(0, 24);
+  const base = normalizeUsername(safeHint) || "mallmazeuser";
+  const existingNames = new Set((users || []).map((user) => normalizeUsername(user?.username)).filter(Boolean));
+  if (!existingNames.has(base)) return base;
+  for (let suffix = 2; suffix < 100000; suffix += 1) {
+    const suffixText = String(suffix);
+    const candidate = `${base.slice(0, 24 - suffixText.length)}${suffixText}`;
+    if (!existingNames.has(candidate)) return candidate;
+  }
+  return `mm${crypto.randomBytes(8).toString("hex")}`;
+}
+
+let googleJwksCache = { keys: [], expiresAt: 0 };
+async function loadGoogleJwks(force = false) {
+  if (!force && googleJwksCache.expiresAt > Date.now() && googleJwksCache.keys.length) return googleJwksCache.keys;
+  const response = await fetch("https://www.googleapis.com/oauth2/v3/certs", { signal: AbortSignal.timeout(7000) });
+  if (!response.ok) throw new Error("Google key service is unavailable.");
+  const data = await response.json();
+  const cacheHeader = response.headers.get("cache-control") || "";
+  const maxAge = Number(cacheHeader.match(/max-age=(\d+)/i)?.[1] || 3600);
+  const keys = Array.isArray(data.keys) ? data.keys : [];
+  if (!keys.length) throw new Error("Google returned no signing keys.");
+  googleJwksCache = { keys, expiresAt: Date.now() + Math.max(60, Math.min(maxAge, 21600)) * 1000 };
+  return keys;
+}
+
+async function verifyGoogleCredential(credential, expectedNonce) {
+  if (!env.googleClientId) throw new Error("Google sign-in is not configured.");
+  const nonce = String(expectedNonce || "").trim();
+  if (nonce.length < 22 || nonce.length > 200) throw new Error("Google sign-in nonce is missing or invalid.");
+  const raw = String(credential || "").trim();
+  if (!raw || raw.length > 12000) throw new Error("Google credential is missing or invalid.");
+  const tokenParts = raw.split(".");
+  if (tokenParts.length !== 3) throw new Error("Google credential is invalid.");
+  let header;
+  try { header = JSON.parse(Buffer.from(tokenParts[0], "base64url").toString("utf8")); }
+  catch { throw new Error("Google credential is invalid."); }
+  if (header.alg !== "RS256" || !header.kid) throw new Error("Google credential signing method is invalid.");
+
+  let keys = await loadGoogleJwks();
+  const isSigningKey = (key) => key.kid === header.kid
+    && key.kty === "RSA"
+    && (!key.use || key.use === "sig")
+    && (!key.alg || key.alg === "RS256");
+  let jwk = keys.find(isSigningKey);
+  if (!jwk) {
+    keys = await loadGoogleJwks(true);
+    jwk = keys.find(isSigningKey);
+  }
+  if (!jwk) throw new Error("Google credential signing key is unknown.");
+
+  const publicKey = crypto.createPublicKey({ key: jwk, format: "jwk" });
+  const signedContent = `${tokenParts[0]}.${tokenParts[1]}`;
+  const signature = Buffer.from(tokenParts[2], "base64url");
+  if (!signature.length || !crypto.verify("RSA-SHA256", Buffer.from(signedContent), publicKey, signature)) {
+    throw new Error("Google credential signature is invalid.");
+  }
+  let payload;
+  try { payload = JSON.parse(Buffer.from(tokenParts[1], "base64url").toString("utf8")); }
+  catch { throw new Error("Google credential claims are invalid."); }
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const audienceMatches = payload.aud === env.googleClientId
+    || (Array.isArray(payload.aud) && payload.aud.includes(env.googleClientId) && payload.azp === env.googleClientId);
+  if (!audienceMatches
+    || (payload.azp && payload.azp !== env.googleClientId)
+    || !["accounts.google.com", "https://accounts.google.com"].includes(payload.iss)
+    || !Number.isFinite(Number(payload.exp))
+    || Number(payload.exp) < nowSeconds - 60
+    || !Number.isFinite(Number(payload.iat))
+    || Number(payload.iat) > nowSeconds + 60
+    || !String(payload.sub || "").trim()) {
+    throw new Error("Google credential claims are invalid.");
+  }
+  if (!payload || typeof payload !== "object" || !payload.nonce || String(payload.nonce) !== nonce) {
+    throw new Error("Google sign-in nonce did not match.");
+  }
+  const email = String(payload.email || "").trim().toLowerCase();
+  const emailVerified = payload.email_verified === true || payload.email_verified === "true";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || !emailVerified) {
+    throw new Error("Google did not verify this email address.");
+  }
+  return { ...payload, email };
+}
+
 function findUserByIdentity(users, identity) {
   if (!identity) return null;
   return (users || []).find((u) => {
@@ -929,6 +1035,9 @@ function findUserByIdentity(users, identity) {
     }
     if (identity.channel === "phone") {
       return normalizePhoneValue(u.phone) === identity.value;
+    }
+    if (identity.channel === "username") {
+      return normalizeUsername(u.username) === identity.value;
     }
     return false;
   }) || null;
@@ -2011,6 +2120,65 @@ const routes = {
     if (gate.error) return send(res, gate.status, { error: gate.error });
     send(res, 200, { ok: true, user: publicUser(gate.user), session_id: gate.user.session_id || "" });
   },
+  "GET /api/auth/config": async (_req, res) => {
+    send(res, 200, { google_client_id: env.googleClientId || "", google_enabled: Boolean(env.googleClientId) });
+  },
+  "POST /api/auth/register": async (req, res) => {
+    const body = await readBody(req);
+    const name = String(body.name || "").trim();
+    const email = String(body.email || "").trim().toLowerCase();
+    const username = normalizeUsername(body.username);
+    const password = String(body.password || "");
+    if (name.length < 2 || name.length > 80) {
+      return send(res, 400, { error: "Full name must be between 2 and 80 characters." });
+    }
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      return send(res, 400, { error: "Enter a valid email address." });
+    }
+    if (!username) {
+      return send(res, 400, { error: "Username must be 3–24 characters with at least one letter; use letters, numbers, dots, or underscores." });
+    }
+    if (password.length < 8 || password.length > 128) {
+      return send(res, 400, { error: "Password must be between 8 and 128 characters." });
+    }
+    const ipLimit = checkRateLimit(`register-ip:${clientIp(req)}`, 10, 60 * 60 * 1000);
+    if (!ipLimit.allowed) {
+      return send(res, 429, { error: `Too many account creation attempts. Please wait ${ipLimit.retryAfter}s and try again.` });
+    }
+    const identity = { channel: "email", value: email };
+    if (isConfiguredAdmin(identity)) {
+      return send(res, 403, { error: "Administrator accounts must sign in with email OTP." });
+    }
+
+    return withDbLock(async () => {
+      const db = await readDb();
+      if (findUserByIdentity(db.users, identity)) {
+        return send(res, 409, { error: "An account already uses this email. Sign in instead." });
+      }
+      if ((db.users || []).some((user) => normalizeUsername(user.username) === username)) {
+        return send(res, 409, { error: "That username is already taken. Choose another." });
+      }
+      const nowIso = new Date().toISOString();
+      const user = {
+        id: `usr-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+        name,
+        username,
+        email,
+        role: "user",
+        token_version: 1,
+        password_hash: hashPassword(password),
+        created_at: nowIso,
+        last_login_at: nowIso
+      };
+      db.users = [user, ...(db.users || [])];
+      const { session, token } = createUserSession(db, user, req, {
+        channel: "password_signup",
+        remember: body.remember !== false
+      });
+      await writeDb(db);
+      send(res, 201, { ok: true, token, session_id: session.id, user: publicUser(user) });
+    });
+  },
   "GET /api/auth/sessions": async (req, res) => {
     const db = await readDb();
     const gate = requireAuth(req, db);
@@ -2533,11 +2701,27 @@ const routes = {
         });
       }
       const rawPassword = String(body.password || "");
-      if (rawPassword && rawPassword.length < 6) {
-        return send(res, 400, { error: "Password must be at least 6 characters." });
+      if (rawPassword.length > 128) {
+        return send(res, 400, { error: "Password must be 128 characters or fewer." });
       }
       const challengeIdentity = { channel: challenge.channel, value: challenge.value };
       const existing = findUserByIdentity(db.users, challengeIdentity);
+      const requestedUsername = String(body.username || "").trim();
+      const username = requestedUsername ? normalizeUsername(requestedUsername) : "";
+      if (requestedUsername && !username) {
+        return send(res, 400, { error: "Username must be 3–24 characters with at least one letter; use letters, numbers, dots, or underscores." });
+      }
+      if (!existing && !username) {
+        return send(res, 400, { error: "Choose a username to create your MallMaze account." });
+      }
+      if (!existing && rawPassword.length < 8) {
+        return send(res, 400, { error: "Choose a password with at least 8 characters." });
+      }
+      if (rawPassword && rawPassword.length < 8) {
+        return send(res, 400, { error: "Password must be at least 8 characters." });
+      }
+      const usernameConflict = username && (db.users || []).find((u) => normalizeUsername(u.username) === username && u.id !== existing?.id);
+      if (usernameConflict) return send(res, 409, { error: "That username is already taken. Choose another." });
       const requestedPortal = String(body.portal || body.role || "").toLowerCase();
       const isAllowlistedAdmin = isConfiguredAdmin(challengeIdentity);
       const resolvedRole = isAllowlistedAdmin
@@ -2565,6 +2749,7 @@ const routes = {
       user.failed_login_attempts = 0;
       user.locked_until = null;
       user.last_login_at = nowIso;
+      if (username) user.username = username;
       if (challenge.channel === "email") user.email_verified_at = user.email_verified_at || nowIso;
       if (challenge.channel === "phone") user.phone_verified_at = user.phone_verified_at || nowIso;
       if (rawPassword) user.password_hash = hashPassword(rawPassword);
@@ -2588,10 +2773,11 @@ const routes = {
   },
   "POST /api/auth/password/login": async (req, res) => {
     const body = await readBody(req);
-    const identity = normalizeIdentity(body);
-    if (!identity) return send(res, 400, { error: "Enter a valid 10-digit mobile number or email address." });
+    const identity = passwordIdentity(body);
+    if (!identity) return send(res, 400, { error: "Enter your MallMaze username or a valid email address." });
     const password = String(body.password || "");
     if (!password) return send(res, 400, { error: "Enter your password." });
+    if (password.length > 128) return send(res, 400, { error: "Password must be 128 characters or fewer." });
 
     const ipLimit = checkRateLimit(`pw-login-ip:${clientIp(req)}`, 40, 15 * 60 * 1000);
     if (!ipLimit.allowed) {
@@ -2602,7 +2788,10 @@ const routes = {
       const db = await readDb();
       const existing = findUserByIdentity(db.users, identity);
       if (!existing) {
-        return send(res, 401, { error: "Incorrect mobile/email or password. You can also sign in with OTP." });
+        return send(res, 401, { error: "Incorrect username/email or password. You can also sign in with OTP." });
+      }
+      if (String(existing.role || "").toLowerCase() === "admin") {
+        return send(res, 403, { error: "Administrator sign-in requires email OTP." });
       }
       if (existing.locked_until && Date.now() < Number(existing.locked_until)) {
         const waitMin = Math.max(1, Math.ceil((Number(existing.locked_until) - Date.now()) / 60000));
@@ -2616,7 +2805,7 @@ const routes = {
           return send(res, 429, { error: "Too many incorrect password attempts. Account locked for 15 minutes or sign in with OTP." });
         }
         await writeDb(db);
-        return send(res, 401, { error: "Incorrect mobile/email or password. You can also sign in with OTP." });
+        return send(res, 401, { error: "Incorrect username/email or password. You can also sign in with OTP." });
       }
 
       const requestedPortal = String(body.portal || body.role || "").toLowerCase();
@@ -2635,11 +2824,59 @@ const routes = {
       send(res, 200, { ok: true, token, session_id: session.id, user: publicUser(existing) });
     });
   },
+  "POST /api/auth/google": async (req, res) => {
+    if (!env.googleClientId) return send(res, 503, { error: "Google sign-in is not configured yet." });
+    const ipLimit = checkRateLimit(`google-login-ip:${clientIp(req)}`, 30, 15 * 60 * 1000);
+    if (!ipLimit.allowed) {
+      return send(res, 429, { error: `Too many Google sign-in attempts. Please wait ${ipLimit.retryAfter}s.` });
+    }
+    const body = await readBody(req);
+    let googleProfile;
+    try {
+      googleProfile = await verifyGoogleCredential(body.credential, body.nonce);
+    } catch {
+      return send(res, 401, { error: "Google sign-in could not be verified. Please try again." });
+    }
+
+    const identity = { channel: "email", value: googleProfile.email };
+    const requestedPortal = String(body.portal || body.role || "").toLowerCase();
+    return withDbLock(async () => {
+      const db = await readDb();
+      const nowIso = new Date().toISOString();
+      let user = findUserByIdentity(db.users, identity);
+      if (isConfiguredAdmin(identity) || String(user?.role || "").toLowerCase() === "admin" || requestedPortal === "admin") {
+        return send(res, 403, { error: "Administrator sign-in requires email OTP." });
+      }
+      const isNewUser = !user;
+      if (!user) {
+        user = {
+          id: `usr-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+          name: String(googleProfile.name || "").trim().slice(0, 80) || googleProfile.email.split("@")[0],
+          email: googleProfile.email,
+          role: "user",
+          token_version: 1,
+          created_at: nowIso
+        };
+      }
+      user.email = googleProfile.email;
+      user.email_verified_at = user.email_verified_at || nowIso;
+      user.google_sub = String(googleProfile.sub || "");
+      if (!user.username) user.username = createUniqueUsername(db.users, googleProfile.email.split("@")[0]);
+      user.last_login_at = nowIso;
+      user.failed_login_attempts = 0;
+      user.locked_until = null;
+      if (isNewUser) db.users = [user, ...(db.users || [])];
+
+      const { session, token } = createUserSession(db, user, req, { channel: "google", remember: body.remember !== false });
+      await writeDb(db);
+      send(res, 200, { ok: true, token, session_id: session.id, user: publicUser(user) });
+    });
+  },
   "POST /api/auth/password/reset": async (req, res) => {
     const body = await readBody(req);
     const newPassword = String(body.new_password || body.password || "");
-    if (newPassword.length < 6) {
-      return send(res, 400, { error: "New password must be at least 6 characters." });
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      return send(res, 400, { error: "New password must be between 8 and 128 characters." });
     }
     return withDbLock(async () => {
       const db = await readDb();
@@ -2688,8 +2925,8 @@ const routes = {
   "POST /api/auth/password/set": async (req, res) => {
     const body = await readBody(req);
     const newPassword = String(body.password || body.new_password || "");
-    if (newPassword.length < 6) {
-      return send(res, 400, { error: "Password must be at least 6 characters." });
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      return send(res, 400, { error: "Password must be between 8 and 128 characters." });
     }
     return withDbLock(async () => {
       const db = await readDb();
@@ -2725,6 +2962,16 @@ const routes = {
           return send(res, 400, { error: "Full name must be between 2 and 80 characters." });
         }
         user.name = nextName;
+      }
+
+      if (body.username !== undefined) {
+        const username = normalizeUsername(body.username);
+        if (!username) {
+          return send(res, 400, { error: "Username must be 3–24 characters with at least one letter; use letters, numbers, dots, or underscores." });
+        }
+        const conflict = (db.users || []).find((u) => normalizeUsername(u.username) === username && u.id !== user.id);
+        if (conflict) return send(res, 409, { error: "That username is already taken. Choose another." });
+        user.username = username;
       }
 
       if (body.challenge_id && body.otp) {

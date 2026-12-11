@@ -1379,6 +1379,26 @@ nav.sm-header {
   cursor: pointer;
 }
 
+.mm-auth-divider {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  margin: .75rem 0;
+  color: #64748b;
+  font-size: .75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.mm-auth-divider::before,
+.mm-auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #e2e8f0;
+}
+
 .mm-auth-btn-secondary:hover {
   background: #f8fafc;
   border-color: #94a3b8;

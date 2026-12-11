@@ -30,7 +30,8 @@ The frontend auto-uses `${window.location.origin}/api` in production (`assets/js
 | `SUPABASE_URL` | `https://tyorlxcsbkgewmjjensa.supabase.co` |
 | `SUPABASE_ANON_KEY` | Supabase anon key (same public key already used by the website) |
 | `JWT_SECRET` | Long random string (Render can generate) |
-| `OTP_DEV_MODE` | `true` for pilot (OTP shown in API response); `false` before launch |
+| `OTP_DEV_MODE` | Keep `false` on Render; development OTP display is only enabled on local development hosts |
+| `GOOGLE_CLIENT_ID` | Optional Google Web OAuth client ID; required to show Google sign-in |
 | `RAZORPAY_KEY_ID` | Razorpay public key (optional for mock checkout) |
 | `RAZORPAY_KEY_SECRET` | Razorpay secret |
 | `RAZORPAY_WEBHOOK_SECRET` | Webhook signing secret |
@@ -39,6 +40,14 @@ The frontend auto-uses `${window.location.origin}/api` in production (`assets/js
 Do **not** set `PGSSLMODE=disable` on Render — Postgres requires SSL (default in `server.js`).
 
 `APP_ORIGIN` is optional: the server falls back to `RENDER_EXTERNAL_URL` automatically.
+
+## Google sign-in
+
+1. In Google Cloud Console, create an OAuth client with application type **Web application**.
+2. Add `https://mallmaze-5xfi.onrender.com` as an Authorized JavaScript origin.
+3. Add the client ID to Render as `GOOGLE_CLIENT_ID` and redeploy.
+
+MallMaze verifies Google ID tokens on the backend and uses the verified email to link or create an account. This uses Google Identity Services; no Gmail API or client secret is needed. Username/password registration works without an email sender, but the email address is unverified until OTP delivery is configured. Password recovery depends on that email sender.
 
 ## Database
 

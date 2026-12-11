@@ -6,7 +6,7 @@
 - Backend: Node.js API in `backend/server.js`.
 - Database: PostgreSQL when `DATABASE_URL` is set, local JSON file only for development.
 - Payments: Razorpay Orders/QR APIs through the backend.
-- Auth: OTP request/verify through the backend. Development mode returns `dev_otp`; production must send OTP by SMS/email provider.
+- Auth: username/password registration and login plus Google sign-in. Password sign-up does not verify its email address; password recovery and email OTP require a configured email/SMS provider. Development mode returns `dev_otp`.
 - Delivery: provider boundary exists through delivery jobs; pilot defaults to `manual_ops`.
 
 ## GoDaddy Hosting Choice

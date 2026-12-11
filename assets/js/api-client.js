@@ -79,6 +79,8 @@
     adminProducts: (storeId) => request(`/admin/products${storeId ? `?store_id=${encodeURIComponent(storeId)}` : ""}`),
     adminOrders: () => request("/admin/orders"),
     me: () => request("/auth/me"),
+    authConfig: () => request("/auth/config"),
+    registerAccount: (payload) => request("/auth/register", { method: "POST", body: payload }),
     recommendations: (params) => {
       const q = new URLSearchParams();
       if (params?.category) q.set("category", params.category);
@@ -89,6 +91,7 @@
     requestOtp: (payload) => request("/auth/otp/request", { method: "POST", body: payload }),
     verifyOtp: (payload) => request("/auth/otp/verify", { method: "POST", body: payload }),
     loginWithPassword: (payload) => request("/auth/password/login", { method: "POST", body: payload }),
+    loginWithGoogle: (payload) => request("/auth/google", { method: "POST", body: payload }),
     resetPasswordWithOtp: (payload) => request("/auth/password/reset", { method: "POST", body: payload }),
     setPassword: (payload) => request("/auth/password/set", { method: "POST", body: payload }),
     updateProfile: (payload) => request("/auth/profile", { method: "POST", body: payload }),
