@@ -35,7 +35,8 @@ jobs:
         run: docker build -t mallmaze-backend:ci .
 
       - name: Scan Docker image for vulnerabilities
-        uses: aquasecurity/trivy-action@0.20.0
+        # v0.35.0 is an official known-safe release; pin its immutable commit.
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
         with:
           image-ref: mallmaze-backend:ci
           format: 'table'
