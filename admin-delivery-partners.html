@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Verify delivery partner payout accounts and manage delivery fee routing." />
+    <meta name="theme-color" content="#f3f6f8" />
+    <title>Delivery Partners | MallMaze Admin</title>
+    <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico" />
+    <link rel="stylesheet" href="assets/css/portal-refresh.css?v=portal-refresh-20261211-2" />
+    <link rel="stylesheet" href="assets/css/admin-stores.css?v=admin-stores-20261211-3" />
+    <link rel="stylesheet" href="assets/css/admin-delivery-partners.css?v=admin-delivery-20261211-1" />
+  </head>
+  <body class="admin-stores-page">
+    <header class="as-topbar">
+      <a class="as-brand" href="admin-dashboard.html"><span class="as-brand-mark">M</span><span>MallMaze <small>ADMIN</small></span></a>
+      <nav aria-label="Administrator navigation">
+        <a href="admin-dashboard.html">Overview</a>
+        <a href="admin-stores.html">All stores</a>
+        <a href="admin-delivery-partners.html" aria-current="page">Delivery partners</a>
+        <a href="index.html">Storefront</a>
+      </nav>
+    </header>
+    <main class="as-shell">
+      <header class="as-page-head">
+        <div>
+          <p class="as-eyebrow">Payment routing</p>
+          <h1>Delivery partners</h1>
+          <p class="as-lede">Add the payout account that receives delivery fees. Razorpay must verify the bank account before online delivery checkout is enabled.</p>
+        </div>
+        <button id="dp-refresh" class="as-button" type="button">Refresh list</button>
+      </header>
+      <section class="dp-flow" aria-label="How delivery fees are paid">
+        <span>Customer pays MallMaze</span><b aria-hidden="true">→</b><span>Razorpay Route sends the delivery fee to this partner</span><b aria-hidden="true">→</b><span>Transfer status updates after settlement</span>
+      </section>
+      <div class="dp-workspace">
+        <section class="as-list-panel">
+          <div class="as-list-head"><div><h2>Partner directory</h2><p id="dp-count">Loading delivery partners…</p></div></div>
+          <div id="dp-list" class="dp-list" aria-live="polite"></div>
+        </section>
+        <section class="as-detail-panel dp-form-panel">
+          <p class="as-detail-kicker">Secure onboarding</p>
+          <h2 id="dp-form-title">Add a delivery partner</h2>
+          <p class="as-detail-copy">The delivery partner confirms this exact account through a one-time code sent to their contact. Razorpay performs the bank verification; MallMaze stores only the masked destination.</p>
+          <form id="dp-form" class="dp-form" autocomplete="off">
+            <input id="dp-id" type="hidden" />
+            <label>Name<input id="dp-name" required maxlength="120" /></label>
+            <label>Account holder name<input id="dp-beneficiary" required maxlength="120" autocomplete="name" /></label>
+            <label>Partner email<input id="dp-email" type="email" required autocomplete="email" /></label>
+            <label>Partner phone<input id="dp-phone" required inputmode="tel" autocomplete="tel" /></label>
+            <label>Registered street address<input id="dp-address" required minlength="10" maxlength="180" autocomplete="street-address" /></label>
+            <div class="dp-form-grid">
+              <label>City<input id="dp-city" required minlength="2" maxlength="80" autocomplete="address-level2" /></label>
+              <label>State<input id="dp-state" required minlength="2" maxlength="80" autocomplete="address-level1" /></label>
+            </div>
+            <label>PIN code<input id="dp-postal-code" required inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" autocomplete="postal-code" /></label>
+            <label>Bank account number<input id="dp-account" type="password" required inputmode="numeric" pattern="[0-9]{5,20}" autocomplete="off" /></label>
+            <div class="dp-form-grid">
+              <label>IFSC<input id="dp-ifsc" required pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}" maxlength="11" autocapitalize="characters" /></label>
+              <label>Account type<select id="dp-type"><option value="current">Current</option><option value="savings">Savings</option></select></label>
+            </div>
+            <label>Business PAN (if required)<input id="dp-pan" maxlength="10" autocapitalize="characters" autocomplete="off" /></label>
+            <label class="dp-default"><input id="dp-default" type="checkbox" /> Use as the delivery partner for new online orders</label>
+            <label class="dp-default"><input id="dp-bank-authorized" type="checkbox" required /> The partner has authorized MallMaze to use these payout details.</label>
+            <label class="dp-default"><input id="dp-razorpay-terms" type="checkbox" required /> The partner has accepted the <a href="https://razorpay.com/oauth-tncs/" target="_blank" rel="noopener noreferrer">Razorpay Route terms</a>.</label>
+            <div id="dp-otp-panel" class="dp-otp-panel" hidden>
+              <p id="dp-otp-message">A security code will be sent to the delivery partner's contact.</p>
+              <label>Partner confirmation code<input id="dp-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" /></label>
+            </div>
+            <div id="dp-message" class="dp-message" role="status" aria-live="polite"></div>
+            <button id="dp-submit" class="as-button as-button-primary" type="submit">Send security code</button>
+            <button id="dp-cancel-edit" class="as-button" type="button" hidden>Cancel edit</button>
+          </form>
+        </section>
+      </div>
+    </main>
+    <script src="assets/js/config.js" defer></script>
+    <script src="assets/js/api-client.js?v=auth-secure-20261211-2" defer></script>
+    <script src="assets/js/auth-guard.js?v=auth-secure-20261211-3" data-require-role="admin" defer></script>
+    <script src="assets/js/admin-delivery-partners.js?v=admin-delivery-20261211-1" defer></script>
+  </body>
+</html>

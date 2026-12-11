@@ -749,7 +749,7 @@
   <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
 
   <script src="assets/js/config.js" defer></script>
-  <script src="assets/js/api-client.js?v=auth-secure-20261211-1" defer></script>
+  <script src="assets/js/api-client.js?v=auth-secure-20261211-2" defer></script>
   <script src="assets/js/auth-guard.js?v=auth-secure-20261211-3" data-require-role="shop" defer></script>
   <script src="assets/js/pos-mobile.js?v=20261209-5"></script>
 
@@ -880,25 +880,21 @@
           <div>
             <h1 class="page-title">
               Payments & Route Settlements
-              <span class="route-pill"><span class="pulse-dot"></span> Razorpay Auto-Route &lt; 1s</span>
+              <span class="route-pill"><span class="pulse-dot"></span> Razorpay Route</span>
             </h1>
             <p style="font-size: 12.5px; color: #64748b; margin-top: 3px;">
-              Automated Marketplace Splits: Customer pays MallMaze --> Platform fee deducted &rarr; Store Bank account credited instantly.
+              Review provider-confirmed transfers: store commission is deducted, the delivery fee goes to the verified delivery partner, and settlement status updates from Razorpay.
             </p>
           </div>
           <div class="top-actions">
-            <button class="btn-simulate" onclick="openSimulateModal()">
-              <span></span>
-              <span>Test Instant Split Flow</span>
-            </button>
             <button class="icon-btn" title="Export Payments" onclick="exportLedgerCsv()">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
             </button>
             <div class="user-profile">
               <img src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=100&auto=format&fit=crop&q=80" alt="Admin" class="user-avatar" />
               <div class="user-info">
-                <span class="user-name">MallMaze Admin</span>
-                <span class="user-email">admin@mallmaze.in</span>
+                <span class="user-name">Payouts workspace</span>
+                <span class="user-email">Razorpay Route ledger</span>
               </div>
             </div>
           </div>
@@ -908,31 +904,31 @@
         <div class="stats-kpi-grid">
           <div class="kpi-card">
             <div>
-              <div class="kpi-title">Total Customer Paid (GMV)</div>
-              <div class="kpi-value" id="kpiGross">₹13,449</div>
+              <div class="kpi-title">Recipient gross</div>
+              <div class="kpi-value" id="kpiGross">₹0</div>
             </div>
             <span class="kpi-badge">Captured</span>
           </div>
           <div class="kpi-card">
             <div>
-              <div class="kpi-title">MallMaze Platform Fee (10%)</div>
-              <div class="kpi-value" id="kpiPlatformFee" style="color:#2563eb;">₹1,345</div>
+              <div class="kpi-title">Store commission</div>
+              <div class="kpi-value" id="kpiPlatformFee" style="color:#2563eb;">₹0</div>
             </div>
             <span class="kpi-badge blue">Retained</span>
           </div>
           <div class="kpi-card">
             <div>
-              <div class="kpi-title">Disbursed to Shop Owners</div>
-              <div class="kpi-value" id="kpiStorePayouts" style="color:#059669;">₹12,104</div>
+              <div class="kpi-title">Net to recipients</div>
+              <div class="kpi-value" id="kpiStorePayouts" style="color:#059669;">₹0</div>
             </div>
             <span class="kpi-badge">Transferred</span>
           </div>
           <div class="kpi-card">
             <div>
-              <div class="kpi-title">Automated Settlement Speed</div>
-              <div class="kpi-value" style="font-size:19px; color:#059669;">&lt; 1 Second</div>
+              <div class="kpi-title">Settled by Razorpay</div>
+              <div class="kpi-value" id="kpiSettled" style="font-size:19px; color:#059669;">₹0</div>
             </div>
-            <span class="kpi-badge purple">T+0 Instant</span>
+            <span class="kpi-badge purple">Provider status</span>
           </div>
         </div>
 
@@ -942,22 +938,19 @@
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <input type="text" id="paymentsSearchInput" class="mobile-search-input" placeholder="Search settlements by Txn ID, Order ID, Store, Customer, or Payment Mode..." oninput="handlePaymentsSearch(this.value)" autocomplete="off" />
+          <input type="text" id="paymentsSearchInput" class="mobile-search-input" placeholder="Search transfers by ID, order, recipient, or status…" oninput="handlePaymentsSearch(this.value)" autocomplete="off" />
           <button id="paymentsSearchClear" class="mobile-search-clear" onclick="clearPaymentsSearch()" title="Clear search">✓•</button>
         </div>
 
         <!-- FILTERS -->
         <div class="filters-bar">
           <div class="filter-group">
-            <button class="dropdown-pill active" id="btnFilterStoreAll" onclick="filterByStore('ALL')">All Stores</button>
-            <button class="dropdown-pill" id="btnFilterStoreTech" onclick="filterByStore('s1')">TechZone</button>
-            <button class="dropdown-pill" id="btnFilterStoreLuxe" onclick="filterByStore('s2')">Luxe Fashion</button>
-            <button class="dropdown-pill" id="btnFilterStoreBeauty" onclick="filterByStore('s3')">Beauty Blvd</button>
-            <button class="dropdown-pill" id="btnFilterStoreSport" onclick="filterByStore('s4')">SportX</button>
+            <button class="dropdown-pill active" id="btnFilterStoreAll" onclick="filterByStore('ALL')">All recipients</button>
+            <div id="payoutRecipientFilters" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
           </div>
           <div class="filter-group">
             <button class="dropdown-pill" onclick="toggleSort()">
-              <span id="sortLabel">Sort by Amount &larr;“</span>
+              <span id="sortLabel">Amount: high to low</span>
             </button>
           </div>
         </div>
@@ -968,12 +961,12 @@
             <thead>
               <tr>
                 <th>Txn / Route ID</th>
-                <th>Store Partner</th>
-                <th>Customer & Mode</th>
+                <th>Recipient</th>
+                <th>Transfer</th>
                 <th>Status</th>
-                <th>Customer Paid (₹)</th>
-                <th>Platform Fee (10%)</th>
-                <th>Store Payout (90%)</th>
+                <th>Recipient gross (₹)</th>
+                <th>Commission (₹)</th>
+                <th>Net payout (₹)</th>
                 <th>Timestamp</th>
               </tr>
             </thead>
@@ -986,148 +979,55 @@
       <aside class="detail-panel" id="paymentDetailPanel">
         <div class="detail-header">
           <div>
-            <h2 class="detail-title" id="pTxnId">payout-101-s1</h2>
-            <span class="status-badge badge-success" id="pStatusBadge" style="margin-top:4px; display:inline-block;"> Settled (&lt; 1s)</span>
+            <h2 class="detail-title" id="pTxnId">No transfer selected</h2>
+            <span class="status-badge" id="pStatusBadge" style="margin-top:4px; display:inline-block;">Waiting for transfer</span>
           </div>
           <button class="sheet-close-btn" onclick="window.closeMobileDetailPanel()" title="Close details">✓•</button>
         </div>
-        <p style="font-size: 11.5px; color: #94a3b8; margin-bottom: 12px;" id="pTimestamp">Just now</p>
+            <p style="font-size: 11.5px; color: #94a3b8; margin-bottom: 12px;" id="pTimestamp">Transfer records appear after payment.</p>
 
         <!-- AUTOMATED SPLIT VISUALIZER -->
         <div class="split-route-box">
           <div class="split-title">
-            <span> Automated 3-Way Route Split</span>
-            <span style="color:#059669; font-weight:800;">1-Sec Auto-Execution</span>
+            <span>Recipient payout</span>
+            <span id="pRecipientType" style="color:#64748b; font-weight:800;">Razorpay Route</span>
           </div>
           <div class="split-item">
-            <span>Customer Payment (Gross)</span>
-            <strong id="pGrossVal" style="color:#0f172a;">₹2,999</strong>
+            <span>Recipient gross</span>
+            <strong id="pGrossVal" style="color:#0f172a;">₹0</strong>
           </div>
           <div class="split-item">
-            <span>MallMaze Platform Fee (10%)</span>
-            <span id="pFeeVal" class="split-val-neg">- ₹300</span>
+            <span>Store commission</span>
+            <span id="pFeeVal" class="split-val-neg">- ₹0</span>
           </div>
           <div class="split-item">
-            <span>Direct to Shop Owner A/c (90%)</span>
-            <span id="pNetVal" class="split-val-pos">+ ₹2,699</span>
-          </div>
-          <div class="split-item" id="rowDelFee" style="border-top:1px dashed #cbd5e1; padding-top:6px;">
-            <span>Delivery Charge to Partner A/c</span>
-            <span id="pDelFeeVal" style="color:#7c3aed; font-weight:800;">+ ₹49</span>
+            <span>Net payout</span>
+            <span id="pNetVal" class="split-val-pos">+ ₹0</span>
           </div>
         </div>
 
         <div class="payment-summary-box">
-          <div class="sum-row"><span>Store Name</span><strong id="pStoreName" style="color:#0f172a;">TechZone Electronics</strong></div>
-          <div class="sum-row"><span>Customer Name</span><span id="pCustomerName">Rahul Sharma</span></div>
-          <div class="sum-row"><span>Payment Mode</span><span id="pPayMode">UPI (Google Pay)</span></div>
-          <div class="sum-row"><span>Order ID</span><span id="pOrderId">ORD-LIVE-1024</span></div>
-          <div class="sum-row"><span>Razorpay Transfer ID</span><span id="pRzpTransfer" style="font-family:monospace; font-size:11px;">trf_rzp_9841201</span></div>
-          <div class="sum-row"><span>Store Linked Account</span><span id="pLinkedAcc" style="font-family:monospace; font-size:11px;">acc_route_s1_techzone</span></div>
-          <div class="sum-row strong"><span>Total Paid by Customer</span><span id="pTotalPaid" style="color:#15803d; font-size:16px;">₹2,999</span></div>
+          <div class="sum-row"><span>Recipient</span><strong id="pStoreName" style="color:#0f172a;">—</strong></div>
+          <div class="sum-row"><span>Recipient type</span><span id="pRecipientLabel">—</span></div>
+          <div class="sum-row"><span>Order ID</span><span id="pOrderId">—</span></div>
+          <div class="sum-row"><span>Razorpay transfer ID</span><span id="pRzpTransfer" style="font-family:monospace; font-size:11px;">Not assigned</span></div>
+          <div class="sum-row strong"><span>Net recipient amount</span><span id="pTotalPaid" style="color:#15803d; font-size:16px;">₹0</span></div>
         </div>
 
-        <h4 style="font-size: 12.5px; font-weight: 700; margin-bottom: 8px;">Shop Owner Bank Account (Linked)</h4>
-        <div class="settlement-card">
-          <p><span>Bank Name:</span> <strong id="pBankName">HDFC Bank Ltd</strong></p>
-          <p><span>Account Number:</span> <strong id="pAccountMasked">XXXX-XXXX-4921</strong></p>
-          <p><span>IFSC Code:</span> <strong id="pIfsc">HDFC0000128</strong></p>
-          <p><span>Beneficiary:</span> <strong id="pBeneficiary">TechZone Retail Private Limited</strong></p>
-          <p><span>Transfer Speed:</span> <strong style="color:#059669;">Instant (0-second hold)</strong></p>
-        </div>
+        <p class="settlement-card" id="pSettlementHelp">Razorpay reports transfer and settlement status. A processed transfer may still be awaiting settlement.</p>
 
         <div class="detail-ctas">
           <button class="btn-action btn-dark" onclick="printReceipt()">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-            Print Tax Invoice
+            Print transfer record
           </button>
           <button class="btn-action btn-yellow" onclick="issueUPIRefund()">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="14" height="14"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
-            Reverse Transfer
+            Refund controls in Razorpay
           </button>
         </div>
       </aside>
     </main>
-  </div>
-
-  <!-- SIMULATION MODAL -->
-  <div class="modal-overlay" id="simModal">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3> Test 1-Second Instant Split Automation</h3>
-        <button onclick="closeSimulateModal()" style="background:none; border:none; font-size:20px; cursor:pointer; color:#64748b;">&times;</button>
-      </div>
-      <div class="modal-body">
-        <p style="font-size:12.5px; color:#475569; margin-bottom:16px; line-height:1.5;">
-          Simulate a real customer checkout. Watch MallMaze collect the customer's payment, automatically retain the 10% platform fee, and dispatch the remaining 90% directly to the shop owner's linked bank account in under 1 second.
-        </p>
-
-        <div class="form-group">
-          <label class="form-label">Destination Shop / Store</label>
-          <select id="simStoreId" class="form-select" onchange="updateSimPreview()">
-            <option value="s1" selected>TechZone Electronics (HDFC A/c *4921)</option>
-            <option value="s2">Luxe Fashion House (ICICI A/c *9012)</option>
-            <option value="s3">Beauty Boulevard (Axis A/c *3344)</option>
-            <option value="s4">SportX Arena (SBI A/c *7788)</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">Customer Name</label>
-          <input type="text" id="simCustName" class="form-input" value="Siddharth Rao" />
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">Customer Payment Amount (₹)</label>
-          <input type="number" id="simAmount" class="form-input" value="3500" min="10" oninput="updateSimPreview()" />
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">Customer Payment Interface</label>
-          <select id="simPayMode" class="form-select">
-            <option>Razorpay UPI (Google Pay)</option>
-            <option>Razorpay UPI (PhonePe)</option>
-            <option>Razorpay Dynamic QR Code</option>
-            <option>Credit / Debit Card POS</option>
-          </select>
-        </div>
-
-        
-        <div class="form-group" style="display:flex; align-items:center; gap:8px; background:#faf5ff; border:1px solid #e9d5ff; border-radius:10px; padding:10px 12px;">
-          <input type="checkbox" id="simIncludeDelivery" checked onchange="updateSimPreview()" style="width:16px; height:16px; cursor:pointer;" />
-          <label for="simIncludeDelivery" style="font-size:12px; font-weight:700; color:#6b21a8; cursor:pointer; margin:0;">
-            Allot Hyperlocal Delivery Charge (₹49 direct to Delivery Partner)
-          </label>
-        </div>
-
-        <!-- LIVE SPLIT PREVIEW -->
-        <div style="background:#f8fafc; border:1.5px solid #e2e8f0; border-radius:12px; padding:12px; margin-top:14px;">
-          <div style="font-size:11.5px; font-weight:700; color:#334155; margin-bottom:8px;">Instant 3-Way Split Breakdown (Live Preview):</div>
-          <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px;">
-            <span style="color:#64748b;">Total Customer Pays:</span>
-            <strong id="prevCustPays">₹3,549</strong>
-          </div>
-          <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px; color:#2563eb;">
-            <span>MallMaze Platform Fee (10%):</span>
-            <strong id="prevPlatformFee">- ₹350</strong>
-          </div>
-          <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px; color:#059669; font-weight:700;">
-            <span>Shop Owner Instant Payout (90%):</span>
-            <span id="prevStoreNet">+ ₹3,150</span>
-          </div>
-          <div style="display:flex; justify-content:space-between; font-size:12px; color:#7c3aed; font-weight:800; border-top:1px dashed #cbd5e1; padding-top:6px; margin-top:4px;">
-            <span>Delivery Partner Payout (Rapid Fleet):</span>
-            <span id="prevDeliveryFee">+ ₹49</span>
-          </div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn-action" onclick="closeSimulateModal()" style="background:#f1f5f9; color:#475569;">Cancel</button>
-        <button class="btn-action" onclick="executeInstantSplitSimulation()" id="btnRunSim" style="background:#059669; color:#ffffff; font-weight:800;">
-          <span> Execute 1-Second Auto-Split</span>
-        </button>
-      </div>
-    </div>
   </div>
 
   <div class="toast" id="appToast">Notification message</div>
@@ -1138,128 +1038,79 @@
     let currentStoreFilter = 'ALL';
     let sortDesc = true;
 
+    let payoutLoadError = "";
+
     async function fetchPayouts() {
+      payoutLoadError = "";
+      rawPayoutsData = [];
       try {
-        if (window.MM_API?.hasApi?.() && window.MM_API?.token?.()) {
-          const me = await window.MM_API.me().catch(() => null);
-          if (String(me?.user?.role || '').toLowerCase() === 'admin') {
-            const data = await window.MM_API.adminPayouts();
-            if (Array.isArray(data.payouts) && data.payouts.length > 0) {
-              rawPayoutsData = data.payouts;
-              if (data.summary) {
-                document.getElementById("kpiGross").innerText = "₹" + Number(data.summary.total_gross_inr || 0).toLocaleString('en-IN');
-                document.getElementById("kpiPlatformFee").innerText = "₹" + Number(data.summary.platform_fee_inr || 0).toLocaleString('en-IN');
-                document.getElementById("kpiStorePayouts").innerText = "₹" + Number(data.summary.store_payouts_inr || 0).toLocaleString('en-IN');
-              }
-              renderTable();
-              if (!selectedPayoutId || !rawPayoutsData.some(p => p.id === selectedPayoutId)) {
-                selectPayout(rawPayoutsData[0].id);
-              } else {
-                selectPayout(selectedPayoutId);
-              }
-              return;
-            }
-          }
+        if (!window.MM_API?.hasApi?.() || !window.MM_API?.token?.()) throw new Error("Sign in to view payout records.");
+        const me = await window.MM_API.me();
+        const role = String(me?.user?.role || "").toLowerCase();
+        let data;
+        if (role === "admin") {
+          data = await window.MM_API.adminPayouts();
+        } else {
+          const mine = await window.MM_API.myStores();
+          const stores = Array.isArray(mine.stores) ? mine.stores : [];
+          const requestedStore = new URLSearchParams(location.search).get("store") || "";
+          const store = stores.find((item) => String(item.id) === requestedStore) || stores[0];
+          if (!store) throw new Error("Register your store to view payout history.");
+          data = await window.MM_API.storePayouts(store.id);
+          currentStoreFilter = String(store.id);
         }
-      } catch (err) {
-        console.warn("Backend API not reachable, using local data", err);
+        rawPayoutsData = Array.isArray(data.payouts) ? data.payouts.filter((p) => p.is_simulated !== true) : [];
+        const summary = data.summary || {};
+        const totals = {
+          gross: summary.total_gross_inr ?? rawPayoutsData.reduce((sum, item) => sum + Number(item.gross_inr || 0), 0),
+          commission: summary.commission_inr ?? rawPayoutsData.reduce((sum, item) => sum + Number(item.commission_inr || 0), 0),
+          net: summary.store_payouts_inr ?? summary.total_net_inr ?? rawPayoutsData.reduce((sum, item) => sum + Number(item.net_inr || 0), 0),
+          settled: summary.settled_inr ?? 0
+        };
+        document.getElementById("kpiGross").innerText = inr(totals.gross);
+        document.getElementById("kpiPlatformFee").innerText = inr(totals.commission);
+        document.getElementById("kpiStorePayouts").innerText = inr(totals.net);
+        document.getElementById("kpiSettled").innerText = inr(totals.settled);
+        renderRecipientFilters();
+        renderTable();
+        if (rawPayoutsData.length) selectPayout(rawPayoutsData[0].id);
+        else clearPayoutDetail();
+      } catch (error) {
+        payoutLoadError = error.message || "Payout records could not be loaded.";
+        calcKpis();
+        renderRecipientFilters();
+        renderTable();
+        clearPayoutDetail();
       }
-      // Fallback initial demo data
-      initFallbackData();
     }
 
-    function initFallbackData() {
-      rawPayoutsData = [
-        {
-          id: 'payout-101-s1',
-          store_id: 's1',
-          store_name: 'TechZone Electronics',
-          order_id: 'ORD-LIVE-1024',
-          customer_name: 'Rahul Sharma',
-          payment_mode: 'UPI (Google Pay)',
-          gross_inr: 2999,
-          commission_inr: 300,
-          net_inr: 2699,
-          status: 'settled',
-          is_instant: true,
-          settlement_speed: '< 1 second (Auto-Route)',
-          razorpay_transfer_id: 'trf_rzp_9841201',
-          razorpay_account_id: 'acc_route_s1_techzone',
-          bank_name: 'HDFC Bank',
-          account_number_masked: 'XXXX-XXXX-4921',
-          ifsc_code: 'HDFC0000128',
-          beneficiary_name: 'TechZone Retail Private Limited',
-          created_at: new Date(Date.now() - 35 * 60000).toISOString()
-        },
-        {
-          id: 'payout-102-s2',
-          store_id: 's2',
-          store_name: 'Luxe Fashion House',
-          order_id: 'ORD-LIVE-1025',
-          customer_name: 'Neha Kulkarni',
-          payment_mode: 'UPI (PhonePe)',
-          gross_inr: 5400,
-          commission_inr: 540,
-          net_inr: 4860,
-          status: 'settled',
-          is_instant: true,
-          settlement_speed: '< 1 second (Auto-Route)',
-          razorpay_transfer_id: 'trf_rzp_9841202',
-          razorpay_account_id: 'acc_route_s2_luxe',
-          bank_name: 'ICICI Bank',
-          account_number_masked: 'XXXX-XXXX-9012',
-          ifsc_code: 'ICIC0000541',
-          beneficiary_name: 'Luxe Couture India',
-          created_at: new Date(Date.now() - 95 * 60000).toISOString()
-        },
-        {
-          id: 'payout-103-s3',
-          store_id: 's3',
-          store_name: 'Beauty Boulevard',
-          order_id: 'ORD-LIVE-1026',
-          customer_name: 'Ananya Deshmukh',
-          payment_mode: 'Razorpay UPI QR',
-          gross_inr: 1850,
-          commission_inr: 185,
-          net_inr: 1665,
-          status: 'settled',
-          is_instant: true,
-          settlement_speed: '< 1 second (Auto-Route)',
-          razorpay_transfer_id: 'trf_rzp_9841203',
-          razorpay_account_id: 'acc_route_s3_beauty',
-          bank_name: 'Axis Bank',
-          account_number_masked: 'XXXX-XXXX-3344',
-          ifsc_code: 'UTIB0000084',
-          beneficiary_name: 'Beauty Boulevard Retail',
-          created_at: new Date(Date.now() - 180 * 60000).toISOString()
-        },
-        {
-          id: 'payout-104-s4',
-          store_id: 's4',
-          store_name: 'SportX Arena',
-          order_id: 'ORD-LIVE-1027',
-          customer_name: 'Vikram Malhotra',
-          payment_mode: 'Net Banking (SBI)',
-          gross_inr: 3200,
-          commission_inr: 320,
-          net_inr: 2880,
-          status: 'settled',
-          is_instant: true,
-          settlement_speed: '< 1 second (Auto-Route)',
-          razorpay_transfer_id: 'trf_rzp_9841204',
-          razorpay_account_id: 'acc_route_s4_sportx',
-          bank_name: 'State Bank of India',
-          account_number_masked: 'XXXX-XXXX-7788',
-          ifsc_code: 'SBIN0004021',
-          beneficiary_name: 'SportX Athletics',
-          created_at: new Date(Date.now() - 310 * 60000).toISOString()
-        }
-      ];
-      calcKpis();
-      renderTable();
-      selectPayout(rawPayoutsData[0].id);
+    function renderRecipientFilters() {
+      const host = document.getElementById("payoutRecipientFilters");
+      if (!host) return;
+      const unique = new Map();
+      rawPayoutsData.forEach((payout) => {
+        const id = String(payout.store_id || payout.delivery_partner_id || "");
+        if (id && id !== currentStoreFilter && !unique.has(id)) unique.set(id, payout.store_name || id);
+      });
+      host.innerHTML = [...unique.entries()].map(([id, name]) => `<button class="dropdown-pill" type="button" data-recipient-filter="${escapePayoutHtml(id)}">${escapePayoutHtml(name)}</button>`).join("");
+      host.querySelectorAll("[data-recipient-filter]").forEach((button) => button.addEventListener("click", () => filterByStore(button.dataset.recipientFilter)));
     }
 
+    function escapePayoutHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+    }
+    function payoutStatus(status) {
+      const value = String(status || "pending").toLowerCase();
+      const labels = { settled: "Settled", processing: "Processing", on_hold: "On hold", failed: "Failed", pending: "Pending" };
+      const tone = value === "settled" ? "badge-success" : value === "failed" ? "badge-failed" : "badge-pending";
+      return { label: labels[value] || value.replace(/[_-]+/g, " "), tone };
+    }
+    function payoutRecipientType(payout) {
+      return payout.recipient_type === "delivery_partner" ? "Delivery partner" : "Store";
+    }
+    function inr(value) {
+      return "₹" + (Number(value) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
     function calcKpis() {
       const gross = rawPayoutsData.reduce((sum, p) => sum + (Number(p.gross_inr) || 0), 0);
       const fee = rawPayoutsData.reduce((sum, p) => sum + (Number(p.commission_inr) || 0), 0);
@@ -1291,15 +1142,8 @@
       }
       if (paymentsSearchTerm) {
         list = list.filter(p => {
-          const id = (p.id || "").toLowerCase();
-          const ord = (p.order_id || "").toLowerCase();
-          const store = (p.store_name || "").toLowerCase();
-          const cust = (p.customer_name || "").toLowerCase();
-          const mode = (p.payment_mode || "").toLowerCase();
-          const rzp = (p.razorpay_transfer_id || "").toLowerCase();
-          return id.includes(paymentsSearchTerm) || ord.includes(paymentsSearchTerm) ||
-                 store.includes(paymentsSearchTerm) || cust.includes(paymentsSearchTerm) ||
-                 mode.includes(paymentsSearchTerm) || rzp.includes(paymentsSearchTerm);
+          const fields = [p.id, p.order_id, p.store_name, p.status, p.recipient_type, p.razorpay_transfer_id];
+          return fields.some((value) => String(value || "").toLowerCase().includes(paymentsSearchTerm));
         });
       }
       list.sort((a, b) => {
@@ -1318,12 +1162,13 @@
       const isMobile = window.innerWidth <= 900;
 
       if (list.length === 0) {
+        const title = payoutLoadError ? "Payout history is unavailable" : "No payout records found";
+        const detail = payoutLoadError || "Records will appear after Razorpay creates a transfer for a captured payment.";
         tbody.innerHTML = `
           <tr>
             <td colspan="8" style="text-align:center; padding:32px 16px; color:#64748b; background:#ffffff; border-radius:16px;">
-              <div style="font-size:24px; margin-bottom:6px;"></div>
-              <strong style="display:block; font-size:14px; color:#0f172a;">No settlement records found</strong>
-              <span style="font-size:12px;">Try adjusting your search keywords or store filter</span>
+              <strong style="display:block; font-size:14px; color:#0f172a;">${escapePayoutHtml(title)}</strong>
+              <span style="font-size:12px;">${escapePayoutHtml(detail)}</span>
             </td>
           </tr>
         `;
@@ -1335,78 +1180,84 @@
         tr.className = "payment-row " + (p.id === selectedPayoutId ? "selected" : "");
         tr.onclick = () => selectPayout(p.id);
 
-        const d = p.created_at ? new Date(p.created_at) : new Date();
-        const dateStr = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-        const gross = Number(p.gross_inr || 0);
-        const fee = Number(p.commission_inr || Math.round(gross * 0.1));
-        const net = Number(p.net_inr || (gross - fee));
+        const d = p.created_at ? new Date(p.created_at) : null;
+        const dateStr = d && !Number.isNaN(d.getTime())
+          ? d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) + ', ' + d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })
+          : 'Date unavailable';
+        const gross = Number(p.gross_inr ?? (Number(p.gross_paise || 0) / 100)) || 0;
+        const fee = Number(p.commission_inr ?? (Number(p.commission_paise || 0) / 100)) || 0;
+        const net = Number(p.net_inr ?? (Number(p.net_payable_paise || 0) / 100)) || 0;
+        const status = payoutStatus(p.status);
+        const name = escapePayoutHtml(p.store_name || p.store_id || "Recipient");
+        const transferId = escapePayoutHtml(p.razorpay_transfer_id || "Not assigned");
+        const payoutId = escapePayoutHtml(p.id || "");
+        const orderId = escapePayoutHtml(p.order_id || "Order reference unavailable");
+        const dateLabel = d && !Number.isNaN(d.getTime()) ? escapePayoutHtml(dateStr) : "Date unavailable";
+        const commissionLabel = p.recipient_type === "delivery_partner" ? "Commission" : "MallMaze commission";
+        const netLabel = p.recipient_type === "delivery_partner" ? "Delivery fee" : "Store net";
 
         if (isMobile) {
-          // Ultra-optimized Mobile Payment Card
           tr.innerHTML = `
             <td>
               <div class="mob-card-header">
                 <div style="display:flex; align-items:center; gap:6px;">
-                  <span style="font-size:10.5px; font-weight:800; color:#121620; background:#f1f5f9; padding:2px 8px; border-radius:6px; font-family:monospace;">${p.id}</span>
-                  <span style="font-size:11px; color:#64748b;">${dateStr}</span>
+                  <span style="font-size:10.5px; font-weight:800; color:#121620; background:#f1f5f9; padding:2px 8px; border-radius:6px; font-family:monospace;">${payoutId}</span>
+                  <span style="font-size:11px; color:#64748b;">${dateLabel}</span>
                 </div>
-                <span class="status-badge badge-success" style="font-size:10px; padding:3px 8px;"> Settled (&lt; 1s)</span>
+                <span class="status-badge ${status.tone}" style="font-size:10px; padding:3px 8px;">${escapePayoutHtml(status.label)}</span>
               </div>
               <div class="mob-card-body" style="margin: 8px 0 6px;">
                 <div style="flex:1; min-width:0;">
                   <strong style="font-size:13.5px; color:#0f172a; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                    ${p.store_name || p.store_id}
+                    ${name}
                   </strong>
                   <div style="font-size:11.5px; color:#64748b; margin-top:2px;">
-                    ${p.customer_name || 'Customer'} • <span class="mode-tag" style="font-size:10px; padding:1px 6px;">${p.payment_mode || 'Razorpay UPI'}</span>
+                    ${escapePayoutHtml(payoutRecipientType(p))} • <span>${orderId}</span>
                   </div>
                 </div>
               </div>
               <div class="mob-pay-breakdown">
                 <div>
-                  <span class="val-label">Gross Paid</span>
-                  <span class="val-amount" style="color:#0f172a;">₹${gross.toLocaleString('en-IN')}</span>
+                  <span class="val-label">${p.recipient_type === "delivery_partner" ? "Delivery fee" : "Store gross"}</span>
+                  <span class="val-amount" style="color:#0f172a;">${inr(gross)}</span>
                 </div>
                 <div>
-                  <span class="val-label">MallMaze (10%)</span>
-                  <span class="val-amount" style="color:#2563eb;">₹${fee.toLocaleString('en-IN')}</span>
+                  <span class="val-label">${commissionLabel}</span>
+                  <span class="val-amount" style="color:#2563eb;">${inr(fee)}</span>
                 </div>
                 <div>
-                  <span class="val-label">Store Net (90%)</span>
-                  <span class="val-amount" style="color:#059669;">₹${net.toLocaleString('en-IN')}</span>
+                  <span class="val-label">${netLabel}</span>
+                  <span class="val-amount" style="color:#059669;">${inr(net)}</span>
                 </div>
               </div>
               <div class="mob-card-footer" style="margin-top:6px;">
-                <span style="font-size:11px; color:#64748b; font-family:monospace;">${p.razorpay_transfer_id || 'Auto-Route'}</span>
+                <span style="font-size:11px; color:#64748b; font-family:monospace;">${transferId}</span>
                 <div style="display:flex; align-items:center; gap:4px; font-size:11.5px; font-weight:700; color:#121620;">
-                  <span>Receipt & Payout</span>
-                  <span style="color:#94a3b8;">â¯</span>
+                  <span>View transfer</span>
                 </div>
               </div>
             </td>
           `;
         } else {
-          // Standard Desktop Table Layout
           tr.innerHTML = `
             <td>
-              <strong style="color:#0f172a; font-size:12px;">${p.id}</strong>
-              <div style="font-size:10.5px; color:#94a3b8; font-family:monospace;">${p.razorpay_transfer_id || 'Auto-Route'}</div>
+              <strong style="color:#0f172a; font-size:12px;">${payoutId}</strong>
+              <div style="font-size:10.5px; color:#94a3b8; font-family:monospace;">${transferId}</div>
             </td>
             <td>
-              <div style="font-weight:700; color:#1e293b;">${p.store_name || p.store_id}</div>
-              <div style="font-size:10.5px; color:#64748b;">${p.bank_name || 'Bank'} (${p.account_number_masked || '****'})</div>
+              <div style="font-weight:700; color:#1e293b;">${name}</div>
+              <div style="font-size:10.5px; color:#64748b;">${escapePayoutHtml(payoutRecipientType(p))}</div>
             </td>
             <td>
-              <div style="font-weight:600; color:#334155;">${p.customer_name || 'Customer'}</div>
-              <span class="mode-tag">${p.payment_mode || 'Razorpay UPI'}</span>
+              <div style="font-weight:600; color:#334155;">${orderId}</div>
             </td>
             <td>
-              <span class="status-badge badge-success"> Settled (&lt; 1s)</span>
+              <span class="status-badge ${status.tone}">${escapePayoutHtml(status.label)}</span>
             </td>
-            <td><strong style="color:#0f172a;">₹${gross.toLocaleString('en-IN')}</strong></td>
-            <td style="color:#2563eb; font-weight:700;">₹${fee.toLocaleString('en-IN')}</td>
-            <td style="color:#059669; font-weight:800;">₹${net.toLocaleString('en-IN')}</td>
-            <td style="color:#64748b; font-size:11.5px;">${dateStr}</td>
+            <td><strong style="color:#0f172a;">${inr(gross)}</strong></td>
+            <td style="color:#2563eb; font-weight:700;">${inr(fee)}</td>
+            <td style="color:#059669; font-weight:800;">${inr(net)}</td>
+            <td style="color:#64748b; font-size:11.5px;">${dateLabel}</td>
           `;
         }
         tbody.appendChild(tr);
@@ -1424,7 +1275,7 @@
 
     function selectPayout(id) {
       selectedPayoutId = id;
-      const p = rawPayoutsData.find(x => x.id === id);
+      const p = rawPayoutsData.find(x => String(x.id) === String(id));
       if (!p) return;
 
       document.querySelectorAll(".payment-row").forEach(r => r.classList.remove("selected"));
@@ -1441,168 +1292,62 @@
         }
       }
 
-      document.getElementById("pTxnId").innerText = p.id;
-      const d = p.created_at ? new Date(p.created_at) : new Date();
-      document.getElementById("pTimestamp").innerText = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) + ' at ' + d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' IST';
+      document.getElementById("pTxnId").innerText = p.id || "Payout record";
+      const d = p.created_at ? new Date(p.created_at) : null;
+      document.getElementById("pTimestamp").innerText = d && !Number.isNaN(d.getTime()) ? d.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }) + ' IST' : 'Timestamp unavailable';
 
-      const gross = Number(p.gross_inr || 0);
-      const fee = Number(p.commission_inr || Math.round(gross * 0.1));
-      const net = Number(p.net_inr || (gross - fee));
+      const gross = Number(p.gross_inr ?? (Number(p.gross_paise || 0) / 100)) || 0;
+      const fee = Number(p.commission_inr ?? (Number(p.commission_paise || 0) / 100)) || 0;
+      const net = Number(p.net_inr ?? (Number(p.net_payable_paise || 0) / 100)) || 0;
 
-      document.getElementById("pGrossVal").innerText = "₹" + gross.toLocaleString('en-IN');
-      document.getElementById("pFeeVal").innerText = "- ₹" + fee.toLocaleString('en-IN');
-      document.getElementById("pNetVal").innerText = "+ ₹" + net.toLocaleString('en-IN');
+      document.getElementById("pGrossVal").innerText = inr(gross);
+      document.getElementById("pFeeVal").innerText = "- " + inr(fee);
+      document.getElementById("pNetVal").innerText = "+ " + inr(net);
 
-      document.getElementById("pStoreName").innerText = p.store_name || p.store_id;
-      document.getElementById("pCustomerName").innerText = p.customer_name || "Customer";
-      document.getElementById("pPayMode").innerText = p.payment_mode || "Razorpay UPI";
-      document.getElementById("pOrderId").innerText = p.order_id || "#ORD-MALL";
-      document.getElementById("pRzpTransfer").innerText = p.razorpay_transfer_id || "trf_rzp_" + Date.now();
-      document.getElementById("pLinkedAcc").innerText = p.razorpay_account_id || ("acc_route_" + p.store_id);
-      document.getElementById("pTotalPaid").innerText = "₹" + gross.toLocaleString('en-IN');
-
-      document.getElementById("pBankName").innerText = p.bank_name || "HDFC Bank Ltd";
-      document.getElementById("pAccountMasked").innerText = p.account_number_masked || "XXXX-XXXX-4921";
-      document.getElementById("pIfsc").innerText = p.ifsc_code || "HDFC0000128";
-      document.getElementById("pBeneficiary").innerText = p.beneficiary_name || p.store_name || "Store Retail Partner";
+      document.getElementById("pStoreName").innerText = p.store_name || p.store_id || "Recipient";
+      document.getElementById("pRecipientLabel").innerText = payoutRecipientType(p);
+      document.getElementById("pOrderId").innerText = p.order_id || "Unavailable";
+      document.getElementById("pRzpTransfer").innerText = p.razorpay_transfer_id || "Not assigned by Razorpay";
+      document.getElementById("pTotalPaid").innerText = inr(net);
+      const status = payoutStatus(p.status);
+      const badge = document.getElementById("pStatusBadge");
+      badge.className = `status-badge ${status.tone}`;
+      badge.innerText = status.label;
+      const settlement = document.getElementById("pSettlementHelp");
+      settlement.innerText = p.status === "settled"
+        ? "Razorpay has reported this transfer as settled."
+        : p.status === "failed"
+          ? "Razorpay reported a transfer failure. Review the provider dashboard before retrying a payout."
+          : p.status === "on_hold"
+            ? "This transfer is on hold until its configured release time. Razorpay settlement follows after release."
+            : "This transfer is still processing. A processed transfer is not confirmed as settled until Razorpay reports settlement.";
     }
 
     function filterByStore(storeId) {
       currentStoreFilter = storeId;
       document.querySelectorAll(".filters-bar .dropdown-pill").forEach(btn => btn.classList.remove("active"));
-      if (storeId === 'ALL') document.getElementById("btnFilterStoreAll").classList.add("active");
-      if (storeId === 's1') document.getElementById("btnFilterStoreTech").classList.add("active");
-      if (storeId === 's2') document.getElementById("btnFilterStoreLuxe").classList.add("active");
-      if (storeId === 's3') document.getElementById("btnFilterStoreBeauty").classList.add("active");
-      if (storeId === 's4') document.getElementById("btnFilterStoreSport").classList.add("active");
+      const allButton = document.getElementById("btnFilterStoreAll");
+      if (storeId === 'ALL') allButton?.classList.add("active");
+      document.querySelectorAll("[data-recipient-filter]").forEach((button) => {
+        if (button.dataset.recipientFilter === String(storeId)) button.classList.add("active");
+      });
       renderTable();
-      showToast("Filtered by: " + (storeId === 'ALL' ? 'All Stores' : storeId));
+      if (selectedPayoutId && !getFilteredData().some((payout) => String(payout.id) === String(selectedPayoutId))) clearPayoutDetail();
     }
 
     function toggleSort() {
       sortDesc = !sortDesc;
-      document.getElementById("sortLabel").innerText = sortDesc ? "Sort by Amount &larr;“" : "Sort by Amount &larr;‘";
+      document.getElementById("sortLabel").innerText = sortDesc ? "Amount: high to low" : "Amount: low to high";
       renderTable();
       showToast(sortDesc ? "Sorted highest amount first" : "Sorted lowest amount first");
     }
 
-    function openSimulateModal() {
-      updateSimPreview();
-      document.getElementById("simModal").classList.add("active");
-    }
-
-    function closeSimulateModal() {
-      document.getElementById("simModal").classList.remove("active");
-    }
-
-    function updateSimPreview() {
-      const amt = Math.max(10, Number(document.getElementById("simAmount").value || 0));
-      const incDel = document.getElementById("simIncludeDelivery") ? document.getElementById("simIncludeDelivery").checked : true;
-      const delFee = incDel ? 49 : 0;
-      const totalPaid = amt + delFee;
-      const fee = Math.round(amt * 0.1);
-      const net = amt - fee;
-      document.getElementById("prevCustPays").innerText = "₹" + totalPaid.toLocaleString('en-IN');
-      document.getElementById("prevPlatformFee").innerText = "- ₹" + fee.toLocaleString('en-IN');
-      document.getElementById("prevStoreNet").innerText = "+ ₹" + net.toLocaleString('en-IN');
-      const prevDel = document.getElementById("prevDeliveryFee");
-      if (prevDel) prevDel.innerText = "+ ₹" + delFee.toLocaleString('en-IN');
-    }
-
-    async function executeInstantSplitSimulation() {
-      const storeId = document.getElementById("simStoreId").value;
-      const custName = document.getElementById("simCustName").value.trim() || "Rahul Verma";
-      const amt = Math.max(10, Number(document.getElementById("simAmount").value || 2500));
-      const payMode = document.getElementById("simPayMode").value;
-      const incDel = document.getElementById("simIncludeDelivery") ? document.getElementById("simIncludeDelivery").checked : true;
-
-      const btn = document.getElementById("btnRunSim");
-      btn.disabled = true;
-      btn.innerHTML = '<span>â³ Processing 1-Second 3-Way Split...</span>';
-
-      try {
-        const apiBase = window.MM_API?.getConfig?.()?.API_BASE_URL || '/api';
-        const authTok = window.MM_API?.token?.() || '';
-        const res = await fetch(`${apiBase}/payments/simulate-instant-split`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(authTok ? { authorization: `Bearer ${authTok}` } : {})
-          },
-          body: JSON.stringify({
-            store_id: storeId,
-            customer_name: custName,
-            amount_inr: amt,
-            payment_mode: payMode,
-            include_delivery: incDel
-          })
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          closeSimulateModal();
-          showToast(" INSTANT SPLIT COMPLETE: ₹" + data.split.platform_fee_inr + " to MallMaze, ₹" + data.split.store_payout_inr + " dispatched to " + data.split.store_name + " in < 1 second!");
-          await fetchPayouts();
-          if (data.payout && data.payout.id) {
-            selectPayout(data.payout.id);
-          }
-          btn.disabled = false;
-          btn.innerHTML = '<span> Execute 1-Second Auto-Split</span>';
-          return;
-        }
-      } catch (err) {
-        console.warn("Backend simulate call failed, executing frontend simulation", err);
-      }
-
-      // Local fallback simulation
-      setTimeout(() => {
-        const fee = Math.round(amt * 0.1);
-        const net = amt - fee;
-        const storeMap = {
-          s1: { name: 'TechZone Electronics', bank: 'HDFC Bank', acc: 'XXXX-XXXX-4921', ifsc: 'HDFC0000128', ref: 'acc_route_s1_techzone' },
-          s2: { name: 'Luxe Fashion House', bank: 'ICICI Bank', acc: 'XXXX-XXXX-9012', ifsc: 'ICIC0000541', ref: 'acc_route_s2_luxe' },
-          s3: { name: 'Beauty Boulevard', bank: 'Axis Bank', acc: 'XXXX-XXXX-3344', ifsc: 'UTIB0000084', ref: 'acc_route_s3_beauty' },
-          s4: { name: 'SportX Arena', bank: 'State Bank of India', acc: 'XXXX-XXXX-7788', ifsc: 'SBIN0004021', ref: 'acc_route_s4_sportx' }
-        };
-        const sMeta = storeMap[storeId] || storeMap.s1;
-        const newTxn = {
-          id: 'payout-' + Date.now() + '-' + storeId,
-          store_id: storeId,
-          store_name: sMeta.name,
-          order_id: 'ORD-INSTANT-' + Date.now(),
-          customer_name: custName,
-          payment_mode: payMode,
-          gross_inr: amt,
-          commission_inr: fee,
-          net_inr: net,
-          status: 'settled',
-          is_instant: true,
-          settlement_speed: '< 1 second (Auto-Route)',
-          razorpay_transfer_id: 'trf_rzp_' + Date.now(),
-          razorpay_account_id: sMeta.ref,
-          bank_name: sMeta.bank,
-          account_number_masked: sMeta.acc,
-          ifsc_code: sMeta.ifsc,
-          beneficiary_name: sMeta.name,
-          created_at: new Date().toISOString()
-        };
-
-        rawPayoutsData.unshift(newTxn);
-        calcKpis();
-        closeSimulateModal();
-        renderTable();
-        selectPayout(newTxn.id);
-        showToast(" INSTANT SPLIT COMPLETE: ₹" + fee + " to MallMaze, ₹" + net + " dispatched to " + sMeta.name + " in < 1 second!");
-        btn.disabled = false;
-        btn.innerHTML = '<span> Execute 1-Second Auto-Split</span>';
-      }, 750);
-    }
-
     function exportLedgerCsv() {
       const list = getFilteredData();
-      let csv = "Txn ID,Store Name,Linked Account,Customer,Payment Mode,Gross INR,MallMaze Fee INR,Store Payout INR,Bank Name,Account Masked,IFSC,Status,Date\n";
+      const csvCell = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+      let csv = "Payout ID,Recipient,Recipient type,Order ID,Gross INR,Commission INR,Net INR,Status,Razorpay transfer ID,Date\n";
       list.forEach(p => {
-        csv += `"${p.id}","${p.store_name}","${p.razorpay_account_id}","${p.customer_name}","${p.payment_mode}",${p.gross_inr},${p.commission_inr},${p.net_inr},"${p.bank_name}","${p.account_number_masked}","${p.ifsc_code}","${p.status}","${p.created_at}"\n`;
+        csv += [p.id, p.store_name, payoutRecipientType(p), p.order_id, p.gross_inr ?? Number(p.gross_paise || 0) / 100, p.commission_inr ?? Number(p.commission_paise || 0) / 100, p.net_inr ?? Number(p.net_payable_paise || 0) / 100, p.status, p.razorpay_transfer_id, p.created_at].map(csvCell).join(",") + "\n";
       });
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const link = document.createElement("a");
@@ -1611,20 +1356,35 @@
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      showToast("Settlement Ledger CSV downloaded!");
+      showToast("Payout ledger CSV downloaded.");
     }
 
     function printReceipt() {
-      showToast("GST Tax Invoice & Route Transfer Receipt generated for " + selectedPayoutId);
+      if (!selectedPayoutId) return;
+      showToast("Print the payout ledger record for " + selectedPayoutId + ". It is not a tax invoice.");
       window.print();
     }
 
     function issueUPIRefund() {
-      const p = rawPayoutsData.find(x => x.id === selectedPayoutId);
-      if (!p) return;
-      if (confirm("Issue instant reverse Route UPI refund for order " + p.order_id + " (₹" + p.gross_inr + ")?")) {
-        showToast("UPI Reverse Transfer of ₹" + p.gross_inr + " dispatched to customer via Razorpay Auto-Route!");
-      }
+      showToast("Refunds cannot be started from this ledger. Use the verified payment record in Razorpay Dashboard.");
+    }
+
+    function clearPayoutDetail() {
+      selectedPayoutId = null;
+      document.getElementById("pTxnId").innerText = "No transfer selected";
+      document.getElementById("pTimestamp").innerText = "Transfer records appear after payment.";
+      document.getElementById("pStoreName").innerText = "—";
+      document.getElementById("pRecipientLabel").innerText = "—";
+      document.getElementById("pOrderId").innerText = "—";
+      document.getElementById("pRzpTransfer").innerText = "Not assigned";
+      document.getElementById("pGrossVal").innerText = "₹0";
+      document.getElementById("pFeeVal").innerText = "- ₹0";
+      document.getElementById("pNetVal").innerText = "+ ₹0";
+      document.getElementById("pTotalPaid").innerText = "₹0";
+      document.getElementById("pSettlementHelp").innerText = "Razorpay reports transfer and settlement status. A processed transfer may still be awaiting settlement.";
+      const badge = document.getElementById("pStatusBadge");
+      badge.className = "status-badge";
+      badge.innerText = "Waiting for transfer";
     }
 
     function showToast(msg) {

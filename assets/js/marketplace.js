@@ -225,7 +225,8 @@
                   </select>
                 </label>
                 <label class="mm-field"><span class="mm-field-label">City <span class="mm-req">*</span></span><input required id="rs-city" class="mm-input" autocomplete="address-level2" placeholder="Your store city" /></label>
-                <label class="mm-field" style="grid-column:1/-1"><span class="mm-field-label">Full address <span class="mm-req">*</span></span><input required id="rs-address" class="mm-input" placeholder="Area, landmark, pincode" /></label>
+                <label class="mm-field" style="grid-column:1/-1"><span class="mm-field-label">Full registered street address <span class="mm-req">*</span></span><input required minlength="10" id="rs-address" class="mm-input" placeholder="Building, street, area" autocomplete="street-address" /></label>
+                <label class="mm-field"><span class="mm-field-label">PIN code <span class="mm-req">*</span></span><input required id="rs-postal-code" class="mm-input" inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" autocomplete="postal-code" placeholder="6-digit PIN code" /></label>
               </div>
             </section>
 
@@ -244,7 +245,7 @@
               </div>
             </section>
 
-            <section class="mm-bank-panel">
+      <section class="mm-bank-panel">
               <div class="mm-bank-panel-head">
                 <span class="mm-bank-panel-icon" aria-hidden="true">₹</span>
                 <div>
@@ -252,11 +253,11 @@
                   <p class="mm-bank-panel-desc">When customers pay through MallMaze, your product share is transferred automatically via Razorpay Route.</p>
                 </div>
               </div>
-              <p class="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900">MallMaze checks the IFSC format and sends the details to Razorpay for payout setup. We do not fetch your full bank profile or show a beneficiary name-match result. Use an account you control; activation depends on provider checks.</p>
+              <p class="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900">Before saving, MallMaze sends a one-time code to your verified account contact. Razorpay checks the bank destination using its bank verification process; verification may take 10–15 minutes. MallMaze stores only the masked account returned by Razorpay. Enter the exact account holder name. Payouts remain paused until Razorpay reports the account as verified.</p>
               <div class="mm-form-grid cols-2">
                 <label class="mm-field" style="grid-column:1/-1"><span class="mm-field-label">Account holder name <span class="mm-req">*</span></span><input required id="rs-beneficiary" class="mm-input" placeholder="Exactly as per bank records" /></label>
-                <label class="mm-field" style="grid-column:1/-1"><span class="mm-field-label">Account number <span class="mm-req">*</span></span><input required id="rs-account" type="password" class="mm-input" inputmode="numeric" autocomplete="off" placeholder="Bank account number" /></label>
-                <label class="mm-field"><span class="mm-field-label">IFSC code <span class="mm-req">*</span></span><input required id="rs-ifsc" class="mm-input uppercase" placeholder="HDFC0001234" /></label>
+                <label class="mm-field" style="grid-column:1/-1"><span class="mm-field-label">Account number <span class="mm-req">*</span></span><input required id="rs-account" type="password" class="mm-input" inputmode="numeric" autocomplete="off" pattern="[0-9]{5,20}" placeholder="5–20 digit bank account number" /></label>
+                <label class="mm-field"><span class="mm-field-label">IFSC code <span class="mm-req">*</span></span><input required id="rs-ifsc" class="mm-input uppercase" pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}" maxlength="11" placeholder="HDFC0001234" /></label>
                 <label class="mm-field"><span class="mm-field-label">Account type <span class="mm-req">*</span></span>
                   <select id="rs-account-type" class="mm-select" required>
                     <option value="current">Current</option>
@@ -265,54 +266,92 @@
                 </label>
                 <label class="mm-field"><span class="mm-field-label">State <span class="mm-req">*</span></span>
                   <select id="rs-state" class="mm-select" required>
-                    <option value="" disabled selected>Choose a state</option><option value="Telangana">Telangana</option><option value="Andhra Pradesh">Andhra Pradesh</option><option value="Karnataka">Karnataka</option>
-                    <option value="Maharashtra">Maharashtra</option><option value="Tamil Nadu">Tamil Nadu</option><option value="Delhi">Delhi</option>
-                    <option value="Gujarat">Gujarat</option><option value="Kerala">Kerala</option><option value="West Bengal">West Bengal</option>
-                    <option value="Uttar Pradesh">Uttar Pradesh</option><option value="Rajasthan">Rajasthan</option><option value="Punjab">Punjab</option>
+                    <option value="" disabled selected>Choose a state</option><option>Andaman and Nicobar Islands</option><option>Andhra Pradesh</option><option>Arunachal Pradesh</option><option>Assam</option><option>Bihar</option><option>Chandigarh</option><option>Chhattisgarh</option><option>Dadra and Nagar Haveli and Daman and Diu</option><option>Delhi</option><option>Goa</option><option>Gujarat</option><option>Haryana</option><option>Himachal Pradesh</option><option>Jammu and Kashmir</option><option>Jharkhand</option><option>Karnataka</option><option>Kerala</option><option>Ladakh</option><option>Lakshadweep</option><option>Madhya Pradesh</option><option>Maharashtra</option><option>Manipur</option><option>Meghalaya</option><option>Mizoram</option><option>Nagaland</option><option>Odisha</option><option>Puducherry</option><option>Punjab</option><option>Rajasthan</option><option>Sikkim</option><option>Tamil Nadu</option><option>Telangana</option><option>Tripura</option><option>Uttar Pradesh</option><option>Uttarakhand</option><option>West Bengal</option>
                   </select>
                 </label>
-                <label class="mm-field"><span class="mm-field-label">PAN</span><span class="mm-field-hint">Optional — speeds KYC</span><input id="rs-pan" class="mm-input uppercase" placeholder="ABCDE1234F" maxlength="10" /></label>
+                <label class="mm-field"><span class="mm-field-label">Business PAN</span><span class="mm-field-hint">Optional for proprietorship accounts</span><input id="rs-pan" class="mm-input uppercase" placeholder="ABCDE1234F" maxlength="10" /></label>
               </div>
+              <label class="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-700"><input id="rs-bank-authorized" type="checkbox" required class="mt-1" /><span>I am the account holder or legally authorized to submit this payout bank account, and I confirm these details are accurate.</span></label>
+              <label class="mt-2 flex items-start gap-2 text-xs leading-5 text-slate-700"><input id="rs-razorpay-terms" type="checkbox" required class="mt-1" /><span>I accept the <a href="https://razorpay.com/oauth-tncs/" target="_blank" rel="noopener noreferrer" class="font-bold text-blue-700 underline">Razorpay Route terms</a> for this linked payout account.</span></label>
             </section>
 
-            <button type="submit" class="mm-form-submit">Submit for verification</button>
+            <section id="rs-bank-otp-panel" class="mt-4 hidden rounded-2xl border border-blue-200 bg-blue-50 p-4" aria-live="polite">
+              <p id="rs-bank-otp-message" class="text-sm leading-6 text-blue-950">A security code will be sent to your verified MallMaze email or phone before bank details are saved.</p>
+              <label class="mm-field mt-3"><span class="mm-field-label">Security code</span><input id="rs-bank-otp" class="mm-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" /></label>
+              <button id="rs-send-bank-otp" type="button" class="mt-2 text-sm font-bold text-blue-800 underline">Send a new code</button>
+            </section>
+            <button type="submit" class="mm-form-submit">Verify and submit store</button>
           </div>
         </form>
       </div>
     `;
     const storeForm = document.getElementById("register-store-form");
+    let bankOtpChallenge = null;
+    const readBankPayload = () => ({
+      name: document.getElementById("rs-name")?.value,
+      category: document.getElementById("rs-category")?.value,
+      city: document.getElementById("rs-city")?.value,
+      state: document.getElementById("rs-state")?.value,
+      address: document.getElementById("rs-address")?.value,
+      postal_code: document.getElementById("rs-postal-code")?.value,
+      owner_name: document.getElementById("rs-owner")?.value,
+      owner_email: account.email || "",
+      phone: document.getElementById("rs-phone")?.value,
+      verification_doc: document.getElementById("rs-doc")?.value,
+      beneficiary_name: document.getElementById("rs-beneficiary")?.value,
+      account_number: document.getElementById("rs-account")?.value,
+      ifsc_code: document.getElementById("rs-ifsc")?.value,
+      account_type: document.getElementById("rs-account-type")?.value,
+      pan: document.getElementById("rs-pan")?.value,
+      bank_terms_accepted: document.getElementById("rs-bank-authorized")?.checked === true,
+      razorpay_terms_accepted: document.getElementById("rs-razorpay-terms")?.checked === true
+    });
+    const requestStoreBankOtp = async (bankPayload) => {
+      const panel = document.getElementById("rs-bank-otp-panel");
+      const message = document.getElementById("rs-bank-otp-message");
+      const result = await window.MM_API.requestStoreRegistrationBankOtp(bankPayload);
+      bankOtpChallenge = result;
+      panel?.classList.remove("hidden");
+      if (message) message.textContent = result.message || `A code was sent to ${result.destination}. It expires in 5 minutes.`;
+      document.getElementById("rs-bank-otp")?.focus();
+      return result;
+    };
+    document.getElementById("rs-send-bank-otp")?.addEventListener("click", async () => {
+      try {
+        const result = await requestStoreBankOtp(readBankPayload());
+        toast?.(result.message || "Security code sent.", { type: "ok", title: "Bank verification" });
+      } catch (error) {
+        toast?.(error.message || String(error), { type: "bad", title: "Bank verification" });
+      }
+    });
     storeForm?.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!(await ensureLogin("shop"))) return;
       const submit = storeForm.querySelector('[type="submit"]');
       if (submit) { submit.disabled = true; submit.textContent = "Submitting store…"; }
       try {
+        if (!bankOtpChallenge) {
+          const result = await requestStoreBankOtp(readBankPayload());
+          if (submit) { submit.disabled = false; submit.textContent = "Verify code & submit store"; }
+          toast?.(result.message || "Enter the security code sent to your verified contact.", { type: "ok", title: "Bank verification", ms: 5000 });
+          return;
+        }
         const payload = {
-          name: document.getElementById("rs-name")?.value,
-          category: document.getElementById("rs-category")?.value,
-          city: document.getElementById("rs-city")?.value,
-          state: document.getElementById("rs-state")?.value,
-          address: document.getElementById("rs-address")?.value,
-          owner_name: document.getElementById("rs-owner")?.value,
-          owner_email: account.email || "",
-          phone: document.getElementById("rs-phone")?.value,
-          verification_doc: document.getElementById("rs-doc")?.value,
-          beneficiary_name: document.getElementById("rs-beneficiary")?.value,
-          account_number: document.getElementById("rs-account")?.value,
-          ifsc_code: document.getElementById("rs-ifsc")?.value,
-          account_type: document.getElementById("rs-account-type")?.value,
-          pan: document.getElementById("rs-pan")?.value
+          ...readBankPayload(),
+          draft_id: bankOtpChallenge.draft_id,
+          challenge_id: bankOtpChallenge.challenge_id,
+          security_code: document.getElementById("rs-bank-otp")?.value
         };
         const result = await window.MM_API.registerStore(payload);
         const storeId = String(result.store?.id || "");
         if (!storeId) throw new Error("The store was saved, but MallMaze did not return its store ID. Please contact support before submitting again.");
-        toast?.("Store submitted for review. Opening your POS portal…", { type: "ok", title: "Registration", ms: 4000 });
+        toast?.(result.message || "Store submitted. Bank verification may take a few minutes.", { type: "ok", title: "Registration", ms: 5000 });
         root.innerHTML = `
           <section class="mx-auto max-w-2xl rounded-2xl border border-emerald-200 bg-white p-7 text-center shadow-sm">
             <span class="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-xl font-black text-emerald-700" aria-hidden="true">✓</span>
             <p class="mt-4 text-xs font-extrabold uppercase tracking-widest text-emerald-700">Application submitted</p>
             <h2 class="mt-2 text-2xl font-extrabold text-slate-900">${escapeHtml(result.store?.name || payload.name)} is in review</h2>
-            <p class="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">Your store profile has been received. You can now open the Merchant POS portal. Store verification status is shown in your account.</p>
+            <p class="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">${escapeHtml(result.message || "Your store profile has been received. Razorpay is checking the payout bank details. Payouts and online checkout stay disabled until bank verification completes.")}</p>
             <div class="mt-5 flex flex-wrap justify-center gap-3">
               <a class="inline-flex items-center justify-center rounded-xl bg-slate-900 px-5 py-3 text-sm font-extrabold text-white hover:bg-slate-700" href="dashboard.html?store=${encodeURIComponent(storeId)}">Open Merchant POS <span class="ml-2" aria-hidden="true">→</span></a>
               <a class="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50" href="store-dashboard.html?store=${encodeURIComponent(storeId)}">Store management</a>
@@ -321,6 +360,7 @@
           </section>`;
         setTimeout(() => { window.location.href = `dashboard.html?store=${encodeURIComponent(storeId)}`; }, 1600);
       } catch (error) {
+        if (!/incorrect security code/i.test(error.message || "")) bankOtpChallenge = null;
         toast?.(error.message || String(error), { type: "bad", title: "Registration" });
         if (submit) { submit.disabled = false; submit.textContent = "Submit for verification"; }
       }

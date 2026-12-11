@@ -74,7 +74,7 @@
         <div class="as-detail-cell"><span>Email</span><strong>${escapeHtml(contact)}</strong></div>
         <div class="as-detail-cell"><span>Location</span><strong>${escapeHtml([store.address || store.address_line, store.city, store.state, store.postal_code].filter(Boolean).join(', ') || 'Address pending')}</strong></div>
         <div class="as-detail-cell"><span>Products</span><strong>${activeProducts} active · ${products.length} total</strong></div>
-        <div class="as-detail-cell"><span>Payout setup</span><strong>${escapeHtml(store.payout_ready ? 'Ready' : store.payout_status || 'Pending')}</strong></div>
+        <div class="as-detail-cell"><span>Payout setup</span><strong>${escapeHtml(store.payout_ready ? 'Ready' : `${store.payout_status || 'Pending'} · bank ${store.bank_verification_status || 'pending'}`)}</strong></div>
         <div class="as-detail-cell"><span>Bank destination</span><strong>${escapeHtml(bankLabel)}</strong></div>
         <div class="as-detail-cell"><span>Created</span><strong>${escapeHtml(store.created_at ? new Date(store.created_at).toLocaleDateString() : 'Not recorded')}</strong></div>
       </div>

@@ -1,0 +1,42 @@
+.dp-flow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 22px 0 16px;
+  padding: 16px;
+  border: 1px solid #d8e9e7;
+  border-radius: 16px;
+  background: #edf7f5;
+  color: #205b56;
+}
+.dp-flow span { font-size: 12px; font-weight: 800; }
+.dp-flow b { color: #79a9a2; }
+.dp-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, .82fr); align-items: start; gap: 16px; }
+.dp-list { display: grid; gap: 10px; margin-top: 16px; }
+.dp-empty { padding: 34px 18px; border: 1px dashed #dce6e8; border-radius: 14px; color: #71818a; font-size: 12px; line-height: 1.6; text-align: center; }
+.dp-partner-card { padding: 15px; border: 1px solid #e5ecee; border-radius: 15px; background: #fbfdfd; }
+.dp-partner-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.dp-partner-head h3 { margin: 0; color: #1d3039; font-size: 14px; font-weight: 850; }
+.dp-partner-head p { margin: 5px 0 0; color: #76858d; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+.dp-bank-info { display: grid; gap: 4px; margin-top: 13px; padding: 11px; border-radius: 11px; background: #f0f5f5; }
+.dp-bank-info span { color: #71818a; font-size: 9px; font-weight: 800; text-transform: uppercase; }
+.dp-bank-info strong { color: #213943; font-size: 12px; }
+.dp-bank-info small { color: #71818a; font-size: 10px; }
+.dp-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.dp-form-panel h2 { margin: 0; color: #172a33; font-size: 22px; font-weight: 850; letter-spacing: -.04em; }
+.dp-form { display: grid; gap: 11px; margin-top: 17px; }
+.dp-form label { display: grid; gap: 5px; color: #50636c; font-size: 10px; font-weight: 800; }
+.dp-form input:not([type="checkbox"]), .dp-form select { width: 100%; min-height: 40px; padding: 0 11px; border: 1px solid #dce5e8; border-radius: 10px; outline: none; background: #fbfcfc; color: #1b2c34; font: inherit; font-size: 12px; }
+.dp-form input:focus, .dp-form select:focus { border-color: #55a59b; box-shadow: 0 0 0 3px rgba(38,142,130,.12); }
+.dp-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.dp-default { display: flex !important; align-items: center; gap: 8px !important; padding: 10px; border-radius: 10px; background: #f5f8f8; }
+.dp-default input { width: 16px; height: 16px; accent-color: #16766c; }
+.dp-otp-panel { display: grid; gap: 10px; padding: 12px; border: 1px solid #cddfe9; border-radius: 12px; background: #f0f7fb; }
+.dp-otp-panel p { margin: 0; color: #244d64; font-size: 11px; line-height: 1.5; }
+.dp-message { color: #546972; font-size: 11px; line-height: 1.5; }
+.dp-form [hidden] { display: none !important; }
+.dp-form button { min-height: 42px; }
+@media (max-width: 980px) { .dp-workspace { grid-template-columns: minmax(0, 1fr); } .dp-form-panel { position: static; } }
+@media (max-width: 640px) { .dp-flow { align-items: flex-start; flex-direction: column; gap: 6px; } .dp-flow b { transform: rotate(90deg); transform-origin: left; } .dp-form-grid { grid-template-columns: 1fr; } .dp-partner-head { flex-direction: column; } }

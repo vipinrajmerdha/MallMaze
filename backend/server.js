@@ -13,11 +13,16 @@ const {
   extractBankFromBody,
   publicStore,
   provisionStorePayout,
+  refreshStorePayoutStatus,
+  maskAccountNumber,
   computeStoreSplits,
   assertStoresPayoutReady,
   buildOrderTransfers,
+  buildDeliveryPartnerTransfer,
   createRazorpayOrderWithTransfers,
-  applyTransferWebhook
+  confirmCapturedPayment,
+  applyTransferWebhook,
+  fetchTransfersForSettlement
 } = require("./razorpay-route");
 const { saveUpload, uploadStaticTarget, parseDataUrl } = require("./uploads");
 const { defaultImageService } = require("./image-service");
@@ -95,16 +100,23 @@ const env = {
   razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || "",
   platformFeePaise: Number(process.env.PLATFORM_FEE_PAISE || 2900),
   deliveryFeePaise: Number(process.env.DELIVERY_FEE_PAISE || 4900),
-  deliveryPartnerAccountRef: process.env.DELIVERY_PARTNER_ACCOUNT_REF || "acc_route_delivery_fleet",
   taxBps: Number(process.env.TAX_BPS || 1800),
   storeCommissionBps: Number(process.env.STORE_COMMISSION_BPS || 1000),
   payoutHoldHours: Number(process.env.PAYOUT_HOLD_HOURS || 0),
+  allowMockPayments: !IS_PRODUCTION && String(process.env.ALLOW_MOCK_PAYMENTS || "false").toLowerCase() === "true",
   supabaseUrl: String(process.env.SUPABASE_URL || "https://tyorlxcsbkgewmjjensa.supabase.co").trim().replace(/\/+$/, ""),
   supabaseAnonKey: String(process.env.SUPABASE_ANON_KEY || "").trim()
 };
 
 if (env.isProduction && env.jwtSecret.length < 32) {
   throw new Error("JWT_SECRET must be configured with at least 32 characters in production.");
+}
+if (!Number.isSafeInteger(env.platformFeePaise) || env.platformFeePaise < 0
+  || !Number.isSafeInteger(env.deliveryFeePaise) || env.deliveryFeePaise < 0
+  || !Number.isSafeInteger(env.taxBps) || env.taxBps < 0 || env.taxBps > 10000
+  || !Number.isSafeInteger(env.storeCommissionBps) || env.storeCommissionBps < 0 || env.storeCommissionBps >= 10000
+  || !Number.isSafeInteger(env.payoutHoldHours) || env.payoutHoldHours < 0 || env.payoutHoldHours > 720) {
+  throw new Error("Payment allocation settings are invalid. Check platform fee, delivery fee, tax, commission, and payout hold environment values.");
 }
 
 function razorpayCreds() {
@@ -319,10 +331,65 @@ async function getPgPool() {
 
 function normalizeDb(db) {
   const safe = db && typeof db === "object" ? db : {};
-  for (const key of ["users", "sessions", "otp_challenges", "orders", "payments", "delivery_jobs", "support_tickets", "feedback", "scan_receipts", "stock_events", "stores", "products", "reservations", "store_payouts"]) {
+  for (const key of ["users", "sessions", "otp_challenges", "orders", "payments", "delivery_jobs", "support_tickets", "feedback", "scan_receipts", "stock_events", "stores", "products", "reservations", "store_payouts", "delivery_partners"]) {
     if (!Array.isArray(safe[key])) safe[key] = [];
   }
+  for (const recipient of [...safe.stores, ...safe.delivery_partners]) {
+    if (!recipient || typeof recipient !== "object") continue;
+    if (recipient.account_number) {
+      recipient.bank = recipient.bank || {};
+      recipient.bank.account_number_masked = recipient.bank.account_number_masked || maskAccountNumber(recipient.account_number);
+    }
+    if (recipient.account_number_masked || recipient.ifsc_code) {
+      recipient.bank = recipient.bank || {};
+      recipient.bank.account_number_masked = recipient.bank.account_number_masked || recipient.account_number_masked;
+      recipient.bank.ifsc_code = recipient.bank.ifsc_code || recipient.ifsc_code;
+      delete recipient.account_number_masked;
+      delete recipient.ifsc_code;
+    }
+    if (recipient.pan) {
+      recipient.bank = recipient.bank || {};
+      recipient.bank.pan_last4 = recipient.bank.pan_last4 || String(recipient.pan).slice(-4);
+    }
+    delete recipient.account_number;
+    delete recipient.pan;
+    if (recipient?.bank && typeof recipient.bank === "object") {
+      const bank = recipient.bank;
+      if (bank.account_number) bank.account_number_masked = bank.account_number_masked || maskAccountNumber(bank.account_number);
+      if (bank.account_number_masked) bank.account_number_masked = maskAccountNumber(bank.account_number_masked);
+      if (bank.pan) bank.pan_last4 = String(bank.pan).slice(-4);
+      delete bank.account_number;
+      delete bank.pan;
+    }
+    // Historical records used format checks or demo ids to claim payout readiness.
+    // Only a provider-confirmed bank verification can keep an account active.
+    if (String(recipient?.bank_verification_status || "").toLowerCase() !== "verified") {
+      recipient.payout_status = "pending";
+      recipient.bank_verification_status = recipient.bank_verification_status || "pending";
+      recipient.payout_verified_at = null;
+    }
+  }
+  for (const payout of safe.store_payouts) {
+    for (const key of ["account_number", "account_number_full", "bank_account_number", "bank_account", "bank", "pan", "bank_name", "beneficiary_name", "ifsc_code", "account_number_masked"]) {
+      delete payout[key];
+    }
+    const transferId = String(payout.razorpay_transfer_id || "");
+    if (/^trf_(?:rzp|route|mock)_/i.test(transferId) || payout.is_instant === true) {
+      payout.is_simulated = true;
+      payout.status = "simulated";
+      payout.settled_at = null;
+    }
+  }
   return safe;
+}
+
+function hasPersistedBankSecrets(db) {
+  const stores = Array.isArray(db?.stores) ? db.stores : [];
+  const partners = Array.isArray(db?.delivery_partners) ? db.delivery_partners : [];
+  const payouts = Array.isArray(db?.store_payouts) ? db.store_payouts : [];
+  const unmaskedBankDigits = (value) => /^\d{5,20}$/.test(String(value || "").replace(/[\s-]/g, ""));
+  return [...stores, ...partners].some((recipient) => Boolean(recipient?.bank?.account_number || recipient?.bank?.pan || recipient?.account_number || recipient?.pan || unmaskedBankDigits(recipient?.bank?.account_number_masked)))
+    || payouts.some((payout) => Boolean(payout?.account_number || payout?.account_number_full || payout?.bank_account_number || payout?.bank_account || payout?.bank?.account_number || payout?.bank?.pan || payout?.pan || unmaskedBankDigits(payout?.account_number_masked) || unmaskedBankDigits(payout?.bank?.account_number_masked)));
 }
 
 function toPgTime(value) {
@@ -589,13 +656,21 @@ async function readDb() {
         await writeDb(empty);
         return empty;
       }
-      return normalizeDb(result.rows[0].data || {});
+      const rawData = result.rows[0].data || {};
+      const persistedSecrets = hasPersistedBankSecrets(rawData);
+      const normalized = normalizeDb(rawData);
+      if (persistedSecrets) await writeDb(normalized);
+      return normalized;
     } catch (err) {
       warnPgFallback(err);
     }
   }
   ensureDb();
-  return normalizeDb(readJson(DB_FILE, {}));
+  const rawData = readJson(DB_FILE, {});
+  const persistedSecrets = hasPersistedBankSecrets(rawData);
+  const normalized = normalizeDb(rawData);
+  if (persistedSecrets) await writeDb(normalized);
+  return normalized;
 }
 
 async function writeDb(db) {
@@ -1190,7 +1265,7 @@ function otpOriginHost() {
 }
 
 function otpText(otp) {
-  const base = `Your MallMaze verification code is ${otp}. It expires in 5 minutes. Do not share this code.`;
+  const base = `Your MallMaze security code is ${otp}. It expires in 5 minutes. Do not share this code with anyone.`;
   const host = otpOriginHost();
   return host && host !== "localhost" ? `${base}\n\n@${host} #${otp}` : base;
 }
@@ -1199,7 +1274,7 @@ function otpHtml(otp) {
   return `
     <div style="font-family:Inter,Arial,sans-serif;line-height:1.5;color:#0f172a">
       <h2 style="margin:0 0 12px">Your MallMaze OTP</h2>
-      <p style="margin:0 0 16px">Use this 6-digit code to sign in:</p>
+      <p style="margin:0 0 16px">Use this 6-digit code to verify your MallMaze account action:</p>
       <div style="display:inline-block;font-size:28px;font-weight:800;letter-spacing:8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px 18px">${otp}</div>
       <p style="margin:16px 0 0;color:#64748b;font-size:13px">This code expires in 5 minutes. Do not share it with anyone.</p>
     </div>
@@ -1299,6 +1374,134 @@ async function dispatchOtp(identity, otp) {
   return delivery;
 }
 
+function verifiedPayoutIdentity(user) {
+  const email = String(user?.email || "").trim().toLowerCase();
+  if (email && user?.email_verified_at) return { channel: "email", value: email };
+  const phone = String(user?.phone || "").trim();
+  if (phone && user?.phone_verified_at) return { channel: "phone", value: phone };
+  return null;
+}
+
+function payoutBankInputFingerprint(entityId, body = {}) {
+  const bank = extractBankFromBody(body);
+  const identity = {
+    email: String(body.email || body.owner_email || "").trim().toLowerCase(),
+    phone: String(body.phone || body.owner_phone || "").replace(/[^\d+]/g, "")
+  };
+  const normalized = JSON.stringify({
+    entity_id: String(entityId || ""),
+    beneficiary_name: bank.beneficiary_name,
+    account_number: bank.account_number,
+    ifsc_code: bank.ifsc_code,
+    account_type: bank.account_type,
+    pan: bank.pan,
+    business_name: String(body.name || "").trim(),
+    owner_name: String(body.owner_name || "").trim(),
+    address: String(body.address || "").trim(),
+    city: String(body.city || "").trim(),
+    state: String(body.state || "").trim(),
+    postal_code: String(body.postal_code || "").trim(),
+    email: identity.email,
+    phone: identity.phone,
+    bank_terms_accepted: body.bank_terms_accepted === true,
+    razorpay_terms_accepted: body.razorpay_terms_accepted === true
+  });
+  return crypto.createHmac("sha256", env.jwtSecret).update(`mallmaze:payout-change:v1:${normalized}`).digest("hex");
+}
+
+function payoutContactIdentity(body = {}) {
+  const email = String(body.email || body.owner_email || "").trim().toLowerCase();
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { channel: "email", value: email };
+  const phone = String(body.phone || body.owner_phone || "").replace(/[\s()-]/g, "");
+  if (/^\+?[1-9]\d{7,14}$/.test(phone)) return { channel: "phone", value: phone };
+  return null;
+}
+
+async function issuePayoutOtp(db, req, user, entityId, purpose, options = {}) {
+  if (!env.razorpayKeyId || !env.razorpayKeySecret) {
+    const error = new Error("Razorpay Route is not configured. MallMaze cannot verify or save payout bank details yet.");
+    error.status = 503;
+    throw error;
+  }
+  const identity = options.identity || verifiedPayoutIdentity(user);
+  if (!identity) {
+    const error = new Error(options.identityRequiredMessage || "Verify your account email or phone before changing payout bank details.");
+    error.status = 403;
+    throw error;
+  }
+  const ipLimit = checkRateLimit(`payout-otp-ip:${clientIp(req)}`, 10, 15 * 60 * 1000);
+  if (!ipLimit.allowed) {
+    const error = new Error(`Too many security-code requests. Try again in ${ipLimit.retryAfter}s.`);
+    error.status = 429;
+    throw error;
+  }
+  const identityKey = crypto.createHash("sha256").update(`${identity.channel}:${identity.value}`).digest("hex");
+  const identityLimit = checkRateLimit(`payout-otp-identity:${identityKey}`, 5, 15 * 60 * 1000);
+  if (!identityLimit.allowed) {
+    const error = new Error(`Too many security codes requested. Try again in ${identityLimit.retryAfter}s.`);
+    error.status = 429;
+    throw error;
+  }
+  const now = Date.now();
+  const recent = (db.otp_challenges || []).find((challenge) =>
+    challenge.purpose === purpose && challenge.user_id === user.id && challenge.entity_id === entityId &&
+    challenge.bank_fingerprint === options.bankFingerprint && challenge.value === identity.value &&
+    !challenge.consumed && now < Number(challenge.expires_at || 0) &&
+    now - new Date(challenge.created_at || 0).getTime() < 30 * 1000
+  );
+  if (recent) return { challenge_id: recent.id, identity, reused: true };
+
+  for (const challenge of db.otp_challenges || []) {
+    if (challenge.user_id === user.id && challenge.purpose === purpose && !challenge.consumed) challenge.consumed = true;
+  }
+  const otp = String(crypto.randomInt(100000, 999999));
+  const delivery = await dispatchOtp(identity, otp);
+  const id = `otp-${Date.now()}-${crypto.randomBytes(16).toString("hex")}`;
+  const challenge = {
+    id,
+    channel: identity.channel,
+    value: identity.value,
+    purpose,
+    user_id: user.id,
+    entity_id: entityId,
+    bank_fingerprint: options.bankFingerprint || "",
+    otp_hash: `hmac-sha256$${otpDigest(id, otp)}`,
+    raw_otp_dev: env.otpDevMode && !env.isProduction ? otp : undefined,
+    expires_at: now + 5 * 60 * 1000,
+    attempts: 0,
+    consumed: false,
+    created_at: new Date(now).toISOString()
+  };
+  db.otp_challenges = [challenge, ...(db.otp_challenges || [])];
+  return { challenge_id: id, identity, delivery, reused: false, dev_otp: env.otpDevMode && !env.isProduction ? otp : undefined };
+}
+
+function verifyPayoutOtp(db, challengeId, otp, user, entityId, purpose, expectedBankFingerprint = "") {
+  const challenge = (db.otp_challenges || []).find((item) => item.id === String(challengeId || ""));
+  if (!challenge || challenge.consumed || Date.now() > Number(challenge.expires_at || 0) ||
+      challenge.purpose !== purpose || challenge.user_id !== user.id || challenge.entity_id !== entityId) {
+    return { ok: false, error: "Security code expired or does not match this payout change. Request a new code." };
+  }
+  if (!expectedBankFingerprint || !safeHexEqual(challenge.bank_fingerprint, expectedBankFingerprint)) {
+    challenge.consumed = true;
+    return { ok: false, error: "Payout details changed after the security code was sent. Request a new code for these details." };
+  }
+  if (Number(challenge.attempts || 0) >= 5) {
+    challenge.consumed = true;
+    return { ok: false, error: "Too many incorrect codes. Request a new security code." };
+  }
+  challenge.attempts = Number(challenge.attempts || 0) + 1;
+  const provided = String(otp || "").trim();
+  const devMatch = env.otpDevMode && Boolean(challenge.raw_otp_dev) && provided === String(challenge.raw_otp_dev);
+  if (!verifyOtpHash(challenge, provided) && !devMatch) {
+    if (challenge.attempts >= 5) challenge.consumed = true;
+    return { ok: false, error: challenge.consumed ? "Too many incorrect codes. Request a new security code." : "Incorrect security code." };
+  }
+  challenge.consumed = true;
+  challenge.raw_otp_dev = undefined;
+  return { ok: true };
+}
+
 function computeTotals(items, options = {}) {
   const orderType = String(options.order_type || options.orderType || "delivery").toLowerCase();
   const lineItems = (items || []).map((item) => {
@@ -1318,8 +1521,64 @@ function computeTotals(items, options = {}) {
   const deliveryFeePaise = subtotalPaise && orderType !== "reserve" ? env.deliveryFeePaise : 0;
   const taxablePaise = subtotalPaise + platformFeePaise + deliveryFeePaise;
   const taxPaise = Math.round((taxablePaise * env.taxBps) / 10000);
-  const totalPaise = taxablePaise + taxPaise;
-  return { lineItems, subtotalPaise, platformFeePaise, deliveryFeePaise, taxPaise, totalPaise };
+  const beforeDiscountPaise = taxablePaise + taxPaise;
+  const couponCode = String(options.coupon_code || options.couponCode || "").trim().toUpperCase();
+  let couponDiscountPaise = 0;
+  if (couponCode === "FIRST50") {
+    if (subtotalPaise < 49900) throw new Error("FIRST50 requires a product subtotal of at least ₹499.");
+    couponDiscountPaise = 5000;
+  } else if (couponCode === "SAVE10") {
+    if (subtotalPaise < 99900) throw new Error("SAVE10 requires a product subtotal of at least ₹999.");
+    couponDiscountPaise = Math.min(12000, Math.round((beforeDiscountPaise * 0.1) / 100) * 100);
+  } else if (couponCode) {
+    throw new Error("This coupon is not available.");
+  }
+  const totalPaise = Math.max(0, beforeDiscountPaise - couponDiscountPaise);
+  return { lineItems, subtotalPaise, platformFeePaise, deliveryFeePaise, taxPaise, coupon_code: couponCode, couponDiscountPaise, totalPaise };
+}
+
+async function canonicalCheckoutItems(db, requestedItems) {
+  if (!Array.isArray(requestedItems) || !requestedItems.length) return [];
+  const remote = await readSupabaseCatalog();
+  const mock = readJson(MOCK_DATA_FILE, { products: [] });
+  const catalogProducts = mergeById(mock.products, remote.data?.products, db.products);
+  const productById = new Map(catalogProducts.map((product) => [String(product.id), product]));
+  const quantities = new Map();
+  const canonical = requestedItems.map((item) => {
+    const productId = String(item.product_id || item.id || "");
+    const product = productById.get(productId);
+    if (!product || product.is_active === false) throw new Error("A product in your cart is no longer available. Refresh your cart and try again.");
+    const qtyRaw = Number(item.qty || item.quantity || 1);
+    if (!Number.isInteger(qtyRaw) || qtyRaw < 1 || qtyRaw > 99) throw new Error("Each cart quantity must be between 1 and 99.");
+    const storeId = String(product.store_id || product.storeId || "");
+    if (!storeId || (item.store_id && String(item.store_id) !== storeId) || (item.storeId && String(item.storeId) !== storeId)) {
+      throw new Error("A cart item no longer matches its store. Refresh your cart and try again.");
+    }
+    const unitPaise = productPricePaise(product);
+    if (!Number.isSafeInteger(unitPaise) || unitPaise <= 0) throw new Error(`A valid current price is unavailable for ${product.name || "a cart product"}.`);
+    const totalQty = (quantities.get(productId) || 0) + qtyRaw;
+    if (totalQty > 99) throw new Error(`${product.name || "A cart product"} quantity cannot exceed 99.`);
+    quantities.set(productId, totalQty);
+    return {
+      product_id: productId,
+      name: String(product.name || item.name || "Product").slice(0, 120),
+      qty: qtyRaw,
+      unit_amount_paise: unitPaise,
+      store_id: storeId
+    };
+  });
+  for (const [key, qty] of quantities) {
+    const product = productById.get(key);
+    const stockValue = product?.stock_qty ?? product?.stock ?? product?.stockCount;
+    const available = Number(stockValue);
+    if (!Number.isFinite(available) || available < 0) {
+      throw new Error(`${product?.name || "A cart product"} inventory could not be confirmed. Refresh and try again.`);
+    }
+    if (qty > Math.floor(available)) {
+      throw new Error(`${product?.name || "A cart product"} has only ${Math.max(0, Math.floor(available))} available.`);
+    }
+  }
+  return canonical;
 }
 
 function computeScanTotals(items) {
@@ -1347,53 +1606,7 @@ function publicScanReceipt(receipt) {
 }
 
 async function createRazorpayOrder({ amount, receipt, notes, transfers }) {
-  return createRazorpayOrderWithTransfers({ amount, receipt, notes, transfers }, razorpayCreds());
-}
-
-async function createRazorpayQrCode({ amount, name, description, notes }) {
-  const paymentAmount = Math.max(100, Math.round(Number(amount || 0)));
-  const qrName = String(name || "MallMaze Store Payment").slice(0, 64);
-  const qrDescription = String(description || "MallMaze payment QR").slice(0, 256);
-  if (!env.razorpayKeyId || !env.razorpayKeySecret) {
-    return {
-      id: `qr_mock_${Date.now()}`,
-      entity: "qr_code",
-      name: qrName,
-      usage: "single_use",
-      type: "upi_qr",
-      image_url: "",
-      payment_amount: paymentAmount,
-      status: "active",
-      description: qrDescription,
-      fixed_amount: true,
-      mock: true,
-      notes
-    };
-  }
-  const auth = Buffer.from(`${env.razorpayKeyId}:${env.razorpayKeySecret}`).toString("base64");
-  const closeBy = Math.floor(Date.now() / 1000) + (60 * 60 * 2);
-  const response = await fetch("https://api.razorpay.com/v1/payments/qr_codes", {
-    method: "POST",
-    headers: {
-      authorization: `Basic ${auth}`,
-      "content-type": "application/json"
-    },
-    body: JSON.stringify({
-      type: "upi_qr",
-      name: qrName,
-      usage: "single_use",
-      fixed_amount: true,
-      payment_amount: paymentAmount,
-      description: qrDescription,
-      close_by: closeBy,
-      notes
-    })
-  });
-  const json = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(json.error?.description || json.error?.reason || "Razorpay QR creation failed");
-  }
-  return json;
+  return createRazorpayOrderWithTransfers({ amount, receipt, notes, transfers, allowMock: env.allowMockPayments }, razorpayCreds());
 }
 
 function verifyRazorpaySignature(orderId, paymentId, signature) {
@@ -1427,13 +1640,38 @@ function deliveryForOrder(db, orderId) {
   return (db.delivery_jobs || []).find((job) => String(job.order_id) === String(orderId)) || null;
 }
 
-function publicOrder(db, order) {
+function publicOrder(db, order, { includePayout = false } = {}) {
   const delivery = deliveryForOrder(db, order.id);
+  const { payout_transfers, payout_splits, payout_allocation, delivery_partner_id, ...safeOrder } = order;
   return {
-    ...order,
+    ...safeOrder,
+    ...(includePayout ? { payout_transfers, payout_splits, payout_allocation, delivery_partner_id } : {}),
     delivery,
     delivery_job_id: delivery?.id || "",
     total_paise: order.totals?.totalPaise || 0
+  };
+}
+
+function payoutLedgerRecord(payout, recipientName = "") {
+  return {
+    id: String(payout.id || ""),
+    store_id: String(payout.store_id || ""),
+    recipient_type: payout.recipient_type === "delivery_partner" ? "delivery_partner" : "store",
+    delivery_partner_id: String(payout.delivery_partner_id || ""),
+    store_name: String(recipientName || payout.store_name || ""),
+    order_id: String(payout.order_id || ""),
+    gross_paise: Math.max(0, Math.round(Number(payout.gross_paise || 0))),
+    commission_paise: Math.max(0, Math.round(Number(payout.commission_paise || 0))),
+    net_payable_paise: Math.max(0, Math.round(Number(payout.net_payable_paise || 0))),
+    status: String(payout.status || "pending"),
+    razorpay_transfer_id: String(payout.razorpay_transfer_id || ""),
+    hold_until: payout.hold_until || null,
+    settled_at: payout.settled_at || null,
+    created_at: payout.created_at || "",
+    updated_at: payout.updated_at || "",
+    gross_inr: Number((Number(payout.gross_paise || 0) / 100).toFixed(2)),
+    net_inr: Number((Number(payout.net_payable_paise || 0) / 100).toFixed(2)),
+    commission_inr: Number((Number(payout.commission_paise || 0) / 100).toFixed(2))
   };
 }
 
@@ -1516,12 +1754,17 @@ function mapSupabaseMall(row) {
 
 function mapSupabaseStore(row) {
   const city = String(row.city || "").trim();
+  const {
+    bank, account_number, pan, owner_email, owner_phone, owner_user_id, payout_account_ref,
+    payout_bank_fingerprint, payout_status, bank_verification_status, payout_provider_status,
+    payout_verified_at, payout_error, payout_mock, ...publicFields
+  } = row;
   return {
-    ...row,
-    mallId: row.mall_id || row.mallId || "",
-    image: row.image_url || row.image || "",
-    banner_url: row.banner_url || row.image_url || "",
-    address: row.address || [row.area, city, row.state].filter(Boolean).join(", "),
+    ...publicFields,
+    mallId: publicFields.mall_id || publicFields.mallId || "",
+    image: publicFields.image_url || publicFields.image || "",
+    banner_url: publicFields.banner_url || publicFields.image_url || "",
+    address: publicFields.address || [publicFields.area, city, publicFields.state].filter(Boolean).join(", "),
     city
   };
 }
@@ -1599,6 +1842,15 @@ function filterPublicCatalog(stores, products, options = {}) {
   return { stores: filteredStores, products: filteredProducts };
 }
 
+function publicCatalogStore(store) {
+  const {
+    bank, account_number, pan, owner_email, owner_phone, owner_user_id, verification_doc,
+    payout_account_ref, payout_bank_fingerprint, payout_status, bank_verification_status,
+    payout_provider_status, payout_verified_at, payout_error, payout_mock, ...publicFields
+  } = store || {};
+  return publicFields;
+}
+
 async function catalogResponse(options = {}) {
   const remote = await readSupabaseCatalog();
   const remoteData = remote.data;
@@ -1618,7 +1870,7 @@ async function catalogResponse(options = {}) {
   return {
     ...mock,
     malls: useRemote ? (remoteData.malls || []) : (mock.malls || []),
-    stores: filtered.stores,
+    stores: filtered.stores.map(publicCatalogStore),
     products: filtered.products,
     cities,
     source: useRemote ? "supabase" : "local"
@@ -1719,14 +1971,20 @@ function normalizeStorePayload(input) {
     rejected_at: input.rejected_at || input.rejectedAt || null,
     bank: hasBank ? {
       beneficiary_name: String(bank.beneficiary_name || input.beneficiary_name || input.owner_name || input.owner || "").trim(),
-      account_number: String(bank.account_number || input.account_number || "").replace(/\s/g, ""),
-      account_number_masked: bank.account_number_masked || "",
+      account_number_masked: bank.account_number_masked || maskAccountNumber(bank.account_number || input.account_number || ""),
       ifsc_code: String(bank.ifsc_code || input.ifsc_code || input.ifsc || "").trim().toUpperCase(),
       account_type: String(bank.account_type || input.account_type || "current").trim().toLowerCase(),
-      pan: String(bank.pan || input.pan || "").trim().toUpperCase()
-    } : (input.bank || null),
+      pan_last4: bank.pan_last4 || (bank.pan || input.pan ? String(bank.pan || input.pan).slice(-4) : "")
+    } : null,
     payout_account_ref: String(input.payout_account_ref || "").trim(),
-    payout_status: String(input.payout_status || "pending").trim(),
+    payout_status: String(input.bank_verification_status || "").toLowerCase() === "verified" && input.payout_account_ref
+      ? "active"
+      : "pending",
+    bank_verification_status: String(input.bank_verification_status || "pending").toLowerCase(),
+    payout_provider_status: String(input.payout_provider_status || "pending").toLowerCase(),
+    payout_bank_fingerprint: String(input.payout_bank_fingerprint || ""),
+    payout_mock: Boolean(input.payout_mock),
+    payout_verified_at: input.payout_verified_at || null,
     payout_error: String(input.payout_error || "").trim(),
     payout_updated_at: input.payout_updated_at || null,
     created_at: input.created_at || now,
@@ -1735,6 +1993,11 @@ function normalizeStorePayload(input) {
 }
 
 async function provisionStoreBankAccount(store, body, authUser) {
+  if (body.bank_terms_accepted !== true || body.razorpay_terms_accepted !== true) {
+    const err = new Error("Confirm authority to use this bank account and acceptance of Razorpay Route terms before saving payout details.");
+    err.code = "BANK_CONSENT_REQUIRED";
+    throw err;
+  }
   const bank = attachBankToStore(store, body, store);
   const bankErrors = validateBankDetails(bank);
   if (bankErrors.length) {
@@ -1742,17 +2005,25 @@ async function provisionStoreBankAccount(store, body, authUser) {
     err.code = "BANK_VALIDATION";
     throw err;
   }
-  store.bank = bank;
   const contact = {
-    email: String(body.owner_email || body.email || authUser?.email || `${store.id}@mallmaze.local`).trim().toLowerCase(),
+    email: String(body.owner_email || body.email || authUser?.email || "").trim().toLowerCase(),
     phone: String(body.owner_phone || body.phone || store.phone || authUser?.phone || "").trim()
   };
   try {
-    const payout = await provisionStorePayout(store, bank, contact, razorpayCreds(), { allowMock: !env.isProduction });
-    Object.assign(store, payout);
+    const payout = await provisionStorePayout(store, bank, contact, razorpayCreds(), {
+      allowMock: env.allowMockPayments,
+      fingerprintSecret: env.jwtSecret,
+      tncAccepted: body.razorpay_terms_accepted === true
+    });
+    Object.assign(store, payout, {
+      bank_authorized_at: new Date().toISOString(),
+      bank_authorized_by: String(authUser?.sub || authUser?.id || ""),
+      razorpay_terms_accepted_at: new Date().toISOString()
+    });
   } catch (error) {
     store.payout_status = "failed";
-    store.payout_error = String(error.message || "Payout account setup failed");
+    store.bank_verification_status = "failed";
+    store.payout_error = String(error.message || "Payout account setup failed").slice(0, 220);
     store.payout_updated_at = new Date().toISOString();
     throw error;
   }
@@ -1789,12 +2060,12 @@ function normalizeProductPayload(input) {
   };
 }
 
-function storesWithProducts(db) {
+function storesWithProducts(db, { includeBank = false } = {}) {
   const products = db.products || [];
   return (db.stores || []).map((store) => publicStore({
     ...store,
     products: products.filter((product) => product.store_id === store.id && product.is_active !== false)
-  }));
+  }, { includeBank }));
 }
 
 function publicCatalogProduct(product, stores = []) {
@@ -2372,120 +2643,63 @@ const routes = {
     send(res, 200, { stores: storesWithProducts(db) });
   },
 
-  // COMPLETE STORE ONBOARDING WITH INSTANT SHIPROCKET PICKUP REGISTRATION
-  // Called directly from register-store.html with address, bank details, and GSTIN
+  // Legacy direct onboarding bypassed bank verification; clients must use the
+  // OTP-protected store registration flow below.
   "POST /api/stores/onboard": async (req, res) => {
+    send(res, 410, { ok: false, error: "This onboarding route is retired. Use the verified store registration page." });
+  },  "POST /api/stores/register/bank-otp": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const body = await readBody(req);
+    const bankErrors = validateBankDetails(extractBankFromBody(body));
+    if (bankErrors.length) return send(res, 400, { error: bankErrors.join(". ") });
+    if (body.bank_terms_accepted !== true || body.razorpay_terms_accepted !== true) {
+      return send(res, 400, { error: "Confirm authority to use this bank account and acceptance of Razorpay Route terms before requesting a code." });
+    }
+    const draftId = `store-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
     try {
-      const body = await readBody(req);
-      const db = await readDb();
-      const gate = requireAuth(req, db);
-      if (gate.error) return send(res, gate.status, { ok: false, error: gate.error });
-
-      const storeName = String(body.name || body.storeName || "").trim();
-      if (!storeName) return send(res, 400, { ok: false, error: "Store / Shop name is required" });
-
-      const storeId = String(body.id || body.store_id || `store-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`);
-      const existing = (db.stores || []).find((s) => String(s.id) === storeId);
-
-      const storePayload = {
-        id: storeId,
-        name: storeName,
-        category: String(body.category || "Retail Store").trim(),
-        owner_name: String(body.owner_name || body.ownerName || "Merchant Partner").trim(),
-        phone: String(body.phone || body.mobile || "9876543210").replace(/\s/g, ""),
-        email: String(body.email || body.owner_email || "store@mallmaze.in").trim().toLowerCase(),
-        address: String(body.address || "").trim(),
-        address_line: String(body.address || "").trim(),
-        city: String(body.city || "Hyderabad").trim(),
-        state: String(body.state || "Telangana").trim(),
-        pincode: String(body.pincode || body.pin_code || body.postal_code || "500035").trim(),
-        gstin: String(body.gstin || "").trim().toUpperCase(),
-        pan: String(body.pan || "").trim().toUpperCase(),
-        verification_status: "verified",
-        status: "active",
-        verified_at: new Date().toISOString(),
-        bank: body.bank || (body.account_number ? {
-          beneficiary_name: String(body.beneficiary_name || body.owner_name || storeName).trim(),
-          bank_name: String(body.bank_name || "Bank").trim(),
-          account_number: String(body.account_number || "").replace(/\s/g, ""),
-          account_number_masked: "XXXX-XXXX-" + String(body.account_number || "0000").slice(-4),
-          ifsc_code: String(body.ifsc_code || body.ifsc || "").trim().toUpperCase(),
-          account_type: String(body.account_type || "current").trim().toLowerCase()
-        } : null),
-        payout_account_ref: `acc_route_${storeName.toLowerCase().replace(/[^a-z0-9]/g, '_')}`,
-        payout_status: "active"
-      };
-
-      const normalized = normalizeStorePayload(storePayload);
-      const uid = gate.user.sub || gate.user.id;
-      if (existing && String(gate.user.role) !== "admin" && String(existing.owner_user_id || "") !== String(uid)) {
-        return send(res, 403, { ok: false, error: "Store owner access required" });
-      }
-      normalized.owner_user_id = existing?.owner_user_id || String(uid);
-      const ownerUser = (db.users || []).find((u) => u.id === uid);
-      if (ownerUser && ownerUser.role !== "admin") ownerUser.role = "shop";
-
-      // STEP: IMMEDIATELY REGISTER THIS SHOP ADDRESS WITH SHIPROCKET AS A PICKUP LOCATION
-      // Courier will pick up orders FROM THIS SHOP ADDRESS, not the platform owner's address
-      const pickupResult = await shiprocket.registerStorePickupAddress({
-        store_id: normalized.id,
-        store_name: normalized.name,
-        owner_name: normalized.owner_name,
-        phone: normalized.phone,
-        email: normalized.email,
-        address: normalized.address,
-        city: normalized.city,
-        state: normalized.state,
-        pincode: normalized.pincode
+      const issued = await issuePayoutOtp(db, req, gate.user, draftId, "payout_bank_change", {
+        bankFingerprint: payoutBankInputFingerprint(draftId, body)
       });
-
-      normalized.pincode = normalized.pincode || normalized.postal_code || String(body.pincode || "500035").trim();
-      normalized.shiprocket_pickup_name = pickupResult.pickup_location_name || normalized.name.replace(/[^a-zA-Z0-9 _-]/g, "").trim().substring(0, 36);
-      normalized.pickup_registered = pickupResult.ok;
-      normalized.pickup_registered_at = new Date().toISOString();
-      normalized.pickup_address_snapshot = {
-        location_name: normalized.shiprocket_pickup_name,
-        address: normalized.address,
-        city: normalized.city,
-        state: normalized.state,
-        pincode: normalized.pincode,
-        phone: normalized.phone
-      };
-
-      db.stores = upsertById(db.stores, normalized);
       await writeDb(db);
-
-      console.log(`✅ Store '${normalized.name}' onboarded. Shiprocket pickup: '${normalized.shiprocket_pickup_name}'`);
-
       send(res, 200, {
         ok: true,
-        message: `Store '${normalized.name}' created and verified. Courier pickup location registered in Shiprocket.`,
-        store: publicStore(normalized),
-        shiprocket_pickup: {
-          registered: pickupResult.ok,
-          pickup_location_name: normalized.shiprocket_pickup_name,
-          pickup_address: normalized.address,
-          city: normalized.city,
-          state: normalized.state,
-          pincode: normalized.pincode,
-          phone: normalized.phone,
-          note: "Delivery partners will pick up customer orders directly from this shop address."
-        }
+        draft_id: draftId,
+        challenge_id: issued.challenge_id,
+        channel: issued.identity.channel,
+        destination: issued.identity.value,
+        expires_in_seconds: 300,
+        dev_otp: issued.dev_otp,
+        message: `Enter the security code sent to ${issued.identity.value} to submit this payout account.`
       });
-    } catch (err) {
-      console.error("Store onboarding error:", err);
-      send(res, 500, { ok: false, error: err.message });
+    } catch (error) {
+      send(res, error.status || 503, { error: error.message || "Could not send a security code." });
     }
   },
-
   "POST /api/stores/register": async (req, res) => {
     const db = await readDb();
     const gate = requireAuth(req, db);
     if (gate.error) return send(res, gate.status, { error: gate.error });
     const auth = gate.user;
     const body = await readBody(req);
+    const draftId = String(body.draft_id || "");
+    if (!/^store-[a-zA-Z0-9-]{8,80}$/.test(draftId)) return send(res, 400, { error: "Request a fresh bank verification code before submitting the store." });
+    const bankErrors = validateBankDetails(extractBankFromBody(body));
+    if (bankErrors.length) return send(res, 400, { error: bankErrors.join(". ") });
+    if (body.bank_terms_accepted !== true || body.razorpay_terms_accepted !== true) {
+      return send(res, 400, { error: "Confirm authority to use this bank account and acceptance of Razorpay Route terms before submitting." });
+    }
+    const bankFingerprint = payoutBankInputFingerprint(draftId, body);
+    const verified = verifyPayoutOtp(db, body.challenge_id, body.security_code, auth, draftId, "payout_bank_change", bankFingerprint);
+    if (!verified.ok) {
+      await writeDb(db);
+      return send(res, 400, { error: verified.error });
+    }
+    await writeDb(db);
     const store = normalizeStorePayload({
       ...body,
+      id: draftId,
       verification_status: "pending",
       status: "pending"
     });
@@ -2504,7 +2718,13 @@ const routes = {
     if (owner && owner.role !== "admin") owner.role = "shop";
     db.stores = upsertById(db.stores, store);
     await writeDb(db);
-    send(res, 200, { ok: true, store: publicStore({ ...store, products: (db.products || []).filter((p) => p.store_id === store.id) }) });
+    send(res, 200, {
+      ok: true,
+      message: store.payout_status === "active"
+        ? "Razorpay verified the payout bank account. The store is submitted for review; online checkout starts after store approval."
+        : "Store submitted. Razorpay bank verification is pending; online checkout stays disabled until both bank verification and store approval are complete.",
+      store: publicStore({ ...store, products: (db.products || []).filter((p) => p.store_id === store.id) }, { includeBank: true })
+    });
   },
   "POST /api/autoshelf/stores": async (req, res) => {
     const db = await readDb();
@@ -2518,26 +2738,89 @@ const routes = {
     if (existing) {
       const access = requireShopAccess(req, db, store.id);
       if (access.error) return send(res, access.status, { error: access.error });
+      store.verification_status = existing.verification_status || "pending";
+      store.verified_at = existing.verified_at || null;
     }
     const hasBankInput = Boolean(body.account_number || body.ifsc_code || body.beneficiary_name || body.bank);
     if (hasBankInput) {
-      try {
-        await provisionStoreBankAccount(store, body, gate.user);
-      } catch (error) {
-        return send(res, 400, { error: error.message || "Bank details are invalid" });
-      }
+      return send(res, 400, { error: "Payout bank details require a verified security code. Use the POS portal's secure bank update form." });
     } else if (existing) {
       store.bank = existing.bank;
       store.payout_account_ref = existing.payout_account_ref;
       store.payout_status = existing.payout_status;
+      store.bank_verification_status = existing.bank_verification_status;
+      store.payout_provider_status = existing.payout_provider_status;
+      store.payout_bank_fingerprint = existing.payout_bank_fingerprint;
+      store.payout_verified_at = existing.payout_verified_at;
+      store.payout_mock = existing.payout_mock;
       store.payout_error = existing.payout_error;
       store.payout_updated_at = existing.payout_updated_at;
+    } else {
+      store.verification_status = "pending";
+      store.payout_status = "pending";
+      store.bank_verification_status = "pending";
     }
     const ownerUser = (db.users || []).find((user) => String(user.id) === String(store.owner_user_id));
     if (ownerUser && String(ownerUser.role || "").toLowerCase() !== "admin") ownerUser.role = "shop";
     db.stores = upsertById(db.stores, store);
     await writeDb(db);
-    send(res, 200, { ok: true, store: publicStore({ ...store, products: (db.products || []).filter((p) => p.store_id === store.id) }) });
+    send(res, 200, { ok: true, store: publicStore({ ...store, products: (db.products || []).filter((p) => p.store_id === store.id) }, { includeBank: true }) });
+  },
+  "POST /api/stores/bank-details/otp": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const body = await readBody(req);
+    const storeId = String(body.store_id || body.id || "");
+    if (!storeId) return send(res, 400, { error: "store_id is required" });
+    const access = requireShopAccess(req, db, storeId);
+    if (access.error) return send(res, access.status, { error: access.error });
+    const payoutOwner = (db.stores || []).find((store) => String(store.id) === storeId);
+    if (String(payoutOwner?.owner_user_id || "") !== String(gate.user.sub || gate.user.id || "")) {
+      return send(res, 403, { error: "Only the store owner can authorize a payout bank change. Ask the owner to sign in and confirm it." });
+    }
+    const bankErrors = validateBankDetails(extractBankFromBody(body));
+    if (bankErrors.length) return send(res, 400, { error: bankErrors.join(". ") });
+    if (body.bank_terms_accepted !== true || body.razorpay_terms_accepted !== true) {
+      return send(res, 400, { error: "Confirm authority to use this bank account and acceptance of Razorpay Route terms before requesting a code." });
+    }
+    try {
+      const issued = await issuePayoutOtp(db, req, gate.user, storeId, "payout_bank_change", {
+        bankFingerprint: payoutBankInputFingerprint(storeId, body)
+      });
+      await writeDb(db);
+      send(res, 200, {
+        ok: true,
+        challenge_id: issued.challenge_id,
+        channel: issued.identity.channel,
+        destination: issued.identity.value,
+        expires_in_seconds: 300,
+        dev_otp: issued.dev_otp,
+        message: `Enter the security code sent to ${issued.identity.value} to change this payout account.`
+      });
+    } catch (error) {
+      send(res, error.status || 503, { error: error.message || "Could not send a security code." });
+    }
+  },
+  "POST /api/stores/bank-details/refresh": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const body = await readBody(req);
+    const storeId = String(body.store_id || body.id || "");
+    if (!storeId) return send(res, 400, { error: "store_id is required" });
+    const access = requireShopAccess(req, db, storeId);
+    if (access.error) return send(res, access.status, { error: access.error });
+    const store = (db.stores || []).find((s) => String(s.id) === storeId);
+    if (!store) return send(res, 404, { error: "Store not found" });
+    try {
+      await refreshStorePayoutStatus(store, razorpayCreds());
+    } catch (error) {
+      return send(res, error.code === "PAYOUT_PROVIDER_NOT_CONFIGURED" ? 503 : 502, { error: error.message || "Could not check bank verification status." });
+    }
+    db.stores = upsertById(db.stores, store);
+    await writeDb(db);
+    send(res, 200, { ok: true, store: publicStore(store, { includeBank: true }) });
   },
   "POST /api/stores/bank-details": async (req, res) => {
     const db = await readDb();
@@ -2550,6 +2833,21 @@ const routes = {
     if (access.error) return send(res, access.status, { error: access.error });
     const store = (db.stores || []).find((s) => String(s.id) === storeId);
     if (!store) return send(res, 404, { error: "Store not found" });
+    if (String(store.owner_user_id || "") !== String(gate.user.sub || gate.user.id || "")) {
+      return send(res, 403, { error: "Only the store owner can authorize a payout bank change. Ask the owner to sign in and confirm it." });
+    }
+    const bankErrors = validateBankDetails(extractBankFromBody(body));
+    if (bankErrors.length) return send(res, 400, { error: bankErrors.join(". ") });
+    if (body.bank_terms_accepted !== true || body.razorpay_terms_accepted !== true) {
+      return send(res, 400, { error: "Confirm authority to use this bank account and acceptance of Razorpay Route terms before submitting." });
+    }
+    const bankFingerprint = payoutBankInputFingerprint(storeId, body);
+    const verified = verifyPayoutOtp(db, body.challenge_id, body.security_code, gate.user, storeId, "payout_bank_change", bankFingerprint);
+    if (!verified.ok) {
+      await writeDb(db);
+      return send(res, 400, { error: verified.error });
+    }
+    await writeDb(db);
     try {
       await provisionStoreBankAccount(store, body, gate.user);
     } catch (error) {
@@ -2558,7 +2856,13 @@ const routes = {
     store.updated_at = new Date().toISOString();
     db.stores = upsertById(db.stores, store);
     await writeDb(db);
-    send(res, 200, { ok: true, store: publicStore(store) });
+    send(res, 200, {
+      ok: true,
+      message: store.payout_status === "active"
+        ? "Razorpay verified the bank account. Store payouts are active."
+        : "Bank details saved. Payouts remain paused while Razorpay verifies this account.",
+      store: publicStore(store, { includeBank: true })
+    });
   },
   "DELETE /api/autoshelf/stores": async (req, res, parsed) => {
     const id = String(parsed.searchParams.get("id") || "");
@@ -3555,6 +3859,40 @@ const routes = {
     await writeDb(db);
     send(res, 200, { ok: true, product });
   },
+  "POST /api/payments/quote": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const body = await readBody(req);
+    const orderType = String(body.order_type || body.orderType || "delivery").toLowerCase();
+    let items;
+    try {
+      items = await canonicalCheckoutItems(db, body.items || []);
+    } catch (error) {
+      return send(res, 400, { error: error.message || "Could not validate the cart." });
+    }
+    let totals;
+    try {
+      totals = computeTotals(items, { order_type: orderType, coupon_code: body.coupon_code });
+    } catch (error) {
+      return send(res, 400, { error: error.message || "Could not calculate the checkout total." });
+    }
+    if (!totals.totalPaise) return send(res, 400, { error: "Cart is empty." });
+    const splits = computeStoreSplits(totals.lineItems, env.storeCommissionBps);
+    const payoutReady = assertStoresPayoutReady(db, splits.map((split) => split.store_id));
+    if (!payoutReady.ok) return send(res, 400, { error: payoutReady.error });
+    const commissionPaise = splits.reduce((sum, split) => sum + Number(split.commission_paise || 0), 0);
+    if (totals.couponDiscountPaise > commissionPaise + totals.platformFeePaise) {
+      return send(res, 400, { error: "This coupon exceeds the promotion amount MallMaze can fund for this cart." });
+    }
+    const deliveryPartner = totals.deliveryFeePaise > 0
+      ? (db.delivery_partners || []).find((partner) => partner.is_default === true && partner.payout_status === "active" && partner.bank_verification_status === "verified" && partner.payout_account_ref && !partner.payout_mock)
+      : null;
+    if (totals.deliveryFeePaise > 0 && !deliveryPartner) {
+      return send(res, 400, { error: "Online delivery checkout is temporarily unavailable until MallMaze has a verified delivery partner payout account. Please choose store pickup or try again later." });
+    }
+    send(res, 200, { ok: true, totals, items: totals.lineItems });
+  },
   "POST /api/payments/razorpay/order": async (req, res) => {
     const db = await readDb();
     const gate = requireAuth(req, db);
@@ -3562,28 +3900,75 @@ const routes = {
     const auth = gate.user;
     const body = await readBody(req);
     const orderType = String(body.order_type || body.orderType || "delivery").toLowerCase();
-    const totals = computeTotals(body.items || [], { order_type: orderType });
+    let checkoutItems;
+    try {
+      checkoutItems = await canonicalCheckoutItems(db, body.items || []);
+    } catch (error) {
+      return send(res, 400, { error: error.message || "Could not validate the cart." });
+    }
+    let totals;
+    try {
+      totals = computeTotals(checkoutItems, { order_type: orderType, coupon_code: body.coupon_code });
+    } catch (error) {
+      return send(res, 400, { error: error.message || "Could not calculate the checkout total." });
+    }
     if (!totals.totalPaise) return send(res, 400, { error: "Cart is empty" });
     const splits = computeStoreSplits(totals.lineItems, env.storeCommissionBps);
     if (!splits.length) return send(res, 400, { error: "Each cart item must belong to a store for automated payouts" });
+    const commissionPaise = splits.reduce((sum, split) => sum + Number(split.commission_paise || 0), 0);
+    if (totals.couponDiscountPaise > commissionPaise + totals.platformFeePaise) {
+      return send(res, 400, { error: "This coupon exceeds the promotion amount MallMaze can fund for this cart." });
+    }
     const payoutReady = assertStoresPayoutReady(db, splits.map((s) => s.store_id));
     if (!payoutReady.ok) return send(res, 400, { error: payoutReady.error });
     const storeById = new Map((db.stores || []).map((s) => [String(s.id), s]));
+    const deliveryPartner = totals.deliveryFeePaise > 0
+      ? (db.delivery_partners || []).find((partner) => partner.is_default === true && partner.payout_status === "active" && partner.bank_verification_status === "verified" && partner.payout_account_ref && !partner.payout_mock)
+      : null;
+    if (totals.deliveryFeePaise > 0 && !deliveryPartner) {
+      return send(res, 400, { error: "Online delivery checkout is temporarily unavailable until MallMaze has a verified delivery partner payout account. Please choose store pickup or try again later." });
+    }
     const holdHours = Number(env.payoutHoldHours || 0);
     const holdUntil = holdHours > 0 ? Math.floor(Date.now() / 1000) + holdHours * 3600 : 0;
-    const transfers = buildOrderTransfers(splits, storeById, holdUntil).map((t) => ({
+    const storeTransfers = buildOrderTransfers(splits, storeById, holdUntil).map((t) => ({
       ...t,
-      notes: { ...t.notes, order_id: "", app_customer_id: auth.sub }
+      notes: { ...t.notes, recipient_type: "store", order_id: "", app_customer_id: auth.sub }
     }));
     const appOrderId = `ORD-${Date.now()}`;
     const receipt = appOrderId.slice(0, 40);
-    transfers.forEach((t) => { t.notes.order_id = appOrderId; });
-    const razorpayOrder = await createRazorpayOrder({
-      amount: totals.totalPaise,
-      receipt,
-      notes: { app_order_id: appOrderId, customer_id: auth.sub, order_type: orderType },
-      transfers
-    });
+    const deliveryTransfer = buildDeliveryPartnerTransfer(deliveryPartner, totals.deliveryFeePaise, holdUntil);
+    const transfers = [...storeTransfers, ...(deliveryTransfer ? [deliveryTransfer] : [])].map((transfer) => ({
+      ...transfer,
+      notes: { ...transfer.notes, order_id: appOrderId, app_customer_id: auth.sub }
+    }));
+    const transferTotalPaise = transfers.reduce((sum, transfer) => sum + Number(transfer.amount || 0), 0);
+    if (transferTotalPaise > totals.totalPaise) return send(res, 400, { error: "Payout allocation exceeds the customer payment. Please contact support." });
+    const allocation = {
+      store_gross_paise: splits.reduce((sum, split) => sum + Number(split.gross_paise || 0), 0),
+      store_commission_paise: commissionPaise,
+      store_net_paise: splits.reduce((sum, split) => sum + Number(split.net_payable_paise || 0), 0),
+      delivery_partner_paise: totals.deliveryFeePaise,
+      platform_fee_paise: totals.platformFeePaise,
+      tax_paise: totals.taxPaise,
+      coupon_discount_paise: totals.couponDiscountPaise,
+      mallmaze_retained_before_tax_paise: commissionPaise + totals.platformFeePaise,
+      mallmaze_retained_after_promo_paise: commissionPaise + totals.platformFeePaise - totals.couponDiscountPaise,
+      total_transfer_paise: transferTotalPaise,
+      unreconciled_paise: totals.totalPaise - transferTotalPaise - commissionPaise - totals.platformFeePaise - totals.taxPaise + totals.couponDiscountPaise
+    };
+    if (allocation.unreconciled_paise !== 0) return send(res, 400, { error: "Order totals do not balance with the payout allocation. Please contact support." });
+    let razorpayOrder;
+    try {
+      razorpayOrder = await createRazorpayOrder({
+        amount: totals.totalPaise,
+        receipt,
+        notes: { app_order_id: appOrderId, customer_id: auth.sub, order_type: orderType },
+        transfers
+      });
+    } catch (error) {
+      const status = error.code === "PAYMENT_PROVIDER_NOT_CONFIGURED" ? 503 : 502;
+      return send(res, status, { error: error.code === "PAYMENT_PROVIDER_NOT_CONFIGURED" ? error.message : "Razorpay could not create this payment order. Please retry in a moment." });
+    }
     const order = {
       id: appOrderId,
       customer_id: auth.sub,
@@ -3594,6 +3979,8 @@ const routes = {
       totals,
       payout_splits: splits,
       payout_transfers: transfers,
+      payout_allocation: allocation,
+      delivery_partner_id: deliveryPartner?.id || "",
       delivery: orderType === "reserve" ? null : (body.delivery || null),
       pickup: body.pickup || null,
       items: totals.lineItems,
@@ -3616,28 +4003,13 @@ const routes = {
         razorpay_order_id: order.razorpay_order_id,
         amount: totals.totalPaise,
         currency: "INR",
-        totals,
-        payout_splits: splits
+        totals
       },
       delivery: deliveryJob
     });
   },
-  "POST /api/payments/razorpay/qr": async (req, res) => {
-    const body = await readBody(req);
-    const amountRupees = Math.max(1, Number(body.amount_inr || body.amount || 0));
-    const amountPaise = Math.round(amountRupees * 100);
-    const qr = await createRazorpayQrCode({
-      amount: amountPaise,
-      name: body.name || "MallMaze Store Payment",
-      description: body.description || "MallMaze AutoShelf payment",
-      notes: {
-        source: "autoshelf",
-        store_id: String(body.store_id || ""),
-        product_id: String(body.product_id || ""),
-        local_reference: String(body.local_reference || `AS-${Date.now()}`)
-      }
-    });
-    send(res, 200, { ok: true, qr });
+  "POST /api/payments/razorpay/qr": async (_req, res) => {
+    send(res, 410, { error: "Unallocated QR payments are retired. Use checkout so store commission and recipient payouts are calculated for the order." });
   },
   "POST /api/payments/razorpay/verify": async (req, res) => {
     const db = await readDb();
@@ -3649,31 +4021,86 @@ const routes = {
     if (!ok) return send(res, 400, { error: "Payment signature verification failed" });
     const order = (db.orders || []).find((o) => o.razorpay_order_id === body.razorpay_order_id && o.customer_id === auth.sub);
     if (!order) return send(res, 404, { error: "Order not found" });
+    let providerPayment;
+    try {
+      providerPayment = await confirmCapturedPayment(
+        body.razorpay_payment_id,
+        order.razorpay_order_id,
+        order.totals?.totalPaise,
+        razorpayCreds()
+      );
+    } catch (error) {
+      const status = error.code === "PAYMENT_MISMATCH" || error.code === "PAYMENT_REFERENCE_INVALID" ? 400 : 502;
+      return send(res, status, { error: error.message || "Could not confirm payment with Razorpay." });
+    }
+    if (!providerPayment.ok) {
+      return send(res, 409, { error: "Razorpay has not confirmed capture yet. Your order will update after payment confirmation.", payment_status: providerPayment.status });
+    }
     const result = markOrderPaid(order, db, body.razorpay_payment_id);
     await writeDb(db);
-    send(res, 200, { ok: true, order: result.order, delivery: result.delivery });
+    send(res, 200, { ok: true, order: publicOrder(db, result.order), delivery: result.delivery });
   },
   "POST /api/payments/razorpay/webhook": async (req, res) => {
     const raw = await readRawBody(req);
     const signature = req.headers["x-razorpay-signature"];
-    if (env.razorpayKeySecret && env.razorpayWebhookSecret && !verifyWebhookSignature(raw, signature)) {
-      return send(res, 400, { error: "Invalid webhook signature" });
+    if (!env.razorpayWebhookSecret) {
+      return send(res, 503, { error: "Razorpay webhook secret is not configured." });
     }
-    if (env.razorpayKeySecret && !env.razorpayWebhookSecret) {
-      return send(res, 503, { error: "Webhook secret not configured" });
+    if (!verifyWebhookSignature(raw, signature)) {
+      return send(res, 400, { error: "Invalid webhook signature" });
     }
     const event = JSON.parse(raw || "{}");
     const payment = event.payload?.payment?.entity || {};
     const orderId = payment.order_id || event.payload?.order?.entity?.id || "";
     const db = await readDb();
     const order = (db.orders || []).find((item) => item.razorpay_order_id === orderId);
-    if (order && ["payment.captured", "order.paid"].includes(String(event.event || ""))) {
+    if (order && event.event === "payment.captured"
+      && String(payment.status || "").toLowerCase() === "captured"
+      && payment.captured === true
+      && Number(payment.amount) === Number(order.totals?.totalPaise || 0)
+      && String(payment.currency || "").toUpperCase() === "INR") {
       markOrderPaid(order, db, payment.id || order.razorpay_payment_id || "");
       await writeDb(db);
     }
-    if (String(event.event || "").startsWith("transfer.")) {
+    const eventName = String(event.event || "");
+    if (eventName.startsWith("transfer.")) {
       applyTransferWebhook(db, event);
       await writeDb(db);
+    } else if (["settlement.processed", "settlement.failed"].includes(eventName)) {
+      const settlement = event.payload?.settlement?.entity || {};
+      if (settlement.id) {
+        let transfers;
+        try {
+          transfers = await fetchTransfersForSettlement(settlement.id, razorpayCreds());
+        } catch (error) {
+          console.error("Could not reconcile Razorpay settlement webhook:", error.message || error);
+          return send(res, 502, { error: "Could not reconcile the Razorpay settlement. The webhook can be retried." });
+        }
+        for (const transfer of transfers) {
+          const settlementStatus = eventName === "settlement.processed"
+            ? (transfer.settlement_status || "settled")
+            : (transfer.settlement_status || "failed");
+          applyTransferWebhook(db, {
+            event: "transfer.processed",
+            payload: { transfer: { entity: { ...transfer, recipient_settlement_id: settlement.id, settlement_status: settlementStatus } } }
+          });
+        }
+        await writeDb(db);
+      }
+    } else if (eventName.startsWith("product.route.")) {
+      const product = event.payload?.merchant_product?.entity || {};
+      const linkedAccountId = String(event.account_id || product.merchant_id || "");
+      const recipient = [...(db.stores || []), ...(db.delivery_partners || [])]
+        .find((item) => String(item.payout_account_ref || "") === linkedAccountId);
+      if (recipient) {
+        try {
+          await refreshStorePayoutStatus(recipient, razorpayCreds());
+        } catch (error) {
+          console.error("Could not refresh Razorpay Route account status:", error.message || error);
+          return send(res, 502, { error: "Could not refresh the Route account status. The webhook can be retried." });
+        }
+        await writeDb(db);
+      }
     }
     send(res, 200, { ok: true });
   },
@@ -4031,7 +4458,7 @@ const routes = {
     const status = String(parsed.searchParams.get("status") || "all");
     let stores = db.stores || [];
     if (status !== "all") stores = stores.filter((s) => String(s.verification_status) === status);
-    const storeRows = storesWithProducts({ ...db, stores }).map((store) => {
+    const storeRows = storesWithProducts({ ...db, stores }, { includeBank: true }).map((store) => {
       const record = stores.find((item) => String(item.id) === String(store.id)) || {};
       return {
         ...store,
@@ -4049,20 +4476,13 @@ const routes = {
     const id = String(body.store_id || body.id || "");
     const store = (db.stores || []).find((s) => String(s.id) === id);
     if (!store) return send(res, 404, { error: "Store not found" });
-    if (store.bank && store.payout_status !== "active") {
-      try {
-        await provisionStoreBankAccount(store, { bank: store.bank, email: store.owner_email, phone: store.phone }, gate.user);
-      } catch (error) {
-        store.payout_error = String(error.message || "Payout activation failed");
-      }
-    }
     store.verification_status = "verified";
     store.verified_at = new Date().toISOString();
     store.updated_at = new Date().toISOString();
     if (body.owner_user_id) store.owner_user_id = String(body.owner_user_id);
     db.stores = upsertById(db.stores, store);
     await writeDb(db);
-    send(res, 200, { ok: true, store: publicStore(store) });
+    send(res, 200, { ok: true, store: publicStore(store, { includeBank: true }) });
   },
   "POST /api/admin/stores/reject": async (req, res) => {
     const db = await readDb();
@@ -4090,7 +4510,7 @@ const routes = {
       stores: stores.map((s) => publicStore({
         ...s,
         products: (db.products || []).filter((p) => p.store_id === s.id)
-      }))
+      }, { includeBank: true }))
     });
   },
   "GET /api/store/payouts": async (req, res, parsed) => {
@@ -4102,13 +4522,8 @@ const routes = {
     const access = requireShopAccess(req, db, storeId);
     if (access.error) return send(res, access.status, { error: access.error });
     const payouts = (db.store_payouts || [])
-      .filter((p) => String(p.store_id) === storeId)
-      .map((p) => ({
-        ...p,
-        gross_inr: Math.round(Number(p.gross_paise || 0) / 100),
-        net_inr: Math.round(Number(p.net_payable_paise || 0) / 100),
-        commission_inr: Math.round(Number(p.commission_paise || 0) / 100)
-      }));
+      .filter((p) => String(p.store_id) === storeId && p.is_simulated !== true)
+      .map((p) => payoutLedgerRecord(p, (db.stores || []).find((store) => String(store.id) === storeId)?.name || ""));
     const summary = payouts.reduce((acc, p) => {
       acc.total_net_paise += Number(p.net_payable_paise || 0);
       if (p.status === "settled") acc.settled_paise += Number(p.net_payable_paise || 0);
@@ -4118,29 +4533,168 @@ const routes = {
     send(res, 200, {
       payouts,
       summary: {
-        total_net_inr: Math.round(summary.total_net_paise / 100),
-        settled_inr: Math.round(summary.settled_paise / 100),
-        pending_inr: Math.round(summary.pending_paise / 100)
+        total_net_inr: Number((summary.total_net_paise / 100).toFixed(2)),
+        settled_inr: Number((summary.settled_paise / 100).toFixed(2)),
+        pending_inr: Number((summary.pending_paise / 100).toFixed(2))
       }
+    });
+  },
+  "GET /api/admin/delivery-partners": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAdmin(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    send(res, 200, {
+      delivery_partners: (db.delivery_partners || []).map((partner) => ({
+        ...publicStore(partner, { includeBank: true }),
+        email: partner.email || partner.owner_email || "",
+        phone: partner.phone || "",
+        is_default: partner.is_default === true
+      }))
+    });
+  },
+  "POST /api/admin/delivery-partners/bank-otp": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAdmin(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const body = await readBody(req);
+    const partnerId = String(body.delivery_partner_id || body.id || `delivery-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`);
+    if (!/^delivery-[a-zA-Z0-9-]{8,80}$/.test(partnerId)) return send(res, 400, { error: "Invalid delivery partner reference." });
+    const bankErrors = validateBankDetails(extractBankFromBody(body));
+    if (bankErrors.length) return send(res, 400, { error: bankErrors.join(". ") });
+    if (body.bank_terms_accepted !== true || body.razorpay_terms_accepted !== true) {
+      return send(res, 400, { error: "Confirm partner authorization and acceptance of Razorpay Route terms before requesting a code." });
+    }
+    const partnerIdentity = payoutContactIdentity(body);
+    if (!partnerIdentity) return send(res, 400, { error: "Enter the delivery partner's working email or mobile number so they can confirm this payout account." });
+    try {
+      const issued = await issuePayoutOtp(db, req, gate.user, partnerId, "payout_bank_change", {
+        identity: partnerIdentity,
+        identityRequiredMessage: "The delivery partner must provide a valid email or mobile number to confirm their bank account.",
+        bankFingerprint: payoutBankInputFingerprint(partnerId, body)
+      });
+      await writeDb(db);
+      send(res, 200, {
+        ok: true,
+        delivery_partner_id: partnerId,
+        challenge_id: issued.challenge_id,
+        channel: issued.identity.channel,
+        destination: issued.identity.value,
+        expires_in_seconds: 300,
+        dev_otp: issued.dev_otp,
+        message: `Enter the security code sent to ${issued.identity.value} to save this delivery partner payout account.`
+      });
+    } catch (error) {
+      send(res, error.status || 503, { error: error.message || "Could not send a security code." });
+    }
+  },
+  "POST /api/admin/delivery-partners/refresh": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAdmin(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const body = await readBody(req);
+    const partnerId = String(body.delivery_partner_id || body.id || "");
+    const partner = (db.delivery_partners || []).find((item) => String(item.id) === partnerId);
+    if (!partner) return send(res, 404, { error: "Delivery partner not found." });
+    try {
+      await refreshStorePayoutStatus(partner, razorpayCreds());
+    } catch (error) {
+      return send(res, error.code === "PAYOUT_PROVIDER_NOT_CONFIGURED" ? 503 : 502, { error: error.message || "Could not check bank verification status." });
+    }
+    db.delivery_partners = upsertById(db.delivery_partners, partner);
+    await writeDb(db);
+    send(res, 200, { ok: true, delivery_partner: { ...publicStore(partner, { includeBank: true }), is_default: partner.is_default === true } });
+  },
+  "POST /api/admin/delivery-partners/default": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAdmin(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const body = await readBody(req);
+    const partnerId = String(body.delivery_partner_id || body.id || "");
+    const selected = (db.delivery_partners || []).find((item) => String(item.id) === partnerId);
+    if (!selected) return send(res, 404, { error: "Delivery partner not found." });
+    if (selected.payout_status !== "active" || selected.bank_verification_status !== "verified" || !selected.payout_account_ref || selected.payout_mock) {
+      return send(res, 400, { error: "Only a Razorpay-verified delivery partner can receive online delivery fees." });
+    }
+    for (const partner of db.delivery_partners) partner.is_default = String(partner.id) === partnerId;
+    await writeDb(db);
+    send(res, 200, { ok: true, delivery_partner_id: partnerId });
+  },
+  "POST /api/admin/delivery-partners": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAdmin(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const body = await readBody(req);
+    const partnerId = String(body.delivery_partner_id || body.id || "");
+    if (!/^delivery-[a-zA-Z0-9-]{8,80}$/.test(partnerId)) return send(res, 400, { error: "Request a security code before saving a delivery partner." });
+    const existing = (db.delivery_partners || []).find((item) => String(item.id) === partnerId);
+    const bankErrors = validateBankDetails(extractBankFromBody(body));
+    if (bankErrors.length) return send(res, 400, { error: bankErrors.join(". ") });
+    if (body.bank_terms_accepted !== true || body.razorpay_terms_accepted !== true) {
+      return send(res, 400, { error: "Confirm partner authorization and acceptance of Razorpay Route terms before saving." });
+    }
+    const partnerIdentity = payoutContactIdentity(body);
+    if (!partnerIdentity) return send(res, 400, { error: "Enter the delivery partner's valid email or mobile number." });
+    const bankFingerprint = payoutBankInputFingerprint(partnerId, body);
+    const verified = verifyPayoutOtp(db, body.challenge_id, body.security_code, gate.user, partnerId, "payout_bank_change", bankFingerprint);
+    if (!verified.ok) {
+      await writeDb(db);
+      return send(res, 400, { error: verified.error });
+    }
+    await writeDb(db);
+    const partner = {
+      ...(existing || {}),
+      id: partnerId,
+      name: String(body.name || existing?.name || "Delivery partner").trim(),
+      owner_name: String(body.owner_name || body.beneficiary_name || existing?.owner_name || "").trim(),
+      owner_email: String(body.email || existing?.owner_email || "").trim().toLowerCase(),
+      email: String(body.email || existing?.email || "").trim().toLowerCase(),
+      phone: String(body.phone || existing?.phone || "").trim(),
+      address: String(body.address || existing?.address || "").trim(),
+      city: String(body.city || existing?.city || "").trim(),
+      state: String(body.state || existing?.state || "").trim(),
+      postal_code: String(body.postal_code || existing?.postal_code || "").trim(),
+      is_default: existing?.is_default === true,
+      verification_status: "verified",
+      recipient_type: "delivery_partner"
+    };
+    try {
+      await provisionStoreBankAccount(partner, body, gate.user);
+    } catch (error) {
+      return send(res, 400, { error: error.message || "Could not provision the delivery partner bank account." });
+    }
+    const explicitlyDefault = body.is_default === true || String(body.is_default).toLowerCase() === "true";
+    const explicitlyNotDefault = body.is_default === false || String(body.is_default).toLowerCase() === "false";
+    if (explicitlyDefault) {
+      for (const item of db.delivery_partners || []) item.is_default = false;
+      partner.is_default = true;
+    } else if (explicitlyNotDefault) {
+      if (existing?.is_default) {
+        for (const item of db.delivery_partners || []) item.is_default = false;
+      }
+      partner.is_default = false;
+    } else if (existing) {
+      partner.is_default = existing.is_default === true;
+    } else if (!(db.delivery_partners || []).some((item) => item.is_default === true)) {
+      partner.is_default = true;
+    }
+    db.delivery_partners = upsertById(db.delivery_partners, partner);
+    await writeDb(db);
+    send(res, 200, {
+      ok: true,
+      message: partner.payout_status === "active"
+        ? "Razorpay verified the delivery partner bank account."
+        : "Delivery partner saved. The account cannot receive delivery fees until Razorpay finishes bank verification.",
+      delivery_partner: { ...publicStore(partner, { includeBank: true }), is_default: partner.is_default === true }
     });
   },
   "GET /api/admin/payouts": async (req, res) => {
     const db = await readDb();
     const gate = requireAdmin(req, db);
     if (gate.error) return send(res, gate.status, { error: gate.error });
-    const payouts = (db.store_payouts || []).map((p) => {
+    const payouts = (db.store_payouts || []).filter((p) => p.is_simulated !== true).map((p) => {
       const store = (db.stores || []).find((s) => String(s.id) === String(p.store_id));
-      return {
-        ...p,
-        store_name: store?.name || p.store_name || p.store_id,
-        gross_inr: p.gross_inr ?? Math.round(Number(p.gross_paise || 0) / 100),
-        commission_inr: p.commission_inr ?? Math.round(Number(p.commission_paise || 0) / 100),
-        net_inr: p.net_inr ?? Math.round(Number(p.net_payable_paise || 0) / 100),
-        account_number_masked: p.account_number_masked || store?.bank?.account_number_masked || "XXXX-XXXX-4921",
-        bank_name: p.bank_name || store?.bank?.bank_name || "HDFC Bank Ltd",
-        ifsc_code: p.ifsc_code || store?.bank?.ifsc_code || "HDFC0000128",
-        beneficiary_name: p.beneficiary_name || store?.bank?.beneficiary_name || store?.owner_name || "Store Partner"
-      };
+      const partner = (db.delivery_partners || []).find((item) => String(item.id) === String(p.delivery_partner_id || ""));
+      return payoutLedgerRecord(p, store?.name || partner?.name || p.store_name || p.store_id);
     });
     const summary = payouts.reduce((acc, p) => {
       acc.total_gross_paise += Number(p.gross_paise || 0);
@@ -4154,179 +4708,19 @@ const routes = {
       ok: true,
       payouts,
       summary: {
-        total_gross_inr: Math.round(summary.total_gross_paise / 100),
-        platform_fee_inr: Math.round(summary.total_commission_paise / 100),
-        store_payouts_inr: Math.round(summary.total_net_paise / 100),
-        settled_inr: Math.round(summary.settled_net_paise / 100),
-        active_stores_count: (db.stores || []).length,
-        instant_route_active: true,
+        total_gross_inr: Number((summary.total_gross_paise / 100).toFixed(2)),
+        commission_inr: Number((summary.total_commission_paise / 100).toFixed(2)),
+        store_payouts_inr: Number((summary.total_net_paise / 100).toFixed(2)),
+        settled_inr: Number((summary.settled_net_paise / 100).toFixed(2)),
+        verified_stores_count: (db.stores || []).filter((store) => store.payout_status === "active" && store.bank_verification_status === "verified").length,
         commission_rate_percent: Number(env.storeCommissionBps || 1000) / 100,
-        settlement_mode: env.payoutHoldHours > 0 ? `T+${env.payoutHoldHours}h` : "T+0 Instant (< 1s)"
+        settlement_mode: env.payoutHoldHours > 0 ? `Razorpay Route, held for ${env.payoutHoldHours} hours before provider settlement` : "Razorpay Route settlement schedule"
       }
     });
   },
-  "POST /api/payments/simulate-instant-split": async (req, res) => {
-    const db = await readDb();
-    const gate = requireAdmin(req, db);
-    if (gate.error) return send(res, gate.status, { error: gate.error });
-    const body = await readBody(req);
-    const amountInr = Math.max(1, Number(body.amount_inr || body.amount || 2999));
-    const includeDelivery = body.include_delivery !== false;
-    const deliveryFeeInr = includeDelivery ? Math.round(Number(env.deliveryFeePaise || 4900) / 100) : 0;
-    const deliveryFeePaise = deliveryFeeInr * 100;
-    const grossPaise = Math.round(amountInr * 100);
-    const totalOrderPaise = grossPaise + deliveryFeePaise;
-    const totalOrderInr = amountInr + deliveryFeeInr;
-    const storeId = String(body.store_id || (db.stores && db.stores[0] ? db.stores[0].id : "s1"));
-    const store = (db.stores || []).find((s) => String(s.id) === storeId) || db.stores?.[0] || {
-      id: storeId,
-      name: "Store Partner",
-      payout_account_ref: `acc_route_${storeId}`
-    };
-
-    const commissionBps = Number(env.storeCommissionBps || 1000); // 10%
-    const commissionPaise = Math.round((grossPaise * commissionBps) / 10000);
-    const netPayablePaise = grossPaise - commissionPaise;
-    const now = new Date().toISOString();
-    const orderId = `ORD-INSTANT-${Date.now()}`;
-    const storeTransferId = `trf_rzp_${Date.now()}`;
-    const delTransferId = `trf_rzp_del_${Date.now()}`;
-
-    const storePayout = {
-      id: `payout-${Date.now()}-${store.id}`,
-      recipient_type: "store",
-      store_id: store.id,
-      store_name: store.name,
-      order_id: orderId,
-      customer_id: "usr-shopper-live",
-      customer_name: body.customer_name || "Rahul Verma",
-      payment_mode: body.payment_mode || "UPI (Instant Auto-Route)",
-      vpa: body.vpa || "rahulverma@okhdfcbank",
-      rrn: String(Math.floor(100000000000 + Math.random() * 900000000000)),
-      gross_paise: grossPaise,
-      commission_paise: commissionPaise,
-      net_payable_paise: netPayablePaise,
-      gross_inr: Math.round(grossPaise / 100),
-      commission_inr: Math.round(commissionPaise / 100),
-      net_inr: Math.round(netPayablePaise / 100),
-      status: "settled",
-      is_instant: true,
-      settlement_speed: "< 1 second (Auto-Route)",
-      razorpay_transfer_id: storeTransferId,
-      razorpay_account_id: store.payout_account_ref || `acc_route_${store.id}`,
-      bank_name: store.bank?.bank_name || "Linked Commercial Bank",
-      account_number_masked: store.bank?.account_number_masked || "XXXX-XXXX-4921",
-      ifsc_code: store.bank?.ifsc_code || "HDFC0000128",
-      beneficiary_name: store.bank?.beneficiary_name || store.owner_name || store.name,
-      settled_at: now,
-      created_at: now,
-      updated_at: now
-    };
-
-    const newPayouts = [storePayout];
-
-    // Also record Delivery Partner instant payout if delivery included
-    if (deliveryFeePaise > 0) {
-      const delPartner = (db.delivery_partners && db.delivery_partners[0]) || {
-        name: "Rapid Express Fleet",
-        payout_account_ref: "acc_route_delivery_fleet",
-        bank: { bank_name: "Kotak Mahindra Bank", account_number_masked: "XXXX-XXXX-8831", ifsc_code: "KKBK0000214", beneficiary_name: "Rapid Express Logistics Pvt Ltd" }
-      };
-      newPayouts.push({
-        id: `del-payout-${Date.now()}`,
-        recipient_type: "delivery_partner",
-        store_id: "delivery_partner",
-        store_name: delPartner.name || "Rapid Express Fleet (Delivery Partner)",
-        order_id: orderId,
-        customer_id: "usr-shopper-live",
-        customer_name: body.customer_name || "Rahul Verma",
-        payment_mode: body.payment_mode || "UPI (Instant Auto-Route)",
-        vpa: body.vpa || "rahulverma@okhdfcbank",
-        rrn: String(Math.floor(100000000000 + Math.random() * 900000000000)),
-        gross_paise: deliveryFeePaise,
-        commission_paise: 0,
-        net_payable_paise: deliveryFeePaise,
-        gross_inr: deliveryFeeInr,
-        commission_inr: 0,
-        net_inr: deliveryFeeInr,
-        status: "settled",
-        is_instant: true,
-        settlement_speed: "< 1 second (Auto-Route)",
-        razorpay_transfer_id: delTransferId,
-        razorpay_account_id: delPartner.payout_account_ref || "acc_route_delivery_fleet",
-        bank_name: delPartner.bank?.bank_name || "Kotak Mahindra Bank",
-        account_number_masked: delPartner.bank?.account_number_masked || "XXXX-XXXX-8831",
-        ifsc_code: delPartner.bank?.ifsc_code || "KKBK0000214",
-        beneficiary_name: delPartner.bank?.beneficiary_name || "Rapid Express Logistics Pvt Ltd",
-        settled_at: now,
-        created_at: now,
-        updated_at: now
-      });
-    }
-
-    db.store_payouts = [...newPayouts, ...(db.store_payouts || [])];
-
-    const simOrder = {
-      id: orderId,
-      customer_id: "usr-shopper-live",
-      customer_name: body.customer_name || "Rahul Verma",
-      order_type: "delivery",
-      status: "paid",
-      payment_status: "paid",
-      payment_method: body.payment_mode || "Razorpay UPI",
-      razorpay_order_id: `order_sim_${Date.now()}`,
-      razorpay_payment_id: `pay_sim_${Date.now()}`,
-      totals: {
-        subtotalPaise: grossPaise,
-        platformFeePaise: commissionPaise,
-        deliveryFeePaise: deliveryFeePaise,
-        taxPaise: 0,
-        totalPaise: totalOrderPaise
-      },
-      payout_splits: [{
-        store_id: store.id,
-        gross_paise: grossPaise,
-        commission_paise: commissionPaise,
-        net_payable_paise: netPayablePaise
-      }],
-      delivery_payout: deliveryFeePaise > 0 ? {
-        account: "acc_route_delivery_fleet",
-        amount_inr: deliveryFeeInr
-      } : null,
-      items: [{
-        store_id: store.id,
-        store_name: store.name,
-        name: body.item_name || "Store Item Purchase",
-        qty: 1,
-        line_total_paise: grossPaise
-      }],
-      created_at: now,
-      paid_at: now
-    };
-    db.orders = [simOrder, ...(db.orders || [])];
-
-    await writeDb(db);
-    send(res, 200, {
-      ok: true,
-      message: "Customer payment captured: Platform fee retained, store net payout transferred, and delivery fee routed to delivery partner in < 1 second",
-      order_id: orderId,
-      split: {
-        total_customer_paid_inr: totalOrderInr,
-        item_subtotal_inr: Math.round(grossPaise / 100),
-        platform_fee_inr: Math.round(commissionPaise / 100),
-        platform_fee_percent: commissionBps / 100,
-        store_payout_inr: Math.round(netPayablePaise / 100),
-        store_name: store.name,
-        delivery_fee_inr: deliveryFeeInr,
-        delivery_partner: "Rapid Express Hyperlocal Fleet",
-        route_status: "3-Way Instant Auto-Split Settled (< 1s)"
-      },
-      store_payout: storePayout,
-      delivery_payout: newPayouts[1] || null
-    });
-    return;
-  },
-  "POST /api/images/process": async (req, res) => {
+  "POST /api/payments/simulate-instant-split": async (_req, res) => {
+    send(res, 410, { error: "Payment simulation is retired. Test transfers through Razorpay test mode." });
+  },  "POST /api/images/process": async (req, res) => {
     const body = await readBody(req);
     const dataUrl = body.data_url || body.dataUrl;
     if (!dataUrl) return send(res, 400, { error: "data_url is required" });
@@ -4409,7 +4803,7 @@ const routes = {
     const db = await readDb();
     const gate = requireAdmin(req, db);
     if (gate.error) return send(res, gate.status, { error: gate.error });
-    const orders = (db.orders || []).map((order) => publicOrder(db, order));
+    const orders = (db.orders || []).map((order) => publicOrder(db, order, { includePayout: true }));
     send(res, 200, { orders });
   },
 

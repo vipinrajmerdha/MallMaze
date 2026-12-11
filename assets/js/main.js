@@ -1720,11 +1720,20 @@ async function startRazorpayCheckoutFromCart() {
     throw new Error('Please save delivery details first.');
   }
 
-  const payload = await window.MM_API.createRazorpayOrder({
+  const savedCoupon = (() => { try { return JSON.parse(localStorage.getItem('mm_coupons') || '{}'); } catch { return {}; } })();
+  const checkoutBody = {
     items,
+    coupon_code: String(savedCoupon.code || ''),
     city: state.location || '',
     delivery: { name: delivery.name, phone: delivery.phone, address: delivery.address }
-  });
+  };
+  const quote = await window.MM_API.quoteCheckout(checkoutBody);
+  const payload = await window.MM_API.createRazorpayOrder(checkoutBody);
+  const quoteKeys = ['subtotalPaise', 'platformFeePaise', 'deliveryFeePaise', 'taxPaise', 'couponDiscountPaise', 'totalPaise'];
+  if (quoteKeys.some((key) => Number(quote.totals?.[key] || 0) !== Number(payload.order?.totals?.[key] || 0))) {
+    renderCart();
+    throw new Error('The current store prices changed while checkout was starting. Review the updated cart total and try again.');
+  }
 
   if (payload.mock) {
     const order = {
@@ -2933,12 +2942,6 @@ function renderCart() {
   }
   const total = state.cart.reduce((s, i) => s + i.price * (i.quantity || 1), 0);
   const cartDisplayItems = state.cart.map((item, index) => ({ item, index })).sort((a, b) => String(a.item.storeId || '').localeCompare(String(b.item.storeId || '')) || String(a.item.storeName || '').localeCompare(String(b.item.storeName || '')));
-  const speedKey = 'mm_delivery_speed';
-  const currentSpeed = (() => { try { return localStorage.getItem(speedKey) || 'zepto_flash'; } catch { return 'zepto_flash'; } })();
-  const deliveryFee = total ? (currentSpeed === 'zepto_flash' ? 29 : (currentSpeed === 'rapid_hyperlocal' ? 39 : (total > 499 ? 0 : 45))) : 0;
-  const platformFee = total ? 29 : 0;
-  const gst = Math.round((total + deliveryFee + platformFee) * 0.18);
-  const grand = total + deliveryFee + platformFee + gst;
   const couponsKey = 'mm_coupons';
   const coupon = (() => { try { return JSON.parse(localStorage.getItem(couponsKey) || '{}'); } catch { return {}; } })();
   const available = [
@@ -2955,15 +2958,10 @@ function renderCart() {
     const c = available.find((x) => x.code === code) || null;
     if (!c) return { code: '', off: 0, err: 'This offer is no longer available.' };
     if (total < c.min) return { code: '', off: 0, err: `Add ${money(c.min - total)} more to unlock ${c.code}.` };
-    if (c.flat != null) return { code: c.code, off: Number(c.flat || 0) };
-    if (c.pct != null) return { code: c.code, off: Math.min(Number(c.cap || 999999), Math.round((grand * Number(c.pct || 0)) / 100)) };
     return { code: c.code, off: 0 };
   };
   const applied = coupon?.code ? applyCoupon(String(coupon.code)) : { code: '', off: 0 };
-  const payable = Math.max(0, grand - Number(applied.off || 0));
 
-  const payKey = 'mm_payment_method';
-  const payMethod = (() => { try { return String(localStorage.getItem(payKey) || 'upi'); } catch { return 'upi'; } })();
   container.innerHTML = `
     <div class="mm-cart-progress mb-6 rounded-2xl border border-border bg-card p-4 shadow-card">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -3037,43 +3035,8 @@ function renderCart() {
             </div>
           </form>
           <div class="mt-4 pt-3 border-t border-border">
-            <p class="text-xs font-bold text-slate-800 uppercase tracking-wide mb-2 flex items-center gap-1.5">
-              <span>⚡</span> Choose Delivery Speed:
-            </p>
-            <div class="grid grid-cols-1 gap-2" id="cart-speed-picker">
-              <label class="flex items-center justify-between p-2.5 rounded-xl border cursor-pointer ${currentSpeed === 'zepto_flash' ? 'border-emerald-500 bg-emerald-50/70 shadow-sm ring-1 ring-emerald-400' : 'border-border bg-card hover:bg-muted/40'}">
-                <div class="flex items-center gap-2.5">
-                  <input type="radio" name="delivery_speed" value="zepto_flash" ${currentSpeed === 'zepto_flash' ? 'checked' : ''} onchange="localStorage.setItem('mm_delivery_speed', 'zepto_flash'); renderCart();" class="accent-emerald-600">
-                  <div>
-                    <div class="text-xs font-bold text-slate-900 flex items-center gap-1">Express Delivery <span class="bg-emerald-100 text-emerald-800 text-[10px] px-1.5 py-0.5 rounded-full font-bold">Fastest</span></div>
-                    <div class="text-[11px] text-slate-500">Priority delivery from a nearby store</div>
-                  </div>
-                </div>
-                <div class="text-xs font-extrabold text-emerald-700">₹29</div>
-              </label>
-
-              <label class="flex items-center justify-between p-2.5 rounded-xl border cursor-pointer ${currentSpeed === 'rapid_hyperlocal' ? 'border-sky-500 bg-sky-50/70 shadow-sm ring-1 ring-sky-400' : 'border-border bg-card hover:bg-muted/40'}">
-                <div class="flex items-center gap-2.5">
-                  <input type="radio" name="delivery_speed" value="rapid_hyperlocal" ${currentSpeed === 'rapid_hyperlocal' ? 'checked' : ''} onchange="localStorage.setItem('mm_delivery_speed', 'rapid_hyperlocal'); renderCart();" class="accent-sky-600">
-                  <div>
-                    <div class="text-xs font-bold text-slate-900">Priority Local Delivery</div>
-                    <div class="text-[11px] text-slate-500">Tracked delivery from a nearby store</div>
-                  </div>
-                </div>
-                <div class="text-xs font-extrabold text-sky-700">₹39</div>
-              </label>
-
-              <label class="flex items-center justify-between p-2.5 rounded-xl border cursor-pointer ${currentSpeed === 'standard_surface' ? 'border-indigo-500 bg-indigo-50/70 shadow-sm ring-1 ring-indigo-400' : 'border-border bg-card hover:bg-muted/40'}">
-                <div class="flex items-center gap-2.5">
-                  <input type="radio" name="delivery_speed" value="standard_surface" ${currentSpeed === 'standard_surface' ? 'checked' : ''} onchange="localStorage.setItem('mm_delivery_speed', 'standard_surface'); renderCart();" class="accent-indigo-600">
-                  <div>
-                    <div class="text-xs font-bold text-slate-900">Standard Delivery</div>
-                    <div class="text-[11px] text-slate-500">Tracked delivery to your address</div>
-                  </div>
-                </div>
-                <div class="text-xs font-extrabold text-indigo-700">${total > 499 ? '<span class="text-emerald-600">FREE</span>' : '₹45'}</div>
-              </label>
-            </div>
+            <p class="text-xs font-bold text-slate-800 uppercase tracking-wide">Local tracked delivery</p>
+            <p class="mt-1 text-xs leading-5 text-slate-600">The delivery partner and exact delivery fee are confirmed from MallMaze checkout settings and shown in the total above.</p>
           </div>
         </div>
         <div class="mm-cart-coupon border rounded-lg p-4">
@@ -3099,40 +3062,24 @@ function renderCart() {
           </div>
         </div>
         <div class="mm-cart-summary border rounded-lg p-4">
-          <p>Subtotal: ${money(total)}</p>
-          <p>Delivery fee: ${money(deliveryFee)}</p>
-          <p>Platform fee: ${money(platformFee)}</p>
-          <p>Taxes: ${money(gst)}</p>
-          ${applied?.code ? `<p>Coupon (${escapeHtml(applied.code)}): <b>- ${money(applied.off || 0)}</b></p>` : ''}
-          <p class="mm-cart-total font-bold">Total: ${money(payable)}</p>
+          <p class="flex justify-between gap-3"><span>Subtotal</span><strong id="cart-quote-subtotal">Checking current prices…</strong></p>
+          <p class="flex justify-between gap-3"><span>Delivery fee</span><strong id="cart-quote-delivery">—</strong></p>
+          <p class="flex justify-between gap-3"><span>Platform fee</span><strong id="cart-quote-platform">—</strong></p>
+          <p class="flex justify-between gap-3"><span>Taxes</span><strong id="cart-quote-tax">—</strong></p>
+          <p id="cart-quote-coupon-row" class="flex justify-between gap-3 text-emerald-700" hidden><span>Coupon discount</span><strong id="cart-quote-coupon">—</strong></p>
+          <p class="mm-cart-total flex justify-between gap-3 font-bold"><span>Total</span><strong id="cart-quote-total">—</strong></p>
+          <p id="cart-quote-status" class="mt-2 text-xs text-muted-foreground" role="status" aria-live="polite">MallMaze will confirm the exact store price and fees before payment.</p>
           <div class="mt-3 rounded-xl border border-border bg-card p-3">
             <p class="text-sm font-extrabold">Payment method</p>
-            <div class="mt-2 grid gap-2 text-sm">
-              <label class="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 hover:bg-muted">
-                <span class="font-semibold">UPI</span>
-                <input type="radio" name="mm-pay" value="upi" ${payMethod === 'upi' ? 'checked' : ''} />
-              </label>
-              <label class="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 hover:bg-muted">
-                <span class="font-semibold">Card</span>
-                <input type="radio" name="mm-pay" value="card" ${payMethod === 'card' ? 'checked' : ''} />
-              </label>
-              <label class="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 hover:bg-muted">
-                <span class="font-semibold">Cash on Delivery</span>
-                <input type="radio" name="mm-pay" value="cod" ${payMethod === 'cod' ? 'checked' : ''} />
-              </label>
-            </div>
-            <p class="mt-2 text-xs text-muted-foreground">Online payments are processed securely. Your delivery details are saved before checkout.</p>
+            <p class="mt-2 text-sm font-semibold text-slate-800">Pay online with UPI, card, or netbanking through Razorpay.</p>
+            <p class="mt-1 text-xs text-muted-foreground">Your payment is confirmed before MallMaze records the order or starts partner transfers.</p>
           </div>
-          <button id="checkout-btn" class="mt-3 w-full mm-action mm-action-primary">Proceed to Checkout</button>
+          <button id="checkout-btn" class="mt-3 w-full mm-action mm-action-primary" disabled>Checking live total…</button>
           <p class="text-xs text-muted-foreground mt-2">Address is required for real delivery creation.</p>
         </div>
       </div>
     </div>
   `;
-  container.querySelectorAll('input[name="mm-pay"]').forEach((r) => r.addEventListener('change', () => {
-    const v = String(container.querySelector('input[name="mm-pay"]:checked')?.value || 'upi');
-    try { localStorage.setItem(payKey, v); } catch { }
-  }));
   const savedKey = 'mm_saved_for_later';
   const readSaved = () => { try { return JSON.parse(localStorage.getItem(savedKey) || '[]'); } catch { return []; } };
   const writeSaved = (v) => { try { localStorage.setItem(savedKey, JSON.stringify(v.slice(0, 40))); } catch { } };
@@ -3250,20 +3197,65 @@ function renderCart() {
   el('checkout-btn')?.addEventListener('click', () => {
     if (!requireApiLogin()) return;
     if (!saveDeliveryFromForm()) return;
-    if (window.MM_API?.hasApi?.()) {
-      startRazorpayCheckoutFromCart().catch((e) => toast(e.message || String(e), { type: 'bad', title: 'Checkout' }));
+    if (!window.MM_API?.hasApi?.()) {
+      toast('Secure checkout is unavailable because MallMaze could not connect to its payment server.', { type: 'bad', title: 'Checkout' });
       return;
     }
-
-    const order = { id: `ORD-${Date.now()}`, date: new Date().toISOString(), total: payable, status: 'processing', trackingId: `TRK-${Math.random().toString(36).slice(2, 9).toUpperCase()}`, paymentMethod: 'local-demo', items: state.cart.map((x) => ({ ...x })) };
-    state.orders.unshift(order);
-    state.cart = [];
-    const earn = Math.floor(grand * 0.05);
-    state.rewards.earned += earn;
-    state.rewards.total += earn;
-    persist();
-    window.location.href = 'checkout-success.html';
+    const button = el('checkout-btn');
+    if (button?.dataset.processing === 'true') return;
+    if (button) { button.dataset.processing = 'true'; button.disabled = true; button.textContent = 'Opening secure payment…'; }
+    startRazorpayCheckoutFromCart()
+      .catch((e) => toast(e.message || String(e), { type: 'bad', title: 'Checkout' }))
+      .finally(() => {
+        if (!button || !document.contains(button)) return;
+        delete button.dataset.processing;
+        button.disabled = false;
+        const totalText = el('cart-quote-total')?.textContent || '';
+        button.textContent = totalText && totalText !== '—' ? `Proceed to payment · ${totalText}` : 'Retry total check';
+      });
   });
+
+  const quoteButton = el('checkout-btn');
+  const quoteStatus = el('cart-quote-status');
+  const quoteToken = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  container.dataset.cartQuoteToken = quoteToken;
+  if (!window.MM_API?.hasApi?.()) {
+    if (quoteStatus) quoteStatus.textContent = 'Secure checkout is unavailable while the payment server is disconnected.';
+    if (quoteButton) { quoteButton.disabled = true; quoteButton.textContent = 'Checkout unavailable'; }
+  } else if (!window.MM_API?.token?.()) {
+    if (quoteStatus) quoteStatus.textContent = 'Sign in to confirm current store prices, fees, and the exact checkout total.';
+    if (quoteButton) { quoteButton.disabled = false; quoteButton.textContent = 'Sign in to checkout'; }
+  } else {
+    (async () => {
+      try {
+        const catalog = new Map((window.appData?.products || []).map((product) => [String(product.id), product]));
+        const items = state.cart.map((item) => {
+          const product = catalog.get(String(item.id));
+          return {
+            product_id: item.id,
+            qty: Number(item.quantity || 1),
+            store_id: String(item.storeId || item.store_id || product?.storeId || product?.store_id || '')
+          };
+        });
+        const quote = await window.MM_API.quoteCheckout({ items, coupon_code: String(coupon?.code || '') });
+        if (container.dataset.cartQuoteToken !== quoteToken) return;
+        const totals = quote.totals || {};
+        el('cart-quote-subtotal').textContent = money(Number(totals.subtotalPaise || 0) / 100);
+        el('cart-quote-delivery').textContent = money(Number(totals.deliveryFeePaise || 0) / 100);
+        el('cart-quote-platform').textContent = money(Number(totals.platformFeePaise || 0) / 100);
+        el('cart-quote-tax').textContent = money(Number(totals.taxPaise || 0) / 100);
+        el('cart-quote-coupon').textContent = `− ${money(Number(totals.couponDiscountPaise || 0) / 100)}`;
+        el('cart-quote-coupon-row').hidden = Number(totals.couponDiscountPaise || 0) <= 0;
+        el('cart-quote-total').textContent = money(Number(totals.totalPaise || 0) / 100);
+        if (quoteStatus) quoteStatus.textContent = 'Exact total from current store prices. MallMaze will recheck it before payment.';
+        if (quoteButton) { quoteButton.disabled = false; quoteButton.textContent = `Proceed to payment · ${money(Number(totals.totalPaise || 0) / 100)}`; }
+      } catch (error) {
+        if (container.dataset.cartQuoteToken !== quoteToken) return;
+        if (quoteStatus) quoteStatus.textContent = error.message || 'Could not confirm the checkout total. Refresh the cart and try again.';
+        if (quoteButton) { quoteButton.disabled = false; quoteButton.textContent = 'Retry total check'; }
+      }
+    })();
+  }
 
   container.querySelectorAll('[data-coupon]').forEach((b) => b.addEventListener('click', () => {
     const code = String(b.getAttribute('data-coupon') || '');
@@ -6556,6 +6548,7 @@ async function renderStoreDashboardApi(data) {
             <div class="mm-status-row">
               <span class="mm-status-pill ${verifyClass}">Store: ${escapeHtml(selectedStore.verification_status || 'pending')}</span>
               <span class="mm-status-pill ${payoutClass}">Payouts: ${escapeHtml(selectedStore.payout_status || 'pending')}</span>
+                <span class="mm-status-pill ${selectedStore.bank_verification_status === 'verified' ? 'payout-active' : 'payout-pending'}">Bank check: ${escapeHtml(selectedStore.bank_verification_status || 'pending')}</span>
               ${selectedStore.bank?.account_number_masked ? `<span class="mm-status-pill payout-active">${escapeHtml(selectedStore.bank.account_number_masked)}</span>` : ''}
             </div>
           ` : ''}
@@ -7021,6 +7014,7 @@ async function renderStoreDashboardApi(data) {
                 </div>
               </div>
               <div class="mm-dash-card-body">
+                ${selectedStore.payout_ready ? '<p class="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">Razorpay verified this payout account and the store is approved. Eligible online orders can be transferred.</p>' : `<div class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3"><p class="text-sm leading-5 text-amber-950">${escapeHtml(selectedStore.payout_error || (selectedStore.bank_verification_status === 'verified' ? 'Razorpay verified the bank account. Online checkout stays paused until store approval is complete.' : 'Bank verification is pending. Razorpay bank verification can take 10–15 minutes. Online checkout remains paused until both bank verification and store approval are complete.'))}</p>${selectedStore.bank_verification_status === 'verified' ? '' : '<button id="owner-bank-refresh" type="button" class="mm-action mm-action-sm mm-action-outline">Check bank status</button>'}</div>`}
                 <div class="mm-payout-summary">
                   <div class="mm-payout-stat settled"><span>Settled</span><strong>${money(payoutData?.summary?.settled_inr ?? 0)}</strong></div>
                   <div class="mm-payout-stat pending"><span>Pending</span><strong>${money(payoutData?.summary?.pending_inr ?? 0)}</strong></div>
@@ -7034,18 +7028,21 @@ async function renderStoreDashboardApi(data) {
                     </table>
                   ` : `<p class="mm-payout-empty">No payouts yet. They appear after customers pay for your products.</p>`}
                 </div>
-                ${isPlatformAdmin ? `<details class="rounded-xl border border-slate-200 bg-slate-50 p-3"><summary class="cursor-pointer text-sm font-bold text-slate-700">Manage this store's payout account (optional)</summary><p class="mt-2 text-xs leading-5 text-slate-600">Administrator access does not require bank details. Only open this if you are updating the selected store's payout account on its owner's behalf.</p>` : ''}
-                <form id="owner-bank-form" class="mm-bank-update">
+                ${isPlatformAdmin ? '<p class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-700">Only this store’s owner can change its payout bank account. The owner must sign in and confirm the details using their verified MallMaze contact. Admins can review verification status here.</p>' : `<form id="owner-bank-form" class="mm-bank-update">
                   <p class="mm-bank-update-title">Update bank details</p>
+                  <p class="text-xs leading-5 text-slate-600">We send a one-time security code to your verified MallMaze contact before accepting a bank change. The full account number is sent to Razorpay for bank verification and is not retained by MallMaze.</p>
                   <label class="mm-field"><span class="mm-field-label">Account holder</span><input id="owner-bank-beneficiary" required class="mm-input" value="${escapeHtml(selectedStore.bank?.beneficiary_name || '')}" /></label>
-                  <label class="mm-field"><span class="mm-field-label">Account number</span><input id="owner-bank-account" required class="mm-input" placeholder="Enter full account number" /></label>
+                  <label class="mm-field"><span class="mm-field-label">Account number</span><input id="owner-bank-account" required type="password" autocomplete="off" inputmode="numeric" class="mm-input" placeholder="Enter full account number" /></label>
                   <div class="mm-form-grid cols-2">
                     <label class="mm-field"><span class="mm-field-label">IFSC</span><input id="owner-bank-ifsc" required class="mm-input uppercase" value="${escapeHtml(selectedStore.bank?.ifsc_code || '')}" /></label>
                     <label class="mm-field"><span class="mm-field-label">Type</span><select id="owner-bank-type" class="mm-select"><option value="current" ${selectedStore.bank?.account_type === 'current' ? 'selected' : ''}>Current</option><option value="savings" ${selectedStore.bank?.account_type === 'savings' ? 'selected' : ''}>Savings</option></select></label>
                   </div>
-                  <button type="submit" class="mm-form-submit">Save &amp; re-activate payouts</button>
-                </form>
-                ${isPlatformAdmin ? '</details>' : ''}
+                  <label class="mm-field mt-2"><span class="mm-field-label">Business PAN</span><span class="mm-field-hint">Re-enter if required for this business account.</span><input id="owner-bank-pan" class="mm-input uppercase" maxlength="10" autocomplete="off" placeholder="ABCDE1234F" /></label>
+                  <label class="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-700"><input id="owner-bank-authorized" type="checkbox" required class="mt-1" /><span>I am the account holder or legally authorized to submit this payout bank account, and I confirm these details are accurate.</span></label>
+                  <label class="mt-2 flex items-start gap-2 text-xs leading-5 text-slate-700"><input id="owner-razorpay-terms" type="checkbox" required class="mt-1" /><span>I accept the <a href="https://razorpay.com/oauth-tncs/" target="_blank" rel="noopener noreferrer" class="font-bold text-blue-700 underline">Razorpay Route terms</a> for this linked payout account.</span></label>
+                  <div id="owner-bank-otp-panel" class="hidden mt-3 rounded-xl border border-blue-200 bg-blue-50 p-3" aria-live="polite"><p id="owner-bank-otp-message" class="text-sm leading-5 text-blue-950"></p><label class="mm-field mt-3"><span class="mm-field-label">Security code</span><input id="owner-bank-otp" class="mm-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" /></label><button id="owner-bank-otp-resend" type="button" class="mt-2 text-sm font-bold text-blue-800 underline">Send a new code</button></div>
+                  <button type="submit" class="mm-form-submit">Verify before changing bank</button>
+                </form>`}
               </div>
             </section>
             ` : ''}
@@ -7320,20 +7317,63 @@ async function renderStoreDashboardApi(data) {
   };
   window.MM_Media?.bindCameraUpload('owner-product-camera', 'owner-product-preview', onImageReady);
   window.MM_Media?.bindCameraUpload('owner-product-file', 'owner-product-preview', onImageReady);
+  let bankChangeOtp = null;
+  const readOwnerBankPayload = () => ({
+    beneficiary_name: el('owner-bank-beneficiary')?.value,
+    account_number: el('owner-bank-account')?.value,
+    ifsc_code: el('owner-bank-ifsc')?.value,
+    account_type: el('owner-bank-type')?.value,
+    pan: el('owner-bank-pan')?.value,
+    bank_terms_accepted: el('owner-bank-authorized')?.checked === true,
+    razorpay_terms_accepted: el('owner-razorpay-terms')?.checked === true
+  });
+  const requestOwnerBankChangeOtp = async () => {
+    const result = await window.MM_API.requestStoreBankChangeOtp({ store_id: selectedStore.id, ...readOwnerBankPayload() });
+    bankChangeOtp = result;
+    const panel = el('owner-bank-otp-panel');
+    panel?.classList.remove('hidden');
+    if (el('owner-bank-otp-message')) el('owner-bank-otp-message').textContent = result.message || `A security code was sent to ${result.destination}. It expires in 5 minutes.`;
+    el('owner-bank-otp')?.focus();
+    return result;
+  };
+  el('owner-bank-otp-resend')?.addEventListener('click', async () => {
+    try {
+      const result = await requestOwnerBankChangeOtp();
+      toast(result.message || 'Security code sent.', { type: 'ok', title: 'Payout bank verification' });
+    } catch (error) { toast(error.message || String(error), { type: 'bad', title: 'Payout bank verification' }); }
+  });
+  el('owner-bank-refresh')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    if (button) { button.disabled = true; button.textContent = 'Checking…'; }
+    try {
+      const result = await window.MM_API.refreshStoreBankVerification({ store_id: selectedStore.id });
+      toast(result.store?.payout_ready ? 'Razorpay verified this payout bank account.' : 'Razorpay has not completed bank verification yet.', { type: result.store?.payout_ready ? 'ok' : 'bad', title: 'Bank status' });
+      window.location.reload();
+    } catch (error) {
+      toast(error.message || String(error), { type: 'bad', title: 'Bank status' });
+      if (button) { button.disabled = false; button.textContent = 'Check bank status'; }
+    }
+  });
   el('owner-bank-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!selectedStore) return;
     try {
-      await window.MM_API.updateStoreBankDetails({
+      if (!bankChangeOtp) {
+        const result = await requestOwnerBankChangeOtp();
+        toast(result.message || 'Enter the code sent to your verified contact.', { type: 'ok', title: 'Payout bank verification' });
+        return;
+      }
+      const result = await window.MM_API.updateStoreBankDetails({
         store_id: selectedStore.id,
-        beneficiary_name: el('owner-bank-beneficiary')?.value,
-        account_number: el('owner-bank-account')?.value,
-        ifsc_code: el('owner-bank-ifsc')?.value,
-        account_type: el('owner-bank-type')?.value
+        challenge_id: bankChangeOtp.challenge_id,
+        security_code: el('owner-bank-otp')?.value,
+        ...readOwnerBankPayload()
       });
-      toast('Bank details updated. Payout account re-provisioned.', { type: 'ok', title: 'Payouts' });
+      bankChangeOtp = null;
+      toast(result.message || 'Bank details submitted for Razorpay verification.', { type: 'ok', title: 'Payouts' });
       setTimeout(() => window.location.reload(), 600);
     } catch (error) {
+      if (!/incorrect security code/i.test(error.message || '')) bankChangeOtp = null;
       toast(error.message || String(error), { type: 'bad', title: 'Payouts' });
     }
   });
