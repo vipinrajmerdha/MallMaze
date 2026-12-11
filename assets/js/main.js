@@ -3392,7 +3392,10 @@ function renderLogin() {
   const hasPortalAccess = (user) => {
     const role = String(user?.role || '').toLowerCase();
     if (requiresAdminPortal) return role === 'admin';
-    if (requiresShopPortal) return ['admin', 'shop', 'shop_owner', 'merchant'].includes(role);
+    // A signed-in shopper may start merchant onboarding. safeRedirectTarget
+    // routes an unregistered account to register-store.html; the POS itself
+    // remains protected by auth-guard.js and server-side role checks.
+    if (requiresShopPortal) return ['admin', 'shop', 'shop_owner', 'merchant'].includes(role) || (loginRole === 'shop' && role === 'user');
     return true;
   };
 

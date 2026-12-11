@@ -25,7 +25,7 @@ services:
       - key: ALLOW_DEMO_LOGIN
         value: "false"
       - key: ADMIN_EMAILS
-        sync: false
+        value: vipinrajmerdha@gmail.com
       - key: RESEND_API_KEY
         sync: false
       - key: OTP_EMAIL_FROM
