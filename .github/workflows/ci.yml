@@ -32,7 +32,7 @@ jobs:
         run: npm test
 
       - name: Build Docker image
-        run: docker build -t mallmaze-backend:ci .
+        run: docker build -f ../Dockerfile -t mallmaze-backend:ci ..
 
       - name: Scan Docker image for vulnerabilities
         # v0.35.0 is an official known-safe release; pin its immutable commit.
