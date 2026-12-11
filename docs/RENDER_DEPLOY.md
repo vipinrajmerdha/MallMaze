@@ -49,6 +49,8 @@ Do **not** set `PGSSLMODE=disable` on Render — Postgres requires SSL (default 
 
 MallMaze verifies Google ID tokens on the backend and uses the verified email to link or create an account. This uses Google Identity Services; no Gmail API or client secret is needed. Username/password registration works without an email sender, but the email address is unverified until OTP delivery is configured. Use the username to sign in until then; password recovery depends on the email sender.
 
+Google sign-in also works for administrators whose verified Google email is listed in `ADMIN_EMAILS`. Other Google accounts cannot gain administrator access. Password-based administrator sign-in remains restricted to email OTP.
+
 Production sessions use Secure, HttpOnly, same-site cookies. Auth mutations require the configured site origin, cookie-authenticated mutations also verify the origin, Google sign-in uses a short-lived one-time nonce, and the service worker does not cache `/api/` responses.
 
 ## Database

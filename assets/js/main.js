@@ -3456,8 +3456,8 @@ function renderLogin() {
       renderNavbar();
       const portalName = requiresAdminPortal ? 'Admin Console' : 'POS Portal';
       const accessHint = requiresAdminPortal
-        ? 'Confirm this email is in ADMIN_EMAILS on the mallmaze-5xfi Render service, deploy that setting, then sign in here with email OTP.'
-        : 'If this is your admin account, confirm its email is in ADMIN_EMAILS on the mallmaze-5xfi Render service and sign in with email OTP. Otherwise, use an account that already has Store Partner access.';
+        ? 'Use Google sign-in with a verified email listed in ADMIN_EMAILS, or use email OTP if delivery is configured.'
+        : 'If this should be your admin account, use Google sign-in with its verified email listed in ADMIN_EMAILS, or use email OTP if delivery is configured. Otherwise, sign in with an account that already has Store Partner access.';
       showServerError(`You signed in, but the server still identifies this account as a Shopper. ${portalName} access was not granted, so MallMaze has kept you out of store registration. ${accessHint}`);
       return;
     }
@@ -4172,7 +4172,7 @@ function renderLogin() {
   let googleNonce = '';
 
   const syncGoogleSignInVisibility = () => {
-    if (googleSignInWrap) googleSignInWrap.hidden = !googleClientId || requiresAdminPortal;
+    if (googleSignInWrap) googleSignInWrap.hidden = !googleClientId;
   };
   const syncSignupVisibility = () => {
     if (showSignupBtn) showSignupBtn.hidden = requiresAdminPortal;
@@ -4756,7 +4756,7 @@ function renderLogin() {
       return;
     }
     if (requiresAdminPortal) {
-      showServerError('Administrator accounts must sign in with email OTP.');
+      showServerError('Administrator accounts must use Google with a verified email listed in ADMIN_EMAILS or email OTP.');
       return;
     }
     if (signupSubmitBtn) signupSubmitBtn.disabled = true;
@@ -7746,7 +7746,7 @@ async function renderAdminDashboardApi(data) {
       renderAdminDashboardApi(data);
     }));
   } catch {
-    container.innerHTML = `<div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm">Admin login required. OTP login with <b>admin@mallmaze.in</b> (dev OTP shown in network response).</div>`;
+    container.innerHTML = `<div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm">Admin sign-in required. Use Google with a verified email listed in <code>ADMIN_EMAILS</code>, or email OTP if delivery is configured.</div>`;
   }
 }
 

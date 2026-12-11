@@ -2297,7 +2297,7 @@ const routes = {
     }
     const identity = { channel: "email", value: email };
     if (isConfiguredAdmin(identity)) {
-      return send(res, 403, { error: "Administrator accounts must sign in with email OTP." });
+      return send(res, 403, { error: "Administrator accounts must use an authorized sign-in method." });
     }
 
     return withDbLock(async () => {
@@ -2951,7 +2951,7 @@ const routes = {
       }
 
       if (String(existing.role || "").toLowerCase() === "admin") {
-        return send(res, 403, { error: "Administrator sign-in requires email OTP." });
+        return send(res, 403, { error: "Administrator password sign-in is disabled. Use allowlisted Google sign-in or email OTP." });
       }
 
       const requestedPortal = String(body.portal || body.role || "").toLowerCase();
@@ -2999,9 +2999,10 @@ const routes = {
       db.google_auth_nonces.splice(nonceIndex, 1);
       const nowIso = new Date().toISOString();
       let user = findUserByIdentity(db.users, identity);
-      if (isConfiguredAdmin(identity) || String(user?.role || "").toLowerCase() === "admin" || requestedPortal === "admin") {
+      const isAllowlistedAdmin = isConfiguredAdmin(identity);
+      if (!isAllowlistedAdmin && (String(user?.role || "").toLowerCase() === "admin" || requestedPortal === "admin")) {
         await writeDb(db);
-        return send(res, 403, { error: "Administrator sign-in requires email OTP." });
+        return send(res, 403, { error: "This Google account is not authorized for Administrator access." });
       }
       if (user?.google_sub && user.google_sub !== String(googleProfile.sub || "")) {
         await writeDb(db);
@@ -3017,11 +3018,12 @@ const routes = {
           id: `usr-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
           name: String(googleProfile.name || "").trim().slice(0, 80) || googleProfile.email.split("@")[0],
           email: googleProfile.email,
-          role: "user",
+          role: isAllowlistedAdmin ? "admin" : "user",
           token_version: 1,
           created_at: nowIso
         };
       }
+      if (isAllowlistedAdmin) user.role = "admin";
       user.email = googleProfile.email;
       user.email_verified_at = user.email_verified_at || nowIso;
       user.google_sub = String(googleProfile.sub || "");
