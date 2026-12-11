@@ -45,7 +45,9 @@ function loadEnvFile(envPath) {
 
 loadEnvFile(path.join(ROOT, ".env"));
 
-const IS_PRODUCTION = String(process.env.NODE_ENV || "").toLowerCase() === "production";
+const IS_RENDER = String(process.env.RENDER || "").toLowerCase() === "true"
+  || Boolean(String(process.env.RENDER_SERVICE_ID || "").trim());
+const IS_PRODUCTION = IS_RENDER || String(process.env.NODE_ENV || "").toLowerCase() === "production";
 const PORT = Number(process.env.PORT || 4000);
 const DATA_DIR = path.join(__dirname, "data");
 const DB_FILE = process.env.MM_DB_FILE || path.join(DATA_DIR, "app-db.json");
