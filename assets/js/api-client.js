@@ -1,5 +1,6 @@
 (function () {
   const TOKEN_KEY = "mm_auth_token";
+  const HTTP_ONLY_MARKER = "http-only-session";
 
   function cfg() {
     return window.MM_CONFIG || {};
@@ -9,9 +10,23 @@
     return String(cfg().API_BASE_URL || "").replace(/\/+$/, "");
   }
 
+  function usesHttpOnlyCookie() {
+    try {
+      return window.location.protocol === "https:"
+        && new URL(apiBase(), window.location.origin).origin === window.location.origin;
+    } catch { return false; }
+  }
+
   function token() {
     try {
-      return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || "";
+      const stored = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || "";
+      if (!usesHttpOnlyCookie()) return stored;
+      if (stored && stored !== HTTP_ONLY_MARKER) {
+        localStorage.removeItem(TOKEN_KEY);
+        sessionStorage.removeItem(TOKEN_KEY);
+        return "";
+      }
+      return stored;
     } catch { return ""; }
   }
 
@@ -21,8 +36,9 @@
       localStorage.removeItem(TOKEN_KEY);
       sessionStorage.removeItem(TOKEN_KEY);
       if (value) {
-        if (keep === false) sessionStorage.setItem(TOKEN_KEY, value);
-        else localStorage.setItem(TOKEN_KEY, value);
+        const storedValue = usesHttpOnlyCookie() ? HTTP_ONLY_MARKER : value;
+        if (keep === false) sessionStorage.setItem(TOKEN_KEY, storedValue);
+        else localStorage.setItem(TOKEN_KEY, storedValue);
       }
     } catch {}
   }
@@ -31,16 +47,23 @@
     const base = apiBase();
     if (!base) throw new Error("API_BASE_URL is missing");
     const headers = { "content-type": "application/json", ...(options?.headers || {}) };
-    const auth = token();
-    if (auth) headers.authorization = `Bearer ${auth}`;
+    const cookieAuth = usesHttpOnlyCookie();
+    const auth = cookieAuth ? "" : token();
+    if (cookieAuth) {
+      Object.keys(headers).forEach((key) => {
+        if (key.toLowerCase() === "authorization") delete headers[key];
+      });
+    } else if (auth) headers.authorization = `Bearer ${auth}`;
     const response = await fetch(`${base}${path}`, {
       ...options,
       headers,
+      credentials: "same-origin",
+      cache: "no-store",
       body: options?.body && typeof options.body !== "string" ? JSON.stringify(options.body) : options?.body
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      if (response.status === 401 && auth && !path.startsWith("/auth/password/login") && !path.startsWith("/auth/otp/")) {
+      if (response.status === 401 && (auth || cookieAuth) && !path.startsWith("/auth/password/login") && !path.startsWith("/auth/otp/")) {
         setToken("");
         try {
           window.dispatchEvent(new CustomEvent("mm:auth-expired", { detail: { path } }));
@@ -58,6 +81,7 @@
   window.MM_API = {
     token,
     setToken,
+    usesHttpOnlyCookie,
     hasApi: () => Boolean(apiBase()),
     getConfig: () => ({
       API_BASE_URL: apiBase(),
@@ -80,6 +104,7 @@
     adminOrders: () => request("/admin/orders"),
     me: () => request("/auth/me"),
     authConfig: () => request("/auth/config"),
+    googleNonce: () => request("/auth/google/nonce", { method: "POST", body: {} }),
     registerAccount: (payload) => request("/auth/register", { method: "POST", body: payload }),
     recommendations: (params) => {
       const q = new URLSearchParams();

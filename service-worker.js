@@ -1,4 +1,4 @@
-const CACHE = 'mallmaze-static-v31';
+const CACHE = 'mallmaze-static-v32';
 
 const ASSETS = [
   '/',
@@ -69,6 +69,10 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   const isSameOrigin = url.origin === self.location.origin;
+  if (isSameOrigin && url.pathname.startsWith('/api/')) {
+    event.respondWith(fetch(new Request(req, { cache: 'no-store' })));
+    return;
+  }
   const shouldPreferNetwork = req.mode === 'navigate' || (isSameOrigin && ['script', 'style'].includes(req.destination));
 
   if (shouldPreferNetwork) {

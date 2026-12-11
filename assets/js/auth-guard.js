@@ -46,7 +46,8 @@
   }
 
   async function verifyAccess() {
-    if (!window.MM_API?.token?.()) {
+    const cookieSession = Boolean(window.MM_API?.usesHttpOnlyCookie?.());
+    if (!window.MM_API?.token?.() && !cookieSession) {
       showGateOverlay({
         title: requiredRole === "shop" ? "POS Portal sign-in required" : "Sign-in required",
         message: `Sign in to access ${requiredRole === "admin" ? "the Admin Console" : requiredRole === "shop" ? "the POS Portal" : "your MallMaze account"}.`,

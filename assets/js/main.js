@@ -437,12 +437,12 @@ function persist() {
     const sessionOnly = sessionStorage.getItem('mm_session_only') === '1';
     localStorage.removeItem(STORAGE_KEYS.user);
     sessionStorage.removeItem(STORAGE_KEYS.user);
-    if (state.user) {
+    if (state.user && !window.MM_API?.usesHttpOnlyCookie?.()) {
       const target = sessionOnly ? sessionStorage : localStorage;
       target.setItem(STORAGE_KEYS.user, JSON.stringify(state.user));
     }
   } catch {
-    write(STORAGE_KEYS.user, state.user);
+    if (!window.MM_API?.usesHttpOnlyCookie?.()) write(STORAGE_KEYS.user, state.user);
   }
   write(STORAGE_KEYS.location, state.location);
   write(STORAGE_KEYS.cart, state.cart);
@@ -3445,7 +3445,7 @@ function renderLogin() {
       if (keepSignedIn) sessionStorage.removeItem('mm_session_only');
       else sessionStorage.setItem('mm_session_only', '1');
     } catch { }
-    if (!authPayload?.token || !authPayload?.user) {
+    if (!(authPayload?.token || authPayload?.session_id) || !authPayload?.user) {
       throw new Error('Authentication server did not issue a valid session.');
     }
     if (!hasPortalAccess(authPayload.user)) {
@@ -3461,7 +3461,7 @@ function renderLogin() {
       showServerError(`You signed in, but the server still identifies this account as a Shopper. ${portalName} access was not granted, so MallMaze has kept you out of store registration. ${accessHint}`);
       return;
     }
-    window.MM_API?.setToken?.(authPayload.token, keepSignedIn);
+    window.MM_API?.setToken?.(authPayload.token || 'http-only-session', keepSignedIn);
     state.user = authPayload.user;
     persist();
     renderNavbar();
@@ -3470,7 +3470,7 @@ function renderLogin() {
     setTimeout(() => { window.location.href = target; }, 220);
   };
 
-  if (state.user && window.MM_API?.token?.()) {
+  if (state.user && (window.MM_API?.token?.() || window.MM_API?.usesHttpOnlyCookie?.())) {
     const uRole = String(state.user.role || 'user').toLowerCase();
     const isShop = uRole === 'shop' || uRole === 'shop_owner' || uRole === 'merchant';
     const isAdmin = uRole === 'admin';
@@ -3565,7 +3565,7 @@ function renderLogin() {
                   </div>
                 ` : ''}
                 <div class="mm-pw-wrap">
-                  <input type="password" id="account-new-pw" class="mm-auth-input mm-pw-input" minlength="8" maxlength="128" placeholder="New password (min 8 characters)" autocomplete="new-password" required />
+                  <input type="password" id="account-new-pw" class="mm-auth-input mm-pw-input" minlength="12" maxlength="128" placeholder="New password (min 12 characters)" autocomplete="new-password" required />
                   <button type="button" class="mm-pw-toggle" data-pw-target="account-new-pw" aria-pressed="false">Show</button>
                 </div>
                 <div id="account-pw-msg" class="text-xs font-semibold text-slate-600" hidden></div>
@@ -3685,8 +3685,8 @@ function renderLogin() {
         curInput?.focus();
         return;
       }
-      if (pw.length < 8) {
-        if (msgEl) { msgEl.hidden = false; msgEl.className = 'text-xs font-semibold text-rose-600'; msgEl.textContent = 'New password must be at least 8 characters.'; }
+      if (pw.length < 12 || pw.length > 128) {
+        if (msgEl) { msgEl.hidden = false; msgEl.className = 'text-xs font-semibold text-rose-600'; msgEl.textContent = 'New password must be between 12 and 128 characters.'; }
         pwInput?.focus();
         return;
       }
@@ -3930,7 +3930,7 @@ function renderLogin() {
           <div class="mm-auth-field">
             <label class="mm-auth-label" for="signup-email">Email address <span aria-hidden="true">*</span></label>
             <input class="mm-auth-input" type="email" id="signup-email" name="email" autocomplete="email" maxlength="254" placeholder="name@example.com" autocapitalize="none" required />
-            <p class="mm-auth-hint">Use an address you control. Password sign-up does not verify it; email recovery needs MallMaze OTP email delivery.</p>
+            <p class="mm-auth-hint">Use an address you control. Verify it with a sign-in code before using it to sign in; until then, use your username. Password recovery needs MallMaze OTP email delivery.</p>
           </div>
           <div class="mm-auth-field">
             <label class="mm-auth-label" for="signup-username">Username <span aria-hidden="true">*</span></label>
@@ -3940,14 +3940,14 @@ function renderLogin() {
           <div class="mm-auth-field">
             <label class="mm-auth-label" for="signup-password">Password <span aria-hidden="true">*</span></label>
             <div class="mm-pw-wrap">
-              <input class="mm-auth-input mm-pw-input" type="password" id="signup-password" name="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="At least 8 characters" required />
+              <input class="mm-auth-input mm-pw-input" type="password" id="signup-password" name="password" autocomplete="new-password" minlength="12" maxlength="128" placeholder="At least 12 characters" required />
               <button type="button" class="mm-pw-toggle" data-pw-target="signup-password" aria-pressed="false">Show</button>
             </div>
           </div>
           <div class="mm-auth-field">
             <label class="mm-auth-label" for="signup-password-confirm">Confirm password <span aria-hidden="true">*</span></label>
             <div class="mm-pw-wrap">
-              <input class="mm-auth-input mm-pw-input" type="password" id="signup-password-confirm" name="password_confirm" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Enter the same password again" required />
+              <input class="mm-auth-input mm-pw-input" type="password" id="signup-password-confirm" name="password_confirm" autocomplete="new-password" minlength="12" maxlength="128" placeholder="Enter the same password again" required />
               <button type="button" class="mm-pw-toggle" data-pw-target="signup-password-confirm" aria-pressed="false">Show</button>
             </div>
           </div>
@@ -4018,7 +4018,7 @@ function renderLogin() {
 
             <div class="mt-3">
               <label class="mm-auth-label" for="login-new-password">Create a password <span aria-hidden="true">*</span></label>
-              <p id="login-new-password-hint" class="mm-auth-hint">Use at least 8 characters. You can use it to sign in next time.</p>
+          <p id="login-new-password-hint" class="mm-auth-hint">Use at least 12 characters. You can use it to sign in next time.</p>
               <div class="mm-pw-wrap">
                 <input
                   class="mm-auth-input mm-pw-input"
@@ -4026,8 +4026,9 @@ function renderLogin() {
                   id="login-new-password"
                   name="new_password"
                   autocomplete="new-password"
-                  minlength="8"
-                  placeholder="Create a password (min 8 characters)"
+                  minlength="12"
+                  maxlength="128"
+                  placeholder="Create a password (min 12 characters)"
                   aria-describedby="login-new-password-hint"
                   aria-invalid="false"
                   data-error="login-new-password-error"
@@ -4036,7 +4037,7 @@ function renderLogin() {
               </div>
               <div id="login-new-password-error" class="mm-auth-error">
                 <span role="img" aria-label="Error">!</span>
-                <span>Password must be at least 8 characters.</span>
+                <span>Password must be at least 12 characters.</span>
               </div>
             </div>
           </div>
@@ -4095,7 +4096,7 @@ function renderLogin() {
 
           <div id="reset-password-section" class="mm-auth-field" hidden>
             <label class="mm-auth-label" for="login-reset-password">New password <span aria-hidden="true">*</span></label>
-            <p class="mm-auth-hint">Set a new password (min 8 characters). Other devices will be signed out.</p>
+            <p class="mm-auth-hint">Set a new password (min 12 characters). Other devices will be signed out.</p>
             <div class="mm-pw-wrap">
               <input
                 class="mm-auth-input mm-pw-input"
@@ -4103,9 +4104,9 @@ function renderLogin() {
                 id="login-reset-password"
                 name="reset_password"
                 autocomplete="new-password"
-                minlength="8"
+                minlength="12"
                 maxlength="128"
-                placeholder="Enter new password (min 8 chars)"
+                placeholder="Enter new password (min 12 chars)"
                 aria-invalid="false"
                 data-error="login-reset-password-error"
               />
@@ -4113,7 +4114,7 @@ function renderLogin() {
             </div>
             <div id="login-reset-password-error" class="mm-auth-error">
               <span role="img" aria-label="Error">!</span>
-              <span>Password must be at least 8 characters.</span>
+              <span>Password must be at least 12 characters.</span>
             </div>
           </div>
 
@@ -4170,11 +4171,6 @@ function renderLogin() {
   let googleClientId = '';
   let googleNonce = '';
 
-  const newGoogleNonce = () => {
-    const bytes = new Uint8Array(32);
-    window.crypto.getRandomValues(bytes);
-    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-  };
   const syncGoogleSignInVisibility = () => {
     if (googleSignInWrap) googleSignInWrap.hidden = !googleClientId || requiresAdminPortal;
   };
@@ -4186,17 +4182,21 @@ function renderLogin() {
     try {
       const authConfig = await window.MM_API?.authConfig?.();
       googleClientId = String(authConfig?.google_client_id || '').trim();
+      if (googleClientId) {
+        const nonceChallenge = await window.MM_API?.googleNonce?.();
+        googleNonce = String(nonceChallenge?.nonce || '');
+      }
     } catch {
+      if (googleSignInWrap) googleSignInWrap.hidden = true;
       return;
     }
-    if (!googleClientId || !googleSignInWrap || !googleSignInButton) return;
+    if (!googleClientId || googleNonce.length < 22 || !googleSignInWrap || !googleSignInButton) return;
     let retries = 0;
     const renderGoogleButton = () => {
       if (!window.google?.accounts?.id) {
         if (retries++ < 40) setTimeout(renderGoogleButton, 150);
         return;
       }
-      googleNonce = newGoogleNonce();
       window.google.accounts.id.initialize({
         client_id: googleClientId,
         nonce: googleNonce,
@@ -4234,6 +4234,7 @@ function renderLogin() {
   initializeGoogleSignIn();
 
   let challengeId = '';
+  let activeOtpPurpose = 'signin';
   let activeIdentity = null;
   let timerInterval = null;
   let userExists = false;
@@ -4259,7 +4260,7 @@ function renderLogin() {
     && /[a-z]/i.test(String(usernameInput?.value || '').trim())
     && !/[._]{2}/.test(String(usernameInput?.value || '').trim())
     && !/[._]$/.test(String(usernameInput?.value || '').trim())
-    && String(newPwInput?.value || '').length >= 8
+    && String(newPwInput?.value || '').length >= 12
   );
 
   const showServerError = (msg) => {
@@ -4299,11 +4300,11 @@ function renderLogin() {
       if (!/^[a-z0-9][a-z0-9._]{2,23}$/i.test(v) || !/[a-z]/i.test(v) || /[._]{2}/.test(v) || /[._]$/.test(v)) customMsg = 'Username must be 3–24 characters with at least one letter.';
     } else if (inputEl === newPwInput && !nameWrap?.hidden) {
       const v = String(inputEl.value || '');
-      if (v.length < 8) customMsg = 'Password must be at least 8 characters.';
+      if (v.length < 12 || v.length > 128) customMsg = 'Password must be between 12 and 128 characters.';
     } else if (inputEl === pwInput && authVerifyMode === 'password') {
       if (!String(inputEl.value || '')) customMsg = 'Please enter your password.';
     } else if (inputEl === resetPwInput && authVerifyMode === 'reset') {
-      if (String(inputEl.value || '').length < 8) customMsg = 'Password must be at least 8 characters.';
+      if (String(inputEl.value || '').length < 12 || String(inputEl.value || '').length > 128) customMsg = 'Password must be between 12 and 128 characters.';
     } else if (inputEl === otpInput && (authVerifyMode === 'otp' || authVerifyMode === 'reset')) {
       const code = getOtpValue();
       if (!/^\d{6}$/.test(code)) customMsg = 'Enter all 6 numeric digits of your verification code.';
@@ -4533,39 +4534,51 @@ function renderLogin() {
       if (heading) heading.textContent = 'Verify with OTP';
       if (idCaption) idCaption.textContent = 'Sending code to';
       if (welcomeSub) {
-        welcomeSub.textContent = userExists && existingUserName
-          ? `Welcome back, ${existingUserName}. Enter the 6-digit code to sign in.`
-          : 'Looks like you’re new here! Add your name and enter the 6-digit code.';
+        welcomeSub.textContent = `Enter the 6-digit code sent to ${activeIdentity?.display || 'your account'} to sign in.`;
       }
-      if (verifyLabel) verifyLabel.textContent = userExists ? 'Verify & Sign In' : 'Create Account & Sign In';
+      if (verifyLabel) verifyLabel.textContent = 'Verify & Sign In';
       if (modeToggleBtn) modeToggleBtn.textContent = 'Sign in with password instead';
     }
   };
 
-  modeToggleBtn?.addEventListener('click', () => {
+  modeToggleBtn?.addEventListener('click', async () => {
     showServerError('');
     if (authVerifyMode === 'reset') applyVerifyMode('password');
-    else applyVerifyMode(authVerifyMode === 'otp' ? 'password' : 'otp');
+    else if (authVerifyMode === 'password') {
+      if (!activeIdentity) return;
+      modeToggleBtn.disabled = true;
+      try {
+        const response = await requestOtpChallenge(activeIdentity, 'signin');
+        if (!isLocalDevHost && response?.delivery?.delivered === false && response?.delivery?.provider !== 'recent_request') {
+          throw new Error('MallMaze could not deliver an OTP. Password sign-in is still available.');
+        }
+        lastDevOtp = isLocalDevHost ? String(response?.dev_otp || '').trim() : '';
+        goStep2(response, activeIdentity, 'otp');
+        toast(`OTP sent to ${activeIdentity.display}`, { type: 'ok', title: 'Code Dispatched' });
+      } catch (err) {
+        showServerError(err.message || 'Could not request an OTP.');
+      } finally {
+        modeToggleBtn.disabled = false;
+      }
+    } else applyVerifyMode('password');
   });
 
   forgotPwBtn?.addEventListener('click', async () => {
     if (!activeIdentity) return;
     showServerError('');
     try {
-      if (!challengeId) {
-        const res = await requestOtpChallenge(activeIdentity, 'reset_password');
-        if (!isLocalDevHost && res?.delivery?.delivered === false) {
-          throw new Error('MallMaze could not deliver a reset code. Email/SMS verification is not available right now.');
-        }
-        lastDevOtp = isLocalDevHost ? String(res?.dev_otp || '').trim() : '';
-        const devCodeEl = el('otp-dev-code');
-        const devBanner = el('otp-dev-banner');
-        if (devCodeEl && devBanner) {
-          if (lastDevOtp) { devCodeEl.textContent = lastDevOtp; devBanner.hidden = false; }
-          else devBanner.hidden = true;
-        }
-        startResendTimer();
+      const res = await requestOtpChallenge(activeIdentity, 'reset_password');
+      if (!isLocalDevHost && res?.delivery?.delivered === false && res?.delivery?.provider !== 'recent_request') {
+        throw new Error('MallMaze could not deliver a reset code. Email/SMS verification is not available right now.');
       }
+      lastDevOtp = isLocalDevHost ? String(res?.dev_otp || '').trim() : '';
+      const devCodeEl = el('otp-dev-code');
+      const devBanner = el('otp-dev-banner');
+      if (devCodeEl && devBanner) {
+        if (lastDevOtp) { devCodeEl.textContent = lastDevOtp; devBanner.hidden = false; }
+        else devBanner.hidden = true;
+      }
+      startResendTimer();
       if (resetPwInput) resetPwInput.value = '';
       setOtpValue('');
       applyVerifyMode('reset');
@@ -4578,6 +4591,8 @@ function renderLogin() {
   const goStep1 = () => {
     stopLoginWebOtp();
     if (timerInterval) clearInterval(timerInterval);
+    challengeId = '';
+    activeOtpPurpose = 'signin';
     showServerError('');
     setOtpValue('');
     if (pwInput) pwInput.value = '';
@@ -4590,11 +4605,11 @@ function renderLogin() {
     idInput?.focus();
   };
 
-  const goStep2 = (res, parsed) => {
+  const goStep2 = (res, parsed, preferredMode = 'otp') => {
     activeIdentity = parsed;
-    userExists = Boolean(res?.user_exists);
-    userHasPassword = Boolean(res?.has_password);
-    existingUserName = String(res?.user_name || '').trim();
+    userExists = true;
+    userHasPassword = true;
+    existingUserName = '';
     lastDevOtp = isLocalDevHost ? String(res?.dev_otp || '').trim() : '';
 
     if (reqForm) reqForm.hidden = true;
@@ -4606,21 +4621,14 @@ function renderLogin() {
     const disp = el('otp-display-identifier');
     if (disp) disp.textContent = parsed.display;
 
-    if (userExists) {
-      if (nameWrap) nameWrap.hidden = true;
-      if (nameInput) nameInput.required = false;
-      if (usernameInput) usernameInput.required = false;
-      if (newPwInput) newPwInput.required = false;
-    } else {
-      if (nameWrap) nameWrap.hidden = false;
-      if (nameInput) nameInput.required = true;
-      if (usernameInput) usernameInput.required = true;
-      if (newPwInput) newPwInput.required = true;
-    }
+    if (nameWrap) nameWrap.hidden = true;
+    if (nameInput) nameInput.required = false;
+    if (usernameInput) usernameInput.required = false;
+    if (newPwInput) newPwInput.required = false;
     // Shoppers and store partners may use an existing MallMaze password.
     // Keep the Admin Portal on OTP verification.
     const portalOtpRequired = requiresAdminPortal;
-    if (modeSwitchWrap) modeSwitchWrap.hidden = portalOtpRequired || !(userExists && userHasPassword);
+    if (modeSwitchWrap) modeSwitchWrap.hidden = portalOtpRequired;
 
     const devBanner = el('otp-dev-banner');
     const devCodeEl = el('otp-dev-code');
@@ -4636,13 +4644,11 @@ function renderLogin() {
     setOtpValue('');
     if (pwInput) pwInput.value = '';
     if (resetPwInput) resetPwInput.value = '';
-    applyVerifyMode(!portalOtpRequired && userExists && userHasPassword ? 'password' : 'otp');
+    applyVerifyMode(portalOtpRequired ? 'otp' : preferredMode);
     startResendTimer();
     startWebOtp();
     if (authVerifyMode === 'password') {
       pwInput?.focus();
-    } else if (!userExists && nameWrap && !nameWrap.hidden && !nameInput?.value.trim()) {
-      nameInput?.focus();
     } else {
       otpBoxes[0]?.focus();
     }
@@ -4663,6 +4669,7 @@ function renderLogin() {
       throw new Error('Authentication server did not return a verification challenge.');
     }
     challengeId = res.challenge_id;
+    activeOtpPurpose = purpose;
     return res;
   };
 
@@ -4738,8 +4745,8 @@ function renderLogin() {
       signupUsernameInput?.focus();
       return;
     }
-    if (password.length < 8 || password.length > 128) {
-      showServerError('Password must be between 8 and 128 characters.');
+    if (password.length < 12 || password.length > 128) {
+      showServerError('Password must be between 12 and 128 characters.');
       signupPasswordInput?.focus();
       return;
     }
@@ -4803,19 +4810,14 @@ function renderLogin() {
     if (sendLabel) sendLabel.textContent = 'Sending OTP...';
 
     try {
-      const response = await requestOtpChallenge(parsed);
+      const response = await requestOtpChallenge(parsed, 'signin');
       const deliveryUnavailable = response?.delivery?.delivered === false && response?.delivery?.provider !== 'recent_request';
       if (!isLocalDevHost && deliveryUnavailable) {
-        if (response?.user_exists && response?.has_password && !requiresAdminPortal) {
-          showServerError('MallMaze could not deliver a code. You can still sign in with your saved password.');
-          goStep2(response, parsed);
-        } else {
-          showServerError('MallMaze could not deliver a verification code. Email/SMS delivery is not configured, so OTP sign-in is unavailable right now.');
-        }
+        showServerError('MallMaze could not deliver a verification code. Email/SMS delivery is not configured, so OTP sign-in is unavailable right now.');
         return;
       }
       toast(`OTP sent to ${parsed.display}`, { type: 'ok', title: 'Code Dispatched' });
-      goStep2(response, parsed);
+      goStep2(response, parsed, 'otp');
     } catch (err) {
       if (/OTP delivery is not configured/i.test(String(err?.message || '')) && !isLocalDevHost && !requiresAdminPortal) {
         showPasswordFallback(parsed);
@@ -4846,7 +4848,7 @@ function renderLogin() {
     const resendBtn = el('resend-otp-btn');
     if (resendBtn) resendBtn.disabled = true;
     try {
-      const res = await requestOtpChallenge(activeIdentity);
+      const res = await requestOtpChallenge(activeIdentity, activeOtpPurpose);
       if (!isLocalDevHost && res?.delivery?.delivered === false) {
         throw new Error('MallMaze could not deliver a verification code. Email/SMS delivery is not configured.');
       }
@@ -9364,6 +9366,10 @@ async function init() {
     state.location = 'Hyderabad';
     write(STORAGE_KEYS.location, state.location);
   }
+  if (window.MM_API?.usesHttpOnlyCookie?.() && state.user) {
+    state.user = null;
+    persist();
+  }
   const shopperExperience = enableShopperExperience(location.pathname.split('/').pop() || 'index.html');
   renderNavbar();
   if (!shopperExperience) initRagCopilot();
@@ -9393,14 +9399,15 @@ async function init() {
   };
   window.addEventListener('mm:auth-expired', clearExpiredClientSession);
 
-  if (state.user && !window.MM_API?.token?.()) {
+  const usesHttpOnlyCookie = Boolean(window.MM_API?.usesHttpOnlyCookie?.());
+  if (state.user && !window.MM_API?.token?.() && !usesHttpOnlyCookie) {
     state.user = null;
     persist();
     renderNavbar();
   }
 
   try {
-    if (window.MM_API?.token?.() && window.MM_API?.hasApi?.()) {
+    if ((window.MM_API?.token?.() || usesHttpOnlyCookie) && window.MM_API?.hasApi?.()) {
       const verifyPromise = window.MM_API.me()
         .then((res) => {
           if (res?.user) {

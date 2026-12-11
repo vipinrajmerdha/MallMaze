@@ -2,6 +2,7 @@ const shiprocket = require("./shiprocket");
 const crypto = require("crypto");
 const fs = require("fs");
 const http = require("http");
+const net = require("net");
 const path = require("path");
 const { URL } = require("url");
 const { smartSearchClassify, storeAnalytics } = require("./marketplace");
@@ -637,15 +638,70 @@ function resolveCorsOrigin(reqOrigin, reqHost = "") {
 }
 
 function send(res, status, body, headers = {}) {
-  res.writeHead(status, {
+  const responseHeaders = {
     "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "content-security-policy": "frame-ancestors 'none'",
+    "referrer-policy": "strict-origin-when-cross-origin",
     "access-control-allow-origin": resolveCorsOrigin(res._reqOrigin, res._reqHost),
     "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
     "access-control-allow-headers": "content-type,authorization,x-razorpay-signature",
     "vary": "Origin",
     ...headers
-  });
+  };
+  if (env.isProduction) responseHeaders["strict-transport-security"] = "max-age=31536000";
+  if (status === 401 && res._authCookiePresent && !responseHeaders["set-cookie"]) {
+    responseHeaders["set-cookie"] = clearAuthCookieHeader();
+  }
+  res.writeHead(status, responseHeaders);
   res.end(JSON.stringify(body));
+}
+
+const AUTH_COOKIE_NAME = "__Host-mm_session";
+function readAuthCookie(req) {
+  const prefix = `${AUTH_COOKIE_NAME}=`;
+  const entry = String(req?.headers?.cookie || "").split(";").map((part) => part.trim()).find((part) => part.startsWith(prefix));
+  if (!entry) return "";
+  try { return decodeURIComponent(entry.slice(prefix.length)); }
+  catch { return ""; }
+}
+
+function authCookieHeader(token, remember = true) {
+  const maxAge = remember ? "; Max-Age=604800" : "";
+  return `${AUTH_COOKIE_NAME}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax${maxAge}`;
+}
+
+function clearAuthCookieHeader() {
+  return `${AUTH_COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+}
+
+function requestAuthHeader(req) {
+  if (env.isProduction) {
+    const token = readAuthCookie(req);
+    return token ? `Bearer ${token}` : "";
+  }
+  return String(req?.headers?.authorization || (readAuthCookie(req) ? `Bearer ${readAuthCookie(req)}` : ""));
+}
+
+function sendAuthSuccess(res, status, body, remember = true) {
+  if (!env.isProduction || !body?.token) return send(res, status, body, { "cache-control": "no-store" });
+  const { token, ...safeBody } = body;
+  return send(res, status, safeBody, {
+    "cache-control": "no-store",
+    "set-cookie": authCookieHeader(token, remember)
+  });
+}
+
+function isTrustedOrigin(req) {
+  const origin = String(req?.headers?.origin || "").replace(/\/$/, "");
+  if (!origin) return false;
+  try {
+    return new URL(origin).origin === new URL(env.appOrigin).origin;
+  } catch {
+    return false;
+  }
 }
 
 function sendText(res, status, text, headers = {}) {
@@ -736,6 +792,11 @@ function serveStatic(req, res, parsed) {
   const type = STATIC_TYPES[path.extname(target).toLowerCase()] || "application/octet-stream";
   res.writeHead(200, {
     "content-type": type,
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "content-security-policy": "frame-ancestors 'none'",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    ...(env.isProduction ? { "strict-transport-security": "max-age=31536000" } : {}),
     "cache-control": target.endsWith(".html") ? "no-cache" : "public, max-age=3600"
   });
   if (req.method === "HEAD") return res.end(), true;
@@ -765,6 +826,17 @@ function readBody(req) {
 const rateLimitStore = new Map();
 function checkRateLimit(bucketKey, maxHits, windowMs) {
   const now = Date.now();
+  if (!rateLimitStore.has(bucketKey) && rateLimitStore.size >= 10000) {
+    const retentionMs = 60 * 60 * 1000;
+    for (const [key, timestamps] of rateLimitStore.entries()) {
+      if (!timestamps.some((timestamp) => now - timestamp < retentionMs)) rateLimitStore.delete(key);
+    }
+    while (rateLimitStore.size >= 10000) {
+      const oldestKey = rateLimitStore.keys().next().value;
+      if (!oldestKey) break;
+      rateLimitStore.delete(oldestKey);
+    }
+  }
   const hits = (rateLimitStore.get(bucketKey) || []).filter((ts) => now - ts < windowMs);
   if (hits.length >= maxHits) {
     const retryAfter = Math.max(1, Math.ceil((windowMs - (now - hits[0])) / 1000));
@@ -776,8 +848,12 @@ function checkRateLimit(bucketKey, maxHits, windowMs) {
 }
 
 function clientIp(req) {
-  const fwd = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
-  return fwd || req.socket?.remoteAddress || "local";
+  const cfClientIp = String(req.headers["cf-connecting-ip"] || "").trim();
+  if (net.isIP(cfClientIp)) return cfClientIp;
+  if (IS_RENDER) return req.socket?.remoteAddress || "render-proxy";
+  const forwardedIps = String(req.headers["x-forwarded-for"] || "").split(",").map((value) => value.trim());
+  const forwardedClientIp = forwardedIps.find((value) => net.isIP(value));
+  return forwardedClientIp || req.socket?.remoteAddress || "local";
 }
 
 function isShopRole(role) {
@@ -815,7 +891,7 @@ function tokenFor(user, sessionId = "", ttlSeconds = 60 * 60 * 24 * 30) {
 
 function createUserSession(db, user, req, { channel = "otp", remember = true } = {}) {
   const now = Date.now();
-  const ttlSeconds = remember === false ? 60 * 60 * 12 : 60 * 60 * 24 * 30;
+  const ttlSeconds = remember === false ? 60 * 60 * 12 : 60 * 60 * 24 * 7;
   const sessionId = `sess-${now}-${crypto.randomBytes(8).toString("hex")}`;
   const session = {
     id: sessionId,
@@ -882,24 +958,79 @@ function publicUser(user) {
   };
 }
 
-function hashPassword(password) {
-  const salt = crypto.randomBytes(16).toString("hex");
-  const derived = crypto.scryptSync(String(password), salt, 64).toString("hex");
-  return `${salt}:${derived}`;
+function otpDigest(challengeId, otp) {
+  return crypto.createHmac("sha256", env.jwtSecret)
+    .update(`mallmaze:otp:v1:${String(challengeId || "")}:${String(otp || "").trim()}`)
+    .digest("hex");
 }
 
-function verifyPassword(password, storedHash) {
-  const [salt, keyHex] = String(storedHash || "").split(":");
-  if (!salt || !keyHex) return false;
+function safeHexEqual(left, right) {
+  const a = String(left || "");
+  const b = String(right || "");
+  if (!/^[a-f0-9]{64}$/i.test(a) || !/^[a-f0-9]{64}$/i.test(b)) return false;
+  const leftBuffer = Buffer.from(a, "hex");
+  const rightBuffer = Buffer.from(b, "hex");
+  return leftBuffer.length === rightBuffer.length && crypto.timingSafeEqual(leftBuffer, rightBuffer);
+}
+
+function verifyOtpHash(challenge, otp) {
+  const code = String(otp || "").trim();
+  if (!/^\d{6}$/.test(code)) return false;
+  const stored = String(challenge?.otp_hash || "");
+  const prefix = "hmac-sha256$";
+  if (stored.startsWith(prefix)) {
+    return safeHexEqual(stored.slice(prefix.length), otpDigest(challenge.id, code));
+  }
+  // Accept pre-upgrade challenges until they expire, while writing only HMAC hashes.
+  const legacyDigest = crypto.createHash("sha256").update(code).digest("hex");
+  return safeHexEqual(stored, legacyDigest);
+}
+
+const PASSWORD_SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 128 * 1024 * 1024 };
+function deriveScrypt(password, salt, keyLength, options) {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(String(password), salt, keyLength, options, (error, derived) => {
+      if (error) reject(error);
+      else resolve(derived);
+    });
+  });
+}
+
+async function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = await deriveScrypt(password, salt, 64, PASSWORD_SCRYPT);
+  return `scrypt$${PASSWORD_SCRYPT.N}$${PASSWORD_SCRYPT.r}$${PASSWORD_SCRYPT.p}$${salt}$${derived.toString("hex")}`;
+}
+
+async function verifyPassword(password, storedHash) {
+  const rawHash = String(storedHash || "");
+  const parts = rawHash.split("$");
+  let salt = "";
+  let keyHex = "";
+  let options = PASSWORD_SCRYPT;
+  if (parts.length === 6 && parts[0] === "scrypt") {
+    const [, nText, rText, pText, parsedSalt, parsedKey] = parts;
+    if (nText !== String(PASSWORD_SCRYPT.N) || rText !== String(PASSWORD_SCRYPT.r) || pText !== String(PASSWORD_SCRYPT.p)) return false;
+    salt = parsedSalt;
+    keyHex = parsedKey;
+  } else {
+    const legacyParts = rawHash.split(":");
+    if (legacyParts.length === 2) {
+      [salt, keyHex] = legacyParts;
+      options = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+    } else return false;
+  }
+  if (!/^[a-f0-9]{32}$/i.test(salt) || !/^[a-f0-9]{128}$/i.test(keyHex)) return false;
   try {
-    const derived = crypto.scryptSync(String(password), salt, 64);
     const storedBuf = Buffer.from(keyHex, "hex");
-    if (derived.length !== storedBuf.length) return false;
+    const derived = await deriveScrypt(password, salt, storedBuf.length, options);
     return crypto.timingSafeEqual(derived, storedBuf);
   } catch {
     return false;
   }
 }
+
+const dummyPasswordHashPromise = hashPassword(crypto.randomBytes(32).toString("hex"));
 
 function normalizePhoneValue(phone) {
   const compact = String(phone || "").replace(/[\s\-()]/g, "");
@@ -1164,7 +1295,7 @@ async function dispatchOtp(identity, otp) {
     throw new Error(`${identity.channel === "email" ? "Email" : "SMS"} OTP delivery is not configured.`);
   }
 
-  console.log(`[OTP ${delivery.delivered ? "SENT" : "DEV"}] Channel: ${identity.channel.toUpperCase()} | Recipient: ${identity.value} | Provider: ${delivery.provider}${env.otpDevMode ? ` | Code: ${otp}` : ""}`);
+  console.log(`[OTP ${delivery.delivered ? "SENT" : "DEV"}] Channel: ${identity.channel.toUpperCase()} | Provider: ${delivery.provider}`);
   return delivery;
 }
 
@@ -1500,7 +1631,7 @@ function cityOfAddress(address) {
 }
 
 function authUser(req, db) {
-  const auth = verifyToken(req.headers.authorization);
+  const auth = verifyToken(requestAuthHeader(req));
   if (!auth || !auth.sub) return null;
   const user = (db.users || []).find((item) => item.id === auth.sub);
   if (!user) return null;
@@ -1924,7 +2055,7 @@ const routes = {
 
   "POST /api/shopping-sessions": async (req, res) => {
     const db = await readDb();
-    const auth = verifyToken(req.headers.authorization);
+    const auth = verifyToken(requestAuthHeader(req));
     const body = await readBody(req);
     const storeId = String(body.store_id || "").trim();
     if (!storeId) return send(res, 400, { error: "store_id is required" });
@@ -1996,7 +2127,7 @@ const routes = {
 
   "GET /api/shopping-sessions/active": async (req, res, parsed) => {
     const db = await readDb();
-    const auth = verifyToken(req.headers.authorization);
+    const auth = verifyToken(requestAuthHeader(req));
     const token = (parsed.searchParams.get("token") || "").trim();
 
     if (!db.store_shopping_sessions) db.store_shopping_sessions = [];
@@ -2123,6 +2254,25 @@ const routes = {
   "GET /api/auth/config": async (_req, res) => {
     send(res, 200, { google_client_id: env.googleClientId || "", google_enabled: Boolean(env.googleClientId) });
   },
+  "POST /api/auth/google/nonce": async (req, res) => {
+    if (!env.googleClientId) return send(res, 503, { error: "Google sign-in is not configured yet." });
+    const ipLimit = checkRateLimit(`google-nonce-ip:${clientIp(req)}`, 20, 15 * 60 * 1000);
+    if (!ipLimit.allowed) {
+      return send(res, 429, { error: `Too many Google sign-in requests. Please wait ${ipLimit.retryAfter}s.` });
+    }
+    const nonce = crypto.randomBytes(32).toString("base64url");
+    const nonceHash = crypto.createHmac("sha256", env.jwtSecret).update(`mallmaze:google-nonce:v1:${nonce}`).digest("hex");
+    return withDbLock(async () => {
+      const db = await readDb();
+      const now = Date.now();
+      db.google_auth_nonces = (Array.isArray(db.google_auth_nonces) ? db.google_auth_nonces : [])
+        .filter((entry) => Number(entry.expires_at || 0) > now)
+        .slice(0, 499);
+      db.google_auth_nonces.unshift({ nonce_hash: nonceHash, expires_at: now + 5 * 60 * 1000 });
+      await writeDb(db);
+      send(res, 200, { ok: true, nonce, expires_in_seconds: 300 });
+    });
+  },
   "POST /api/auth/register": async (req, res) => {
     const body = await readBody(req);
     const name = String(body.name || "").trim();
@@ -2138,8 +2288,8 @@ const routes = {
     if (!username) {
       return send(res, 400, { error: "Username must be 3–24 characters with at least one letter; use letters, numbers, dots, or underscores." });
     }
-    if (password.length < 8 || password.length > 128) {
-      return send(res, 400, { error: "Password must be between 8 and 128 characters." });
+    if (password.length < 12 || password.length > 128) {
+      return send(res, 400, { error: "Password must be between 12 and 128 characters." });
     }
     const ipLimit = checkRateLimit(`register-ip:${clientIp(req)}`, 10, 60 * 60 * 1000);
     if (!ipLimit.allowed) {
@@ -2153,10 +2303,10 @@ const routes = {
     return withDbLock(async () => {
       const db = await readDb();
       if (findUserByIdentity(db.users, identity)) {
-        return send(res, 409, { error: "An account already uses this email. Sign in instead." });
+        return send(res, 409, { error: "These details are already linked to a MallMaze account. Sign in or try different details." });
       }
       if ((db.users || []).some((user) => normalizeUsername(user.username) === username)) {
-        return send(res, 409, { error: "That username is already taken. Choose another." });
+        return send(res, 409, { error: "These details are already linked to a MallMaze account. Sign in or try different details." });
       }
       const nowIso = new Date().toISOString();
       const user = {
@@ -2166,7 +2316,7 @@ const routes = {
         email,
         role: "user",
         token_version: 1,
-        password_hash: hashPassword(password),
+        password_hash: await hashPassword(password),
         created_at: nowIso,
         last_login_at: nowIso
       };
@@ -2176,7 +2326,7 @@ const routes = {
         remember: body.remember !== false
       });
       await writeDb(db);
-      send(res, 201, { ok: true, token, session_id: session.id, user: publicUser(user) });
+      sendAuthSuccess(res, 201, { ok: true, token, session_id: session.id, user: publicUser(user) }, body.remember !== false);
     });
   },
   "GET /api/auth/sessions": async (req, res) => {
@@ -2597,14 +2747,16 @@ const routes = {
     if (!ipLimit.allowed) {
       return send(res, 429, { error: `Too many OTP requests. Please wait ${ipLimit.retryAfter}s and try again.` });
     }
+    const identityKey = crypto.createHash("sha256").update(`${identity.channel}:${identity.value}`).digest("hex");
+    const identityLimit = checkRateLimit(`otp-req-identity:${identityKey}`, 5, 15 * 60 * 1000);
+    if (!identityLimit.allowed) {
+      return send(res, 429, { error: `Too many codes requested. Please wait ${identityLimit.retryAfter}s and try again.` });
+    }
 
     return withDbLock(async () => {
       const db = await readDb();
-      const existingUser = findUserByIdentity(db.users, identity);
       const purpose = String(body.purpose || "signin").toLowerCase();
-      if (purpose === "reset_password" && !existingUser) {
-        return send(res, 404, { error: "No MallMaze account found with this mobile number or email." });
-      }
+      if (!["signin", "reset_password", "bind_contact"].includes(purpose)) return send(res, 400, { error: "Unsupported OTP purpose." });
       const now = Date.now();
       const liveChallenges = (db.otp_challenges || []).filter((x) => now < Number(x.expires_at || 0));
       const recent = liveChallenges.find((x) =>
@@ -2621,9 +2773,6 @@ const routes = {
           channel: identity.channel,
           value: identity.value,
           purpose,
-          user_exists: Boolean(existingUser),
-          user_name: existingUser?.name || "",
-          has_password: Boolean(existingUser?.password_hash),
           expires_in_seconds: Math.max(1, Math.round((Number(recent.expires_at || now) - now) / 1000)),
           dev_otp: env.otpDevMode && !env.isProduction ? recent.raw_otp_dev : undefined,
           delivery: { reused: true, provider: "recent_request" },
@@ -2639,12 +2788,13 @@ const routes = {
         return send(res, 503, { error: error.message || "Could not send OTP. Please try again." });
       }
 
+      const challengeId = `otp-${Date.now()}-${crypto.randomBytes(16).toString("hex")}`;
       const challenge = {
-        id: `otp-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
+        id: challengeId,
         channel: identity.channel,
         value: identity.value,
         purpose,
-        otp_hash: crypto.createHash("sha256").update(otp).digest("hex"),
+        otp_hash: `hmac-sha256$${otpDigest(challengeId, otp)}`,
         raw_otp_dev: env.otpDevMode && !env.isProduction ? otp : undefined,
         expires_at: Date.now() + 5 * 60 * 1000,
         attempts: 0,
@@ -2663,9 +2813,6 @@ const routes = {
         channel: identity.channel,
         value: identity.value,
         purpose,
-        user_exists: Boolean(existingUser),
-        user_name: existingUser?.name || "",
-        has_password: Boolean(existingUser?.password_hash),
         expires_in_seconds: 300,
         dev_otp: env.otpDevMode && !env.isProduction ? otp : undefined,
         delivery,
@@ -2681,6 +2828,9 @@ const routes = {
       if (!challenge || challenge.consumed || Date.now() > Number(challenge.expires_at || 0)) {
         return send(res, 400, { error: "OTP expired or already used. Request a new code." });
       }
+      if ((challenge.purpose || "signin") !== "signin") {
+        return send(res, 400, { error: "This code cannot be used to sign in. Request a new sign-in code." });
+      }
       if (Number(challenge.attempts || 0) >= 5) {
         challenge.consumed = true;
         await writeDb(db);
@@ -2688,9 +2838,8 @@ const routes = {
       }
       challenge.attempts = Number(challenge.attempts || 0) + 1;
       const otpStr = String(body.otp || "").trim();
-      const hash = crypto.createHash("sha256").update(otpStr).digest("hex");
       const isDevMatch = env.otpDevMode && Boolean(challenge.raw_otp_dev) && otpStr === String(challenge.raw_otp_dev);
-      if (challenge.otp_hash !== hash && !isDevMatch) {
+      if (!verifyOtpHash(challenge, otpStr) && !isDevMatch) {
         if (challenge.attempts >= 5) challenge.consumed = true;
         await writeDb(db);
         const remaining = Math.max(0, 5 - challenge.attempts);
@@ -2706,24 +2855,26 @@ const routes = {
       }
       const challengeIdentity = { channel: challenge.channel, value: challenge.value };
       const existing = findUserByIdentity(db.users, challengeIdentity);
+      const isAllowlistedAdmin = isConfiguredAdmin(challengeIdentity);
       const requestedUsername = String(body.username || "").trim();
       const username = requestedUsername ? normalizeUsername(requestedUsername) : "";
       if (requestedUsername && !username) {
         return send(res, 400, { error: "Username must be 3–24 characters with at least one letter; use letters, numbers, dots, or underscores." });
       }
-      if (!existing && !username) {
-        return send(res, 400, { error: "Choose a username to create your MallMaze account." });
+      if (!existing && !isAllowlistedAdmin && !username) {
+        challenge.consumed = true;
+        await writeDb(db);
+        return send(res, 401, { error: "No account was found for this sign-in. Create an account first." });
       }
-      if (!existing && rawPassword.length < 8) {
-        return send(res, 400, { error: "Choose a password with at least 8 characters." });
+      if (!existing && !isAllowlistedAdmin && rawPassword.length < 12) {
+        return send(res, 400, { error: "Choose a password with at least 12 characters." });
       }
-      if (rawPassword && rawPassword.length < 8) {
-        return send(res, 400, { error: "Password must be at least 8 characters." });
+      if (rawPassword && rawPassword.length < 12) {
+        return send(res, 400, { error: "Password must be at least 12 characters." });
       }
       const usernameConflict = username && (db.users || []).find((u) => normalizeUsername(u.username) === username && u.id !== existing?.id);
       if (usernameConflict) return send(res, 409, { error: "That username is already taken. Choose another." });
       const requestedPortal = String(body.portal || body.role || "").toLowerCase();
-      const isAllowlistedAdmin = isConfiguredAdmin(challengeIdentity);
       const resolvedRole = isAllowlistedAdmin
         ? "admin"
         : (existing?.role || "user");
@@ -2752,7 +2903,7 @@ const routes = {
       if (username) user.username = username;
       if (challenge.channel === "email") user.email_verified_at = user.email_verified_at || nowIso;
       if (challenge.channel === "phone") user.phone_verified_at = user.phone_verified_at || nowIso;
-      if (rawPassword) user.password_hash = hashPassword(rawPassword);
+      if (rawPassword) user.password_hash = await hashPassword(rawPassword);
 
       if (!existing) {
         db.users = [user, ...(db.users || [])];
@@ -2768,7 +2919,7 @@ const routes = {
         remember: body.remember !== false
       });
       await writeDb(db);
-      send(res, 200, { ok: true, token, session_id: session.id, user: publicUser(user) });
+      sendAuthSuccess(res, 200, { ok: true, token, session_id: session.id, user: publicUser(user) }, body.remember !== false);
     });
   },
   "POST /api/auth/password/login": async (req, res) => {
@@ -2783,29 +2934,24 @@ const routes = {
     if (!ipLimit.allowed) {
       return send(res, 429, { error: `Too many login attempts. Please wait ${ipLimit.retryAfter}s and try again.` });
     }
+    const identityKey = crypto.createHash("sha256").update(`${identity.channel}:${identity.value}`).digest("hex");
+    const identityLimit = checkRateLimit(`pw-login-identity:${identityKey}`, 12, 15 * 60 * 1000);
+    if (!identityLimit.allowed) {
+      return send(res, 429, { error: `Too many attempts for this account. Please wait ${identityLimit.retryAfter}s and try again.` });
+    }
 
     return withDbLock(async () => {
       const db = await readDb();
       const existing = findUserByIdentity(db.users, identity);
-      if (!existing) {
+      const comparisonHash = existing?.password_hash || await dummyPasswordHashPromise;
+      const passwordMatches = await verifyPassword(password, comparisonHash);
+      const unverifiedEmailLogin = identity.channel === "email" && existing && !existing.email_verified_at;
+      if (!existing || !existing.password_hash || !passwordMatches || unverifiedEmailLogin) {
         return send(res, 401, { error: "Incorrect username/email or password. You can also sign in with OTP." });
       }
+
       if (String(existing.role || "").toLowerCase() === "admin") {
         return send(res, 403, { error: "Administrator sign-in requires email OTP." });
-      }
-      if (existing.locked_until && Date.now() < Number(existing.locked_until)) {
-        const waitMin = Math.max(1, Math.ceil((Number(existing.locked_until) - Date.now()) / 60000));
-        return send(res, 429, { error: `Account temporarily locked due to failed attempts. Try again in ${waitMin} min or sign in with OTP.` });
-      }
-      if (!existing.password_hash || !verifyPassword(password, existing.password_hash)) {
-        existing.failed_login_attempts = Number(existing.failed_login_attempts || 0) + 1;
-        if (existing.failed_login_attempts >= 5) {
-          existing.locked_until = Date.now() + 15 * 60 * 1000;
-          await writeDb(db);
-          return send(res, 429, { error: "Too many incorrect password attempts. Account locked for 15 minutes or sign in with OTP." });
-        }
-        await writeDb(db);
-        return send(res, 401, { error: "Incorrect username/email or password. You can also sign in with OTP." });
       }
 
       const requestedPortal = String(body.portal || body.role || "").toLowerCase();
@@ -2816,12 +2962,15 @@ const routes = {
       existing.failed_login_attempts = 0;
       existing.locked_until = null;
       existing.last_login_at = new Date().toISOString();
+      if (!String(existing.password_hash || "").startsWith("scrypt$")) {
+        existing.password_hash = await hashPassword(password);
+      }
       const { session, token } = createUserSession(db, existing, req, {
         channel: "password",
         remember: body.remember !== false
       });
       await writeDb(db);
-      send(res, 200, { ok: true, token, session_id: session.id, user: publicUser(existing) });
+      sendAuthSuccess(res, 200, { ok: true, token, session_id: session.id, user: publicUser(existing) }, body.remember !== false);
     });
   },
   "POST /api/auth/google": async (req, res) => {
@@ -2842,10 +2991,25 @@ const routes = {
     const requestedPortal = String(body.portal || body.role || "").toLowerCase();
     return withDbLock(async () => {
       const db = await readDb();
+      const nonceHash = crypto.createHmac("sha256", env.jwtSecret).update(`mallmaze:google-nonce:v1:${String(body.nonce || "")}`).digest("hex");
+      const nonceIndex = (db.google_auth_nonces || []).findIndex((entry) =>
+        entry.nonce_hash === nonceHash && Number(entry.expires_at || 0) > Date.now()
+      );
+      if (nonceIndex < 0) return send(res, 401, { error: "Google sign-in request expired or was already used. Try again." });
+      db.google_auth_nonces.splice(nonceIndex, 1);
       const nowIso = new Date().toISOString();
       let user = findUserByIdentity(db.users, identity);
       if (isConfiguredAdmin(identity) || String(user?.role || "").toLowerCase() === "admin" || requestedPortal === "admin") {
+        await writeDb(db);
         return send(res, 403, { error: "Administrator sign-in requires email OTP." });
+      }
+      if (user?.google_sub && user.google_sub !== String(googleProfile.sub || "")) {
+        await writeDb(db);
+        return send(res, 409, { error: "A different Google account is already linked to this MallMaze account." });
+      }
+      if (user && !user.email_verified_at) {
+        user.password_hash = "";
+        revokeAllUserSessions(db, user);
       }
       const isNewUser = !user;
       if (!user) {
@@ -2869,20 +3033,23 @@ const routes = {
 
       const { session, token } = createUserSession(db, user, req, { channel: "google", remember: body.remember !== false });
       await writeDb(db);
-      send(res, 200, { ok: true, token, session_id: session.id, user: publicUser(user) });
+      sendAuthSuccess(res, 200, { ok: true, token, session_id: session.id, user: publicUser(user) }, body.remember !== false);
     });
   },
   "POST /api/auth/password/reset": async (req, res) => {
     const body = await readBody(req);
     const newPassword = String(body.new_password || body.password || "");
-    if (newPassword.length < 8 || newPassword.length > 128) {
-      return send(res, 400, { error: "New password must be between 8 and 128 characters." });
+    if (newPassword.length < 12 || newPassword.length > 128) {
+      return send(res, 400, { error: "New password must be between 12 and 128 characters." });
     }
     return withDbLock(async () => {
       const db = await readDb();
       const challenge = (db.otp_challenges || []).find((x) => x.id === body.challenge_id);
       if (!challenge || challenge.consumed || Date.now() > Number(challenge.expires_at || 0)) {
         return send(res, 400, { error: "OTP expired or already used. Request a new code." });
+      }
+      if (challenge.purpose !== "reset_password") {
+        return send(res, 400, { error: "Request a password reset code before changing your password." });
       }
       if (Number(challenge.attempts || 0) >= 5) {
         challenge.consumed = true;
@@ -2891,9 +3058,8 @@ const routes = {
       }
       challenge.attempts = Number(challenge.attempts || 0) + 1;
       const otpStr = String(body.otp || "").trim();
-      const hash = crypto.createHash("sha256").update(otpStr).digest("hex");
       const isDevMatch = env.otpDevMode && Boolean(challenge.raw_otp_dev) && otpStr === String(challenge.raw_otp_dev);
-      if (challenge.otp_hash !== hash && !isDevMatch) {
+      if (!verifyOtpHash(challenge, otpStr) && !isDevMatch) {
         if (challenge.attempts >= 5) challenge.consumed = true;
         await writeDb(db);
         const remaining = Math.max(0, 5 - challenge.attempts);
@@ -2906,10 +3072,13 @@ const routes = {
       const challengeIdentity = { channel: challenge.channel, value: challenge.value };
       const user = findUserByIdentity(db.users, challengeIdentity);
       if (!user) {
-        return send(res, 404, { error: "Account not found." });
+        challenge.consumed = true;
+        await writeDb(db);
+        return send(res, 400, { error: "Unable to reset this account. Request a new code or contact support." });
       }
       challenge.consumed = true;
-      user.password_hash = hashPassword(newPassword);
+      user.password_hash = await hashPassword(newPassword);
+      if (challenge.channel === "email") user.email_verified_at = user.email_verified_at || new Date().toISOString();
       user.failed_login_attempts = 0;
       user.locked_until = null;
       user.last_login_at = new Date().toISOString();
@@ -2919,14 +3088,14 @@ const routes = {
         remember: body.remember !== false
       });
       await writeDb(db);
-      send(res, 200, { ok: true, token, session_id: session.id, user: publicUser(user) });
+      sendAuthSuccess(res, 200, { ok: true, token, session_id: session.id, user: publicUser(user) }, body.remember !== false);
     });
   },
   "POST /api/auth/password/set": async (req, res) => {
     const body = await readBody(req);
     const newPassword = String(body.password || body.new_password || "");
-    if (newPassword.length < 8 || newPassword.length > 128) {
-      return send(res, 400, { error: "Password must be between 8 and 128 characters." });
+    if (newPassword.length < 12 || newPassword.length > 128) {
+      return send(res, 400, { error: "Password must be between 12 and 128 characters." });
     }
     return withDbLock(async () => {
       const db = await readDb();
@@ -2936,15 +3105,15 @@ const routes = {
       if (!user) return send(res, 404, { error: "User not found" });
       if (user.password_hash) {
         const currentPw = String(body.current_password || "");
-        if (!currentPw || !verifyPassword(currentPw, user.password_hash)) {
+        if (!currentPw || !await verifyPassword(currentPw, user.password_hash)) {
           return send(res, 403, { error: "Current password is required and must match your existing password." });
         }
       }
-      user.password_hash = hashPassword(newPassword);
+      user.password_hash = await hashPassword(newPassword);
       revokeAllUserSessions(db, user);
       const { session, token } = createUserSession(db, user, req, { channel: "password_update", remember: true });
       await writeDb(db);
-      send(res, 200, { ok: true, token, session_id: session.id, user: publicUser(user) });
+      sendAuthSuccess(res, 200, { ok: true, token, session_id: session.id, user: publicUser(user) }, true);
     });
   },
   "POST /api/auth/profile": async (req, res) => {
@@ -2979,14 +3148,30 @@ const routes = {
         if (!challenge || challenge.consumed || Date.now() > Number(challenge.expires_at || 0)) {
           return send(res, 400, { error: "Verification OTP expired or already used." });
         }
+        if (challenge.purpose !== "bind_contact") {
+          return send(res, 400, { error: "Request a contact verification code before linking this email or phone." });
+        }
+        if (Number(challenge.attempts || 0) >= 5) {
+          challenge.consumed = true;
+          await writeDb(db);
+          return send(res, 429, { error: "Too many incorrect attempts. Request a new verification code." });
+        }
+        challenge.attempts = Number(challenge.attempts || 0) + 1;
         const otpStr = String(body.otp || "").trim();
-        const hash = crypto.createHash("sha256").update(otpStr).digest("hex");
         const isDevMatch = env.otpDevMode && Boolean(challenge.raw_otp_dev) && otpStr === String(challenge.raw_otp_dev);
-        if (challenge.otp_hash !== hash && !isDevMatch) {
-          return send(res, 400, { error: "Invalid verification code." });
+        if (!verifyOtpHash(challenge, otpStr) && !isDevMatch) {
+          if (challenge.attempts >= 5) challenge.consumed = true;
+          await writeDb(db);
+          return send(res, challenge.consumed ? 429 : 400, {
+            error: challenge.consumed
+              ? "Too many incorrect attempts. Request a new verification code."
+              : `Invalid verification code. ${5 - challenge.attempts} attempts remaining.`
+          });
         }
         const conflict = findUserByIdentity(db.users, { channel: challenge.channel, value: challenge.value });
         if (conflict && conflict.id !== user.id) {
+          challenge.consumed = true;
+          await writeDb(db);
           return send(res, 409, { error: `This ${challenge.channel} is already linked to another account.` });
         }
         challenge.consumed = true;
@@ -3006,7 +3191,7 @@ const routes = {
     });
   },
   "POST /api/auth/logout": async (req, res) => {
-    const auth = verifyToken(req.headers.authorization);
+    const auth = verifyToken(requestAuthHeader(req));
     if (auth?.jti) {
       await withDbLock(async () => {
         const db = await readDb();
@@ -3017,7 +3202,7 @@ const routes = {
         }
       });
     }
-    send(res, 200, { ok: true });
+    send(res, 200, { ok: true }, { "set-cookie": clearAuthCookieHeader(), "cache-control": "no-store" });
   },
   "POST /api/auth/logout-all": async (req, res) => {
     return withDbLock(async () => {
@@ -3028,7 +3213,7 @@ const routes = {
       if (!user) return send(res, 404, { error: "User not found" });
       revokeAllUserSessions(db, user);
       await writeDb(db);
-      send(res, 200, { ok: true, message: "Signed out of all devices." });
+      send(res, 200, { ok: true, message: "Signed out of all devices." }, { "set-cookie": clearAuthCookieHeader(), "cache-control": "no-store" });
     });
   },
   "POST /api/auth/demo-login": async (req, res) => {
@@ -3058,7 +3243,7 @@ const routes = {
       }
       const { session, token } = createUserSession(db, demoUser, req, { channel: "demo", remember: true });
       await writeDb(db);
-      send(res, 200, { ok: true, token, session_id: session.id, user: publicUser(demoUser) });
+      sendAuthSuccess(res, 200, { ok: true, token, session_id: session.id, user: publicUser(demoUser) }, true);
     });
   },
   "POST /api/admin/users/role": async (req, res) => {
@@ -3609,7 +3794,7 @@ const routes = {
     send(res, 200, { ok: true, ticket });
   },
   "POST /api/feedback": async (req, res) => {
-    const auth = verifyToken(req.headers.authorization);
+    const auth = verifyToken(requestAuthHeader(req));
     const body = await readBody(req);
     const message = String(body.message || "").trim();
     if (!message) return send(res, 400, { error: "Message is required" });
@@ -4625,9 +4810,22 @@ const routes = {
 const server = http.createServer(async (req, res) => {
   res._reqOrigin = req.headers.origin || "";
   res._reqHost = req.headers.host || "";
+  res._authCookiePresent = Boolean(readAuthCookie(req));
   try {
     if (req.method === "OPTIONS") return send(res, 204, {});
+    if (env.isProduction
+      && res._authCookiePresent
+      && ["POST", "PATCH", "DELETE"].includes(req.method)
+      && !isTrustedOrigin(req)) {
+      return send(res, 403, { error: "Request origin could not be verified." });
+    }
     const parsed = new URL(req.url, `http://${req.headers.host}`);
+    if (env.isProduction
+      && parsed.pathname.startsWith("/api/auth/")
+      && ["POST", "PATCH", "DELETE"].includes(req.method)
+      && !isTrustedOrigin(req)) {
+      return send(res, 403, { error: "Request origin could not be verified." });
+    }
     if (req.method === "GET" && parsed.pathname === "/health") {
       return send(res, 200, { status: "ok" });
     }
