@@ -170,6 +170,11 @@ async function provisionStorePayout(store, bankInput, contact, creds, options = 
   };
 
   if (!creds.keyId || !creds.keySecret) {
+    if (options.allowMock === false) {
+      const error = new Error("Payout account verification is unavailable. Please try again after Razorpay payout setup is configured.");
+      error.code = "PAYOUT_PROVIDER_NOT_CONFIGURED";
+      throw error;
+    }
     return {
       bank: storedBank,
       payout_account_ref: `acc_mock_${store.id}`,

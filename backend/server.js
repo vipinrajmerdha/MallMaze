@@ -1748,7 +1748,7 @@ async function provisionStoreBankAccount(store, body, authUser) {
     phone: String(body.owner_phone || body.phone || store.phone || authUser?.phone || "").trim()
   };
   try {
-    const payout = await provisionStorePayout(store, bank, contact, razorpayCreds());
+    const payout = await provisionStorePayout(store, bank, contact, razorpayCreds(), { allowMock: !env.isProduction });
     Object.assign(store, payout);
   } catch (error) {
     store.payout_status = "failed";
@@ -4031,7 +4031,15 @@ const routes = {
     const status = String(parsed.searchParams.get("status") || "all");
     let stores = db.stores || [];
     if (status !== "all") stores = stores.filter((s) => String(s.verification_status) === status);
-    send(res, 200, { stores: storesWithProducts({ ...db, stores }) });
+    const storeRows = storesWithProducts({ ...db, stores }).map((store) => {
+      const record = stores.find((item) => String(item.id) === String(store.id)) || {};
+      return {
+        ...store,
+        owner_email: String(record.owner_email || ""),
+        owner_phone: String(record.owner_phone || "")
+      };
+    });
+    send(res, 200, { stores: storeRows });
   },
   "POST /api/admin/stores/verify": async (req, res) => {
     const db = await readDb();

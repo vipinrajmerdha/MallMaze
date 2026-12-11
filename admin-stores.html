@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Review and manage every MallMaze store from the administrator console." />
+    <meta name="theme-color" content="#f3f6f8" />
+    <title>All Stores | MallMaze Admin</title>
+    <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico" />
+    <link rel="stylesheet" href="assets/css/portal-refresh.css?v=portal-refresh-20261211-2" />
+    <link rel="stylesheet" href="assets/css/admin-stores.css?v=admin-stores-20261211-3" />
+  </head>
+  <body class="admin-stores-page">
+    <header class="as-topbar">
+      <a class="as-brand" href="admin-dashboard.html"><span class="as-brand-mark">M</span><span>MallMaze <small>ADMIN</small></span></a>
+      <nav aria-label="Administrator navigation">
+        <a href="admin-dashboard.html">Overview</a>
+        <a href="admin-stores.html" aria-current="page">All stores</a>
+        <a href="index.html">Storefront</a>
+      </nav>
+    </header>
+    <main class="as-shell">
+      <header class="as-page-head">
+        <div>
+          <p class="as-eyebrow">Administrator workspace</p>
+          <h1>All stores</h1>
+          <p class="as-lede">Review applications, open a store record, and manage verification from one place.</p>
+        </div>
+        <button id="as-refresh" class="as-button as-button-quiet" type="button">Refresh list</button>
+      </header>
+
+      <section class="as-stat-grid" aria-label="Store totals">
+        <article class="as-stat"><span>Total stores</span><strong id="as-count-total">—</strong></article>
+        <article class="as-stat"><span>Pending review</span><strong id="as-count-pending">—</strong></article>
+        <article class="as-stat"><span>Verified</span><strong id="as-count-verified">—</strong></article>
+        <article class="as-stat"><span>Rejected</span><strong id="as-count-rejected">—</strong></article>
+      </section>
+
+      <div class="as-workspace">
+        <section class="as-list-panel" aria-labelledby="as-directory-title">
+          <div class="as-list-head">
+            <div><h2 id="as-directory-title">Store directory</h2><p id="as-results-copy">Loading store records…</p></div>
+            <label class="as-search"><span class="sr-only">Search stores</span><input id="as-search" type="search" placeholder="Search name, city, category" autocomplete="off" /></label>
+          </div>
+          <div class="as-filters" role="group" aria-label="Filter stores by status">
+            <button type="button" data-status="all" aria-pressed="true">All</button>
+            <button type="button" data-status="pending" aria-pressed="false">Pending</button>
+            <button type="button" data-status="verified" aria-pressed="false">Verified</button>
+            <button type="button" data-status="rejected" aria-pressed="false">Rejected</button>
+          </div>
+          <div id="as-store-list" class="as-store-list" aria-live="polite"></div>
+        </section>
+        <aside id="as-store-detail" class="as-detail-panel" aria-live="polite" aria-label="Selected store details">
+          <div class="as-detail-empty"><span>01</span><h2>Select a store</h2><p>Choose a store from the directory to inspect its details and available actions.</p></div>
+        </aside>
+      </div>
+    </main>
+    <script src="assets/js/config.js" defer></script>
+    <script src="assets/js/api-client.js?v=auth-secure-20261211-1" defer></script>
+    <script src="assets/js/auth-guard.js?v=auth-secure-20261211-3" data-require-role="admin" defer></script>
+    <script src="assets/js/admin-stores.js?v=admin-stores-20261211-3" defer></script>
+  </body>
+</html>

@@ -252,6 +252,7 @@
                   <p class="mm-bank-panel-desc">When customers pay through MallMaze, your product share is transferred automatically via Razorpay Route.</p>
                 </div>
               </div>
+              <p class="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900">MallMaze checks the IFSC format and sends the details to Razorpay for payout setup. We do not fetch your full bank profile or show a beneficiary name-match result. Use an account you control; activation depends on provider checks.</p>
               <div class="mm-form-grid cols-2">
                 <label class="mm-field" style="grid-column:1/-1"><span class="mm-field-label">Account holder name <span class="mm-req">*</span></span><input required id="rs-beneficiary" class="mm-input" placeholder="Exactly as per bank records" /></label>
                 <label class="mm-field" style="grid-column:1/-1"><span class="mm-field-label">Account number <span class="mm-req">*</span></span><input required id="rs-account" type="password" class="mm-input" inputmode="numeric" autocomplete="off" placeholder="Bank account number" /></label>

@@ -1,0 +1,190 @@
+:root {
+  --mm-portal-canvas: #f3f6f8;
+  --mm-portal-sidebar: #17232b;
+  --mm-portal-sidebar-hover: #22343d;
+  --mm-portal-ink: #17242d;
+  --mm-portal-muted: #687882;
+  --mm-portal-line: #e1e8eb;
+  --mm-portal-accent: #e5a800;
+}
+
+body:has(.app-container) {
+  display: block;
+  min-height: 100vh;
+  padding: 0;
+  overflow-x: hidden;
+  background: var(--mm-portal-canvas);
+  color: var(--mm-portal-ink);
+}
+
+body:not(.mm-access-verified) .app-container {
+  visibility: hidden;
+}
+
+body.mm-access-verified .app-container {
+  visibility: visible;
+}
+
+.app-container {
+  width: 100%;
+  max-width: 1680px;
+  height: auto;
+  min-height: 100vh;
+  margin: 0 auto;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+}
+
+.sidebar {
+  flex: 0 0 244px;
+  width: 244px;
+  min-width: 244px;
+  min-height: 100vh;
+  padding: 24px 16px 18px;
+  border-right: 1px solid rgba(255,255,255,.06);
+  background: var(--mm-portal-sidebar);
+}
+
+.brand {
+  padding-bottom: 22px;
+  font-size: 16px;
+}
+
+.nav-group {
+  gap: 4px;
+}
+
+.nav-item {
+  min-height: 42px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  font-size: 12.5px;
+  transition: background .16s ease, color .16s ease, border-color .16s ease;
+}
+
+.nav-item:hover {
+  background: var(--mm-portal-sidebar-hover);
+}
+
+.main-wrapper {
+  min-width: 0;
+  min-height: 100vh;
+  padding: clamp(18px, 2.8vw, 36px);
+  overflow: visible;
+  border-radius: 0;
+  background: var(--mm-portal-canvas);
+}
+
+.orders-section {
+  min-width: 0;
+  overflow: visible;
+}
+
+.top-header {
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.page-title {
+  color: var(--mm-portal-ink);
+  font-size: clamp(22px, 2.3vw, 30px);
+  letter-spacing: -.045em;
+}
+
+.top-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.mm-admin-stores-link {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  padding: 0 13px;
+  border: 1px solid #d2e7e2;
+  border-radius: 11px;
+  background: #eef8f5;
+  color: #0b665d;
+  font-size: 11px;
+  font-weight: 850;
+  text-decoration: none;
+}
+
+.mm-admin-stores-link:hover { background: #e1f2ed; }
+
+.icon-btn,
+.nav-item,
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pnl-grid,
+.stats-grid,
+.metrics-grid,
+.stat-grid {
+  gap: 12px !important;
+}
+
+.pnl-card,
+.stat-card,
+.metric-card,
+.summary-card,
+.content-card,
+.table-card,
+.orders-panel,
+.orders-table-wrap,
+.order-detail-card,
+.dashboard-card,
+.panel-card {
+  border-color: var(--mm-portal-line) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 6px 22px rgba(23,36,45,.045) !important;
+}
+
+@media (max-width: 900px) {
+  body:has(.app-container) {
+    display: block;
+    padding: 0;
+  }
+
+  .app-container {
+    display: flex;
+    width: 100%;
+    min-height: 100vh;
+    height: auto;
+    border-radius: 0;
+  }
+
+  .sidebar {
+    min-height: 100vh;
+  }
+
+  .main-wrapper {
+    min-height: 100vh;
+    padding: 18px;
+    overflow: visible;
+  }
+
+  .top-header {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 620px) {
+  .main-wrapper {
+    padding: 14px 12px 88px;
+  }
+
+  .page-title {
+    font-size: 22px;
+  }
+
+  .top-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
