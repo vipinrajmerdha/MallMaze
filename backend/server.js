@@ -812,6 +812,8 @@ function staticTarget(urlPath) {
     "pos.html",
     "expenses.html",
     "admin-dashboard.html",
+    "admin-stores.html",
+    "admin-delivery-partners.html",
     "autoshelf.html",
     "cart.html",
     "checkout-success.html",
