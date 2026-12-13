@@ -561,11 +561,13 @@
 
   <script src="assets/js/config.js" defer></script>
   <script src="assets/js/api-client.js?v=auth-secure-20261211-2" defer></script>
-  <script src="assets/js/auth-guard.js?v=auth-secure-20261211-3" data-require-role="shop" defer></script>
+  <script src="assets/js/auth-guard.js?v=merchant-workspace-20261213-2" data-require-role="shop" defer></script>
+  <script src="assets/js/merchant-portal-ui.js?v=merchant-pos-20261213-3" defer></script>
   <script src="assets/js/pos-mobile.js?v=20261209-5"></script>
   <link rel="stylesheet" href="assets/css/product-camera-studio.css" />
 
   <link rel="stylesheet" href="assets/css/portal-refresh.css?v=portal-refresh-20261211-2">
+  <link rel="stylesheet" href="assets/css/merchant-portal-ui.css?v=merchant-pos-20261213-3">
 </head>
 <body>
 
@@ -702,10 +704,10 @@
                Add Stock & AI Studio Enhance
             </button>
             <div class="user-profile">
-              <img src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=100&auto=format&fit=crop&q=80" alt="Priya Sharma" class="user-avatar" />
+              <img src="assets/media/favicon.ico" alt="Store Partner" class="user-avatar" />
               <div class="user-info">
-                <span class="user-name">Priya Sharma</span>
-                <span class="user-email">priya.sharma@mallmaze.in</span>
+                <span class="user-name">Store Partner</span>
+                <span class="user-email">Signed in to MallMaze</span>
               </div>
             </div>
           </div>
@@ -856,11 +858,11 @@
         <div class="form-grid-2">
           <div class="form-group">
             <label class="form-label">Product Title / Custom Name</label>
-            <input type="text" id="npTitle" class="form-input" placeholder="Type any custom product title" value="Bosch Professional Cordless Hammer Drill" required />
+            <input type="text" id="npTitle" class="form-input" placeholder="Type any custom product title" required />
           </div>
           <div class="form-group">
             <label class="form-label">Category / Department</label>
-            <input type="text" id="npCategory" class="form-input" list="catList" placeholder="Select or type custom category" value="Power Drills & Drivers" required />
+            <input type="text" id="npCategory" class="form-input" list="catList" placeholder="Select or type custom category" required />
             <datalist id="catList">
               <option value="Power Drills & Drivers">
               <option value="Heavy Industrial Inverters">
@@ -874,22 +876,22 @@
         <div class="form-grid-2">
           <div class="form-group">
             <label class="form-label">Wholesale Cost Price (₹)</label>
-            <input type="number" id="npCost" class="form-input" value="18000" min="0" oninput="calculateMarginPreview()" required />
+            <input type="number" id="npCost" class="form-input" min="0" oninput="calculateMarginPreview()" required />
           </div>
           <div class="form-group">
             <label class="form-label">Retail Selling Price (₹)</label>
-            <input type="number" id="npPrice" class="form-input" value="26500" min="0" oninput="calculateMarginPreview()" required />
+            <input type="number" id="npPrice" class="form-input" min="0" oninput="calculateMarginPreview()" required />
           </div>
         </div>
 
         <div class="form-grid-2">
           <div class="form-group">
             <label class="form-label">Initial Stock Quantity</label>
-            <input type="number" id="npQty" class="form-input" value="15" min="1" required />
+            <input type="number" id="npQty" class="form-input" value="1" min="1" required />
           </div>
           <div class="form-group">
             <label class="form-label">Low Stock Re-order Limit</label>
-            <input type="number" id="npLowAlert" class="form-input" value="4" min="1" required />
+            <input type="number" id="npLowAlert" class="form-input" value="3" min="1" required />
           </div>
         </div>
 
@@ -967,6 +969,53 @@
 
     let inventorySearchTerm = "";
 
+    function escapeInventoryHtml(value) {
+      return String(value ?? "").replace(/[&<>\"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+    }
+
+    function inventoryMarginPercent(product) {
+      return product.price > 0 ? (((product.price - product.cost) / product.price) * 100).toFixed(1) : "0.0";
+    }
+
+    function toInventoryProduct(product) {
+      return {
+        id: String(product.id || ""), name: String(product.name || "Product"), category: String(product.category || "General"),
+        cost: Number(product.cost_price_inr ?? product.cost_price ?? 0), price: Number(product.price_inr ?? product.price ?? 0),
+        stock: Number(product.stock_qty ?? product.stock ?? 0),
+        lowThreshold: Number(product.low_stock_threshold ?? product.low_stock_limit ?? 3),
+        img: String(product.image_url || product.image || "assets/media/hero-mall.jpg")
+      };
+    }
+
+    window.MM_SET_INVENTORY_PRODUCTS = function (products) {
+      inventoryData.splice(0, inventoryData.length, ...(Array.isArray(products) ? products.map(toInventoryProduct) : []));
+      selectedProductId = inventoryData[0]?.id || "";
+      const detail = document.querySelector(".detail-panel");
+      if (detail) detail.style.display = inventoryData.length ? "" : "none";
+      renderTable();
+      updateKpis();
+      if (inventoryData.length) renderDetailPanel();
+    };
+
+    async function persistStockAdjustment(product, previousStock) {
+      const storeId = window.MM_MERCHANT_STORE_ID;
+      if (!storeId || !window.MM_API?.recordAutoshelfStockEvent) return;
+      product.stockSaving = true;
+      try {
+        await window.MM_API.recordAutoshelfStockEvent({
+          store_id: storeId, product_id: product.id, qty_delta: product.stock - previousStock,
+          stock_after: product.stock, event_type: "adjustment", reason: "Store workspace stock adjustment"
+        });
+      } catch (error) {
+        product.stock = previousStock;
+        renderTable();
+        if (inventoryData.length) renderDetailPanel();
+        showToast(error.message || "Stock change was not saved. Please try again.");
+      } finally {
+        product.stockSaving = false;
+      }
+    }
+
     function handleInventorySearch(val) {
       inventorySearchTerm = (val || "").trim().toLowerCase();
       const clearBtn = document.getElementById("inventorySearchClear");
@@ -984,10 +1033,13 @@
       if (event) event.stopPropagation();
       const p = inventoryData.find(x => x.id === id);
       if (p) {
+        if (p.stockSaving) return;
+        const previousStock = p.stock;
         p.stock = Math.max(0, p.stock + delta);
         renderTable();
         renderDetailPanel();
         showToast(`Stock updated for ${p.name.split(' ')[0]}: ${p.stock} units`);
+        persistStockAdjustment(p, previousStock);
       }
     }
 
@@ -1009,7 +1061,7 @@
         if (activeFilter === "ALL") return true;
         if (activeFilter === "LOW") return p.stock <= p.lowThreshold;
         if (activeFilter === "HIGH_MARGIN") {
-          const margin = ((p.price - p.cost) / p.price) * 100;
+          const margin = p.price > 0 ? ((p.price - p.cost) / p.price) * 100 : 0;
           return margin >= 25;
         }
         return true;
@@ -1031,7 +1083,11 @@
 
       filtered.forEach(p => {
         const marginAmt = p.price - p.cost;
-        const marginPct = ((marginAmt / p.price) * 100).toFixed(1);
+        const marginPct = inventoryMarginPercent(p);
+        const productIdHtml = escapeInventoryHtml(p.id);
+        const productNameHtml = escapeInventoryHtml(p.name);
+        const categoryHtml = escapeInventoryHtml(p.category);
+        const imageHtml = escapeInventoryHtml(p.img);
         const isLow = p.stock <= p.lowThreshold;
 
         const tr = document.createElement("tr");
@@ -1044,8 +1100,8 @@
             <td>
               <div class="mob-card-header">
                 <div style="display:flex; align-items:center; gap:6px;">
-                  <span style="font-size:10.5px; font-weight:800; color:#475569; background:#f1f5f9; padding:2px 8px; border-radius:6px; letter-spacing:0.3px;">${p.id}</span>
-                  <span style="font-size:11px; font-weight:700; color:#64748b;">${p.category}</span>
+                  <span style="font-size:10.5px; font-weight:800; color:#475569; background:#f1f5f9; padding:2px 8px; border-radius:6px; letter-spacing:0.3px;">${productIdHtml}</span>
+                  <span style="font-size:11px; font-weight:700; color:#64748b;">${categoryHtml}</span>
                 </div>
                 <span class="status-badge ${isLow ? 'badge-low' : 'badge-live'}">
                   ${isLow ? '⚠ Low (' + p.stock + ')' : '• ' + p.stock + ' in stock'}
@@ -1053,10 +1109,10 @@
               </div>
               <div class="mob-card-body" style="margin: 8px 0 6px;">
                 <div class="product-thumb-box" style="width:52px; height:52px; flex-shrink:0;">
-                  <img src="${p.img}" alt="${p.name}" />
+                  <img src="${imageHtml}" alt="${productNameHtml}" />
                 </div>
                 <div style="flex:1; min-width:0;">
-                  <strong style="font-size:13.5px; color:#0f172a; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.name}</strong>
+                  <strong style="font-size:13.5px; color:#0f172a; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${productNameHtml}</strong>
                   <div style="display:flex; align-items:baseline; gap:8px; margin-top:3px; flex-wrap:wrap;">
                     <strong style="font-size:14.5px; color:#0f172a;">₹${p.price.toLocaleString('en-IN')}</strong>
                     <span style="font-size:11.5px; color:#64748b;">Cost: ₹${p.cost.toLocaleString('en-IN')}</span>
@@ -1066,9 +1122,9 @@
               </div>
               <div class="mob-card-footer">
                 <div class="mob-stock-stepper" onclick="event.stopPropagation();">
-                  <button class="mob-step-btn" onclick="quickAdjustStock('${p.id}', -1, event)" title="Decrease Stock">âˆ’</button>
+                  <button class="mob-step-btn" data-stock-delta="-1" title="Decrease Stock">âˆ’</button>
                   <span class="mob-step-val">${p.stock}</span>
-                  <button class="mob-step-btn" onclick="quickAdjustStock('${p.id}', 1, event)" title="Increase Stock">+</button>
+                  <button class="mob-step-btn" data-stock-delta="1" title="Increase Stock">+</button>
                   <span style="font-size:10.5px; color:#64748b; font-weight:600; margin-left:4px;">units</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:6px;">
@@ -1084,15 +1140,15 @@
             <td>
               <div style="display:flex; align-items:center; gap:8px;">
                 <div class="product-thumb-box">
-                  <img src="${p.img}" alt="${p.name}" />
+                  <img src="${imageHtml}" alt="${productNameHtml}" />
                 </div>
                 <div>
-                  <strong style="font-size:12.5px; color:#0f172a;">${p.name}</strong>
-                  <div style="font-size:10.5px; color:#64748b;">SKU: ${p.id}</div>
+                  <strong style="font-size:12.5px; color:#0f172a;">${productNameHtml}</strong>
+                  <div style="font-size:10.5px; color:#64748b;">SKU: ${productIdHtml}</div>
                 </div>
               </div>
             </td>
-            <td>${p.category}</td>
+            <td>${categoryHtml}</td>
             <td>₹${p.cost.toLocaleString('en-IN')}</td>
             <td><strong>₹${p.price.toLocaleString('en-IN')}</strong></td>
             <td><span style="color:#15803d; font-weight:700;">+₹${marginAmt.toLocaleString('en-IN')} (${marginPct}%)</span></td>
@@ -1104,6 +1160,10 @@
             <td><span class="status-badge badge-ai">✓¨ Studio Clean</span></td>
           `;
         }
+        tr.querySelectorAll("[data-stock-delta]").forEach((button) => button.addEventListener("click", (event) => {
+          event.stopPropagation();
+          quickAdjustStock(p.id, Number(button.dataset.stockDelta), event);
+        }));
         tbody.appendChild(tr);
       });
 
@@ -1136,8 +1196,9 @@
 
     function renderDetailPanel() {
       const p = inventoryData.find(x => x.id === selectedProductId) || inventoryData[0];
+      if (!p) return;
       const marginAmt = p.price - p.cost;
-      const marginPct = ((marginAmt / p.price) * 100).toFixed(1);
+      const marginPct = inventoryMarginPercent(p);
 
       document.getElementById("pDetailName").innerText = p.name;
       document.getElementById("pDetailImg").src = p.img;
@@ -1162,10 +1223,13 @@
     function adjustStock(delta) {
       const p = inventoryData.find(x => x.id === selectedProductId);
       if (p) {
+        if (p.stockSaving) return;
+        const previousStock = p.stock;
         p.stock = Math.max(0, p.stock + delta);
         renderTable();
         renderDetailPanel();
         showToast(`Stock updated: ${p.stock} units`);
+        persistStockAdjustment(p, previousStock);
       }
     }
 
@@ -1214,6 +1278,7 @@
     }
 
     let productStudio = null;
+    let productSaveBusy = false;
 
     function initProductStudio() {
       if (window.ProductCameraStudio && !productStudio) {
@@ -1233,6 +1298,7 @@
       calculateMarginPreview();
       initProductStudio();
       if (productStudio) {
+        productStudio.options.storeId = window.MM_MERCHANT_STORE_ID || new URLSearchParams(location.search).get("store") || "store-01";
         productStudio.setImages([
           {
             id: "default-drill",
@@ -1260,8 +1326,14 @@
       if (disp) disp.innerText = `+ ₹${diff.toLocaleString('en-IN')} (${pct}%)`;
     }
 
-    function handleSaveNewProduct(e) {
+    async function handleSaveNewProduct(e) {
       e.preventDefault();
+      if (productSaveBusy) return;
+      const storeId = window.MM_MERCHANT_STORE_ID;
+      if (!storeId || !window.MM_API?.saveAutoshelfProduct) {
+        showToast("Select a registered store before adding products.");
+        return;
+      }
       const title = document.getElementById("npTitle").value.trim();
       const category = document.getElementById("npCategory").value.trim();
       const cost = parseFloat(document.getElementById("npCost").value) || 0;
@@ -1271,8 +1343,11 @@
 
       const primaryImg = (productStudio && productStudio.getPrimaryImage()) || "https://images.unsplash.com/photo-1504148455328-c376907d081c?w=500&auto=format&fit=crop&q=80";
       const allImgs = (productStudio && productStudio.getImages().map(i => i.url)) || [primaryImg];
+      const submit = e.submitter;
+      productSaveBusy = true;
+      if (submit) { submit.disabled = true; submit.textContent = "Saving product…"; }
 
-      const newId = "PRD-0" + (inventoryData.length + 1);
+      let newId = "PRD-0" + (inventoryData.length + 1);
       const newProduct = {
         id: newId,
         name: title,
@@ -1285,7 +1360,22 @@
         images: allImgs
       };
 
+      try {
+        const result = await window.MM_API.saveAutoshelfProduct({
+          store_id: storeId, name: title, category, cost_price_inr: cost, price_inr: price,
+          stock_qty: qty, image_url: primaryImg, images: allImgs, is_active: true
+        });
+        if (result.product?.id) newId = String(result.product.id);
+        newProduct.id = newId;
+      } catch (error) {
+        showToast(error.message || "Product could not be saved. Please try again.");
+        return;
+      } finally {
+        productSaveBusy = false;
+        if (submit) { submit.disabled = false; submit.textContent = "✓ Save Product"; }
+      }
       inventoryData.unshift(newProduct);
+      document.querySelector(".detail-panel").style.display = "";
       closeModal("addProductModal");
       selectProduct(newId);
       showToast(`✓¨ Product "${title}" published with ${allImgs.length} media photos!`);
@@ -1299,6 +1389,7 @@
     }
 
     window.addEventListener("DOMContentLoaded", () => {
+      if (typeof window.MM_SET_INVENTORY_PRODUCTS === "function") window.MM_SET_INVENTORY_PRODUCTS([]);
       renderTable();
       renderDetailPanel();
       initProductStudio();

@@ -1593,7 +1593,8 @@
 
   <script src="assets/js/config.js" defer></script>
   <script src="assets/js/api-client.js?v=auth-secure-20261211-2" defer></script>
-  <script src="assets/js/auth-guard.js?v=auth-secure-20261211-3" data-require-role="shop" defer></script>
+  <script src="assets/js/auth-guard.js?v=merchant-workspace-20261213-2" data-require-role="shop" defer></script>
+  <script src="assets/js/merchant-portal-ui.js?v=merchant-pos-20261213-3" defer></script>
 
 <style>
   /* Hide demo business data until the server confirms a portal role. */
@@ -1633,6 +1634,7 @@
   <script src="assets/js/pos-mobile.js?v=20261014-v4"></script>
   <script src="assets/js/qr.js"></script>
   <link rel="stylesheet" href="assets/css/portal-refresh.css?v=portal-refresh-20261211-2">
+  <link rel="stylesheet" href="assets/css/merchant-portal-ui.css?v=merchant-pos-20261213-3">
 </head>
 <body>
 
@@ -2704,6 +2706,20 @@
       }
     }
 
+    window.MM_SET_STORE_WORKSPACE = function (store) {
+      if (!store?.id) return;
+      currentStoreData = {
+        ...currentStoreData,
+        ...store,
+        id: String(store.id),
+        name: String(store.name || "Your store"),
+        category: String(store.category || "Local store"),
+        city: String(store.city || ""),
+        qr_version: Number(store.qr_version || 1)
+      };
+      renderDashboardQr();
+    };
+
     function showStoreQrSection(navEl) {
       document.querySelectorAll(".nav-item").forEach(el => el.classList.remove("active"));
       if (navEl) navEl.classList.add("active");
@@ -2740,7 +2756,7 @@
       const tbody = document.getElementById("dash-reservations-tbody");
       if (!tbody) return;
       try {
-        const res = await (window.MM_API ? window.MM_API.reservations() : fetch('/api/reservations').then(r => r.json()));
+        const res = await (window.MM_API ? window.MM_API.reservations({ store_id: currentStoreData.id }) : fetch('/api/reservations?store_id=' + encodeURIComponent(currentStoreData.id)).then(r => r.json()));
         const list = res.reservations || [];
         
         let pending = 0;

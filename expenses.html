@@ -106,10 +106,12 @@
 
   <script src="assets/js/config.js" defer></script>
   <script src="assets/js/api-client.js?v=auth-secure-20261211-2" defer></script>
-  <script src="assets/js/auth-guard.js?v=auth-secure-20261211-3" data-require-role="shop" defer></script>
+  <script src="assets/js/auth-guard.js?v=merchant-workspace-20261213-2" data-require-role="shop" defer></script>
+  <script src="assets/js/merchant-portal-ui.js?v=merchant-pos-20261213-3" defer></script>
   <link rel="stylesheet" href="assets/css/pos-mobile.css?v=20261209-v5">
   <script src="assets/js/pos-mobile.js"></script>
   <link rel="stylesheet" href="assets/css/portal-refresh.css?v=portal-refresh-20261211-2">
+  <link rel="stylesheet" href="assets/css/merchant-portal-ui.css?v=merchant-pos-20261213-3">
 </head>
 <body>
 
@@ -179,27 +181,27 @@
 
         <div class="stats-kpi-grid">
           <div class="kpi-card">
-            <div class="kpi-title">Total Monthly Outflow</div>
-            <div class="kpi-value" style="color:#dc2626;" id="dispTotalExp">₹5,14,200</div>
+            <div class="kpi-title">Recorded outflow</div>
+            <div class="kpi-value" style="color:#b42318;" id="dispTotalExp">₹0</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-title">Staff Payroll (4 Members)</div>
-            <div class="kpi-value">₹1,80,000</div>
+            <div class="kpi-title">This month</div>
+            <div class="kpi-value" id="dispMonthExp">₹0</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-title">Shop Rent (Bandra West)</div>
-            <div class="kpi-value">₹1,50,000</div>
+            <div class="kpi-title">Average entry</div>
+            <div class="kpi-value" id="dispAverageExp">₹0</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-title">Utility & Maintenance</div>
-            <div class="kpi-value">₹38,400</div>
+            <div class="kpi-title">Categories used</div>
+            <div class="kpi-value" id="dispExpenseCategories">0</div>
           </div>
         </div>
 
         <div class="white-card">
           <div class="card-head">
-            <strong style="font-size:15px; color:#0f172a;">Complete Ledger Entries (January 2026)</strong>
-            <span style="font-size:12px; color:#64748b;">Auto-synced with P&L statement</span>
+            <strong style="font-size:15px; color:#0f172a;">Store expense ledger</strong>
+            <span id="expenseStorageNote" style="font-size:12px; color:#64748b;">Saved in this browser, for this store</span>
           </div>
 
           <table class="expense-table">
@@ -212,55 +214,12 @@
                 <th>Amount (₹)</th>
               </tr>
             </thead>
-            <tbody id="expenseTableBody">
-              <tr>
-                <td><strong>Shop Main Floor Rent</strong></td>
-                <td>Shop Rent</td>
-                <td>HDFC Netbanking</td>
-                <td>1 Jan 2026</td>
-                <td><strong style="color:#dc2626;">₹1,50,000</strong></td>
-              </tr>
-              <tr>
-                <td><strong>Staff Salaries (Technicians + Billing)</strong></td>
-                <td>Staff Salary</td>
-                <td>Direct Bank Transfer (IMPS)</td>
-                <td>1 Jan 2026</td>
-                <td><strong style="color:#dc2626;">₹1,80,000</strong></td>
-              </tr>
-              <tr>
-                <td><strong>Output GST Pool Transfer (18%)</strong></td>
-                <td>Tax Liability</td>
-                <td>GST Portal Challan</td>
-                <td>5 Jan 2026</td>
-                <td><strong style="color:#dc2626;">₹1,45,800</strong></td>
-              </tr>
-              <tr>
-                <td><strong>Adani Commercial Power Bill</strong></td>
-                <td>Electricity & Utility</td>
-                <td>UPI Auto-Debit</td>
-                <td>7 Jan 2026</td>
-                <td><strong style="color:#dc2626;">₹38,400</strong></td>
-              </tr>
-            </tbody>
+            <tbody id="expenseTableBody"></tbody>
           </table>
         </div>
       </section>
 
-      <aside class="detail-panel">
-        <h2 style="font-size:16.5px; font-weight:800; margin-bottom:14px;">Expense Optimization</h2>
-        <div style="background:#f8fafc; border:1px solid #f1f5f9; border-radius:14px; padding:14px; margin-bottom:16px; font-size:12px; line-height:1.45;">
-          💡 <strong>Cost-Saving Recommendation:</strong>
-          Your overhead represents <strong>10.5%</strong> of gross revenue. Claiming GST Input Tax Credit (ITC) on commercial rent and electricity invoices can save your store <strong>₹33,912</strong> this quarter.
-        </div>
-
-        <h3 style="font-size:13px; font-weight:700; margin-bottom:10px;">Quick Category Breakdown</h3>
-        <div style="font-size:12.5px; color:#475569; display:flex; flex-direction:column; gap:8px;">
-          <div style="display:flex; justify-content:space-between;"><span>Salaries</span><strong>35.0%</strong></div>
-          <div style="display:flex; justify-content:space-between;"><span>Rent</span><strong>29.2%</strong></div>
-          <div style="display:flex; justify-content:space-between;"><span>GST Pool</span><strong>28.3%</strong></div>
-          <div style="display:flex; justify-content:space-between;"><span>Power & Utilities</span><strong>7.5%</strong></div>
-        </div>
-      </aside>
+      <aside class="detail-panel"><h2 style="font-size:16.5px;font-weight:800;margin-bottom:8px;">Spend by category</h2><p style="font-size:12px;color:#64748b;line-height:1.5;">Your recorded expenses, grouped for this store.</p><div id="expenseCategories" style="font-size:12.5px;color:#475569;display:flex;flex-direction:column;gap:10px;"></div></aside>
     </main>
   </div>
 
@@ -290,6 +249,12 @@
           <label class="form-label">Amount (₹)</label>
           <input type="number" id="mExpAmount" class="form-input" placeholder="₹ Amount" required />
         </div>
+        <div class="form-group">
+          <label class="form-label" for="mExpMode">Payment method</label>
+          <select id="mExpMode" class="form-select">
+            <option>Cash</option><option>UPI</option><option>Bank transfer</option><option>Card</option><option>Khata / credit</option>
+          </select>
+        </div>
         <button type="submit" class="modal-btn-submit">Record Expense into Khata</button>
       </form>
     </div>
@@ -298,36 +263,102 @@
   <div class="toast" id="appToast"></div>
 
   <script>
-    function openExpenseModal() { document.getElementById("expModal").classList.add("open"); }
-    function closeExpenseModal() { document.getElementById("expModal").classList.remove("open"); }
-
-    function saveExpense(e) {
-      e.preventDefault();
-      const title = document.getElementById("mExpTitle").value;
-      const cat = document.getElementById("mExpCat").value;
-      const amt = parseInt(document.getElementById("mExpAmount").value, 10);
-
-      const tbody = document.getElementById("expenseTableBody");
-      const tr = document.createElement("tr");
-      tr.innerHTML = `
-        <td><strong>${title}</strong></td>
-        <td>${cat}</td>
-        <td>UPI / Bank Transfer</td>
-        <td>Today</td>
-        <td><strong style="color:#dc2626;">₹${amt.toLocaleString('en-IN')}</strong></td>
-      `;
-      tbody.prepend(tr);
-
-      closeExpenseModal();
-      showToast(`Expense of ₹${amt.toLocaleString('en-IN')} logged into Khata!`);
-    }
-
     function showToast(msg) {
       const t = document.getElementById("appToast");
       t.innerText = msg;
       t.classList.add("show");
       setTimeout(() => t.classList.remove("show"), 2500);
     }
+  </script>
+  <script>
+    const expenseMoney = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+    const expenseEscape = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+    let expenseStoreId = new URLSearchParams(location.search).get("store") || "";
+    let expenseEntries = [];
+
+    function expenseStorageKey() { return "mm_store_expenses_v1:" + (expenseStoreId || "unselected"); }
+    function loadExpenses(storeId) {
+      expenseStoreId = String(storeId || expenseStoreId || "");
+      try {
+        const stored = JSON.parse(localStorage.getItem(expenseStorageKey()) || "[]");
+        expenseEntries = Array.isArray(stored) ? stored : [];
+      } catch { expenseEntries = []; }
+      window.MM_EXPENSES = expenseEntries;
+      window.MM_EXPENSES_STORE_ID = expenseStoreId;
+      renderExpenses();
+    }
+
+    window.MM_SET_EXPENSE_STORE = function (store) {
+      loadExpenses(store?.id || "");
+      if (new URLSearchParams(location.search).get("action") === "add-expense") openExpenseModal();
+    };
+
+    function renderExpenses() {
+      const tbody = document.getElementById("expenseTableBody");
+      if (!tbody) return;
+      const total = expenseEntries.reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
+      const today = new Date();
+      const month = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0");
+      const monthTotal = expenseEntries.filter((entry) => String(entry.date || "").slice(0, 7) === month).reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
+      const categories = new Map();
+      expenseEntries.forEach((entry) => categories.set(entry.category, (categories.get(entry.category) || 0) + Number(entry.amount || 0)));
+      document.getElementById("dispTotalExp").textContent = expenseMoney.format(total);
+      document.getElementById("dispMonthExp").textContent = expenseMoney.format(monthTotal);
+      document.getElementById("dispAverageExp").textContent = expenseMoney.format(expenseEntries.length ? Math.round(total / expenseEntries.length) : 0);
+      document.getElementById("dispExpenseCategories").textContent = String(categories.size);
+      const sidePanel = document.querySelector(".detail-panel");
+      if (sidePanel && !document.getElementById("expenseCategories")) {
+        sidePanel.innerHTML = '<h2 style="font-size:16.5px;font-weight:800;margin-bottom:8px;color:#172033;">Spend by category</h2><p style="font-size:11px;color:#64748b;line-height:1.5;margin-bottom:14px;">Your recorded expenses, grouped for this store.</p><div id="expenseCategories" style="font-size:12.5px;color:#475569;display:flex;flex-direction:column;gap:10px;"></div>';
+      }
+      tbody.innerHTML = expenseEntries.length ? expenseEntries.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).map((entry) => `
+        <tr><td><strong>${expenseEscape(entry.title)}</strong></td><td>${expenseEscape(entry.category)}</td>
+        <td>${expenseEscape(entry.payment_mode || "Not specified")}</td>
+        <td>${expenseEscape(entry.date ? new Date(entry.date + "T12:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—")}</td>
+        <td><strong style="color:#b42318;">${expenseMoney.format(Number(entry.amount || 0))}</strong></td></tr>
+      `).join("") : '<tr><td colspan="5" style="text-align:center;padding:28px 12px;color:#64748b;">No expenses recorded yet. Add your first entry to start this store’s khata.</td></tr>';
+
+      const categoryHost = document.getElementById("expenseCategories");
+      if (categoryHost) categoryHost.innerHTML = categories.size ? [...categories.entries()].sort((a, b) => b[1] - a[1]).map(([name, value]) => `
+        <div style="display:flex;justify-content:space-between;gap:12px;padding-bottom:9px;border-bottom:1px solid #edf0f4;"><span>${expenseEscape(name)}</span><strong>${expenseMoney.format(value)}</strong></div>
+      `).join("") : '<p style="color:#64748b;font-size:12px;">Category totals appear after you record an expense.</p>';
+    }
+
+    function persistExpenses() {
+      localStorage.setItem(expenseStorageKey(), JSON.stringify(expenseEntries));
+      window.MM_EXPENSES = expenseEntries;
+      window.dispatchEvent(new CustomEvent("mallmaze:expenses-updated", { detail: { storeId: expenseStoreId } }));
+    }
+    function openExpenseModal() {
+      if (!expenseStoreId) return showToast("Select a store workspace before recording an expense.");
+      document.getElementById("expModal").classList.add("open");
+      document.getElementById("mExpTitle").focus();
+    }
+    function closeExpenseModal() { document.getElementById("expModal").classList.remove("open"); }
+    function saveExpense(event) {
+      event.preventDefault();
+      if (!expenseStoreId) return showToast("Select a store workspace before recording an expense.");
+      const amount = Number(document.getElementById("mExpAmount").value);
+      if (!Number.isFinite(amount) || amount <= 0) return showToast("Enter an expense amount greater than zero.");
+      expenseEntries.unshift({
+        id: "expense-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+        title: document.getElementById("mExpTitle").value.trim(),
+        category: document.getElementById("mExpCat").value,
+        payment_mode: document.getElementById("mExpMode").value,
+        amount: Math.round(amount * 100) / 100,
+        date: (() => {
+          const today = new Date();
+          return today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
+        })()
+      });
+      try { persistExpenses(); }
+      catch { expenseEntries.shift(); return showToast("This browser could not save the expense. Try again."); }
+      renderExpenses();
+      document.querySelector("#expModal form").reset();
+      closeExpenseModal();
+      showToast("Expense saved to this store’s browser ledger and included in its P&L.");
+    }
+    window.addEventListener("DOMContentLoaded", () => loadExpenses(expenseStoreId));
+    window.addEventListener("storage", (event) => { if (event.key === expenseStorageKey()) loadExpenses(expenseStoreId); });
   </script>
 </body>
 </html>

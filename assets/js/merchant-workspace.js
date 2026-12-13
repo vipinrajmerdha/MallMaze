@@ -36,6 +36,22 @@
     if (code) code.textContent = new URL(href, window.location.href).href;
   }
 
+  function setWorkspaceLinks(store) {
+    const routes = new Set([
+      "dashboard.html", "pos-orders.html", "inventory.html", "customers.html", "store-dashboard.html",
+      "payments.html", "statistics.html", "profit-loss.html", "reports.html", "expenses.html"
+    ]);
+    $$('a[href]').forEach((link) => {
+      try {
+        const url = new URL(link.href, window.location.href);
+        const file = url.pathname.split("/").pop();
+        if (url.origin !== window.location.origin || !routes.has(file)) return;
+        url.searchParams.set("store", String(store.id));
+        link.href = url.pathname.split("/").pop() + url.search + url.hash;
+      } catch {}
+    });
+  }
+
   function statusLabel(store) {
     const status = String(store.verification_status || store.status || "pending").toLowerCase();
     if (["verified", "active", "approved"].includes(status)) return { label: "Shop live", cls: "" };
@@ -59,6 +75,11 @@
     const dot = $("#sidebarStateDot");
     if (dot) dot.className = "state-dot" + (status.cls ? " " + status.cls : "");
     setStoreLink(store);
+    setWorkspaceLinks(store);
+    const payoutReady = store.payout_ready === true || (store.payout_status === "active" && store.bank_verification_status === "verified");
+    const payoutStatus = payoutReady ? "Ready" : String(store.payout_status || store.bank_verification_status || "Setup needed").replaceAll("_", " ");
+    setText("#metricPayoutStatus", payoutStatus);
+    setText("#metricPayoutNote", "Bank verification: " + String(store.bank_verification_status || "not started").replaceAll("_", " "));
 
     const picker = $("#storePicker");
     if (picker) {
@@ -118,11 +139,15 @@
       setText("#metricRevenue", money.format(Number(state.analytics.revenue_inr || 0)));
       setText("#metricOrders", new Intl.NumberFormat("en-IN").format(Number(state.analytics.order_count || 0)));
       setText("#metricProducts", new Intl.NumberFormat("en-IN").format(Number(state.analytics.active_products ?? state.analytics.product_count ?? 0)));
+      setText("#metricProfit", money.format(Number(state.analytics.gross_profit_inr || 0)));
+      setText("#metricMargin", Number(state.analytics.profit_margin_pct || 0).toFixed(1) + "% gross margin before expenses");
       renderStock(Array.isArray(state.store.products) ? state.store.products : []);
     } catch (error) {
       setText("#metricRevenue", "—");
       setText("#metricOrders", "—");
       setText("#metricProducts", String((state.store.products || []).filter((product) => product.is_active !== false).length));
+      setText("#metricProfit", "—");
+      setText("#metricMargin", "Recorded sales data unavailable");
       showToast(error.message || "Store performance could not be loaded.");
     }
   }
@@ -136,6 +161,10 @@
     setText("#metricRevenue", money.format(0));
     setText("#metricOrders", "0");
     setText("#metricProducts", "0");
+    setText("#metricProfit", money.format(0));
+    setText("#metricMargin", "Gross profit before expenses");
+    setText("#metricPayoutStatus", "Setup needed");
+    setText("#metricPayoutNote", "Add and verify a payout account");
     setText("#metricStockAlerts", "0");
     const setup = $("#gettingStarted");
     const checklist = $("#setupChecklist");
@@ -394,6 +423,7 @@
       emptyStoreState();
       showToast(error.message || "Could not load your store. Refresh to try again.");
     }
+    if (new URLSearchParams(window.location.search).get("action") === "sale" && state.store) openSale();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });

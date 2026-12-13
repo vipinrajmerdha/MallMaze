@@ -750,10 +750,12 @@
 
   <script src="assets/js/config.js" defer></script>
   <script src="assets/js/api-client.js?v=auth-secure-20261211-2" defer></script>
-  <script src="assets/js/auth-guard.js?v=auth-secure-20261211-3" data-require-role="shop" defer></script>
+  <script src="assets/js/auth-guard.js?v=merchant-workspace-20261213-2" data-require-role="shop" defer></script>
+  <script src="assets/js/merchant-portal-ui.js?v=merchant-pos-20261213-3" defer></script>
   <script src="assets/js/pos-mobile.js?v=20261209-5"></script>
 
   <link rel="stylesheet" href="assets/css/portal-refresh.css?v=portal-refresh-20261211-2">
+  <link rel="stylesheet" href="assets/css/merchant-portal-ui.css?v=merchant-pos-20261213-3">
 </head>
 <body>
   <div class="app-container">
@@ -1050,6 +1052,7 @@
         let data;
         if (role === "admin") {
           data = await window.MM_API.adminPayouts();
+          currentStoreFilter = new URLSearchParams(location.search).get("store") || "ALL";
         } else {
           const mine = await window.MM_API.myStores();
           const stores = Array.isArray(mine.stores) ? mine.stores : [];

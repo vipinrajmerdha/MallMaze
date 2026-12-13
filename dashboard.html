@@ -6,7 +6,7 @@
   <meta name="description" content="Run your MallMaze store: record sales, manage stock, and reach local shoppers." />
   <title>Merchant Workspace | MallMaze</title>
   <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico" />
-  <link rel="stylesheet" href="assets/css/merchant-workspace.css?v=20261213-1" />
+  <link rel="stylesheet" href="assets/css/merchant-workspace.css?v=merchant-workspace-20261213-2" />
 </head>
 <body>
   <div class="app-container">
@@ -67,7 +67,7 @@
           <button class="mobile-menu-button" id="mobileMenuButton" type="button" aria-label="Open navigation" aria-controls="merchantSidebar" aria-expanded="false">
             <span></span><span></span><span></span>
           </button>
-          <div class="topbar-title"><span>MERCHANT CENTER</span><strong>Store overview</strong></div>
+          <div class="topbar-title"><span>STORE PARTNER CENTER</span><strong>Business overview</strong></div>
         </div>
         <div class="topbar-actions">
           <a class="topbar-shop-link" id="topbarShopLink" href="store-dashboard.html"><span aria-hidden="true">◉</span> View your shop</a>
@@ -108,9 +108,17 @@
             <div class="stat-card-head"><span class="stat-icon" aria-hidden="true">▤</span><span class="stat-caption">ORDERS</span></div>
             <strong id="metricOrders">—</strong><span class="stat-foot">Orders linked to your products</span>
           </article>
+          <article class="stat-card stat-card-profit">
+            <div class="stat-card-head"><span class="stat-icon" aria-hidden="true">₹</span><span class="stat-caption">GROSS PROFIT</span></div>
+            <strong id="metricProfit">—</strong><span class="stat-foot"><span id="metricMargin">Margin updates from recorded sales</span></span>
+          </article>
           <article class="stat-card stat-card-products">
             <div class="stat-card-head"><span class="stat-icon" aria-hidden="true">▦</span><span class="stat-caption">ACTIVE PRODUCTS</span></div>
             <strong id="metricProducts">—</strong><span class="stat-foot">Items shoppers can discover</span>
+          </article>
+          <article class="stat-card stat-card-payout">
+            <div class="stat-card-head"><span class="stat-icon" aria-hidden="true">✓</span><span class="stat-caption">PAYOUT SETUP</span></div>
+            <strong id="metricPayoutStatus">—</strong><span class="stat-foot" id="metricPayoutNote">Bank verification status</span>
           </article>
           <article class="stat-card stat-card-stock">
             <div class="stat-card-head"><span class="stat-icon" aria-hidden="true">!</span><span class="stat-caption">STOCK TO CHECK</span></div>
@@ -141,6 +149,15 @@
             </a>
             <a class="action-card action-card-money" href="payments.html">
               <span class="action-icon" aria-hidden="true">₹</span><span class="action-card-copy"><strong>Payments &amp; settlements</strong><small>Review payments and payouts</small></span><span class="action-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="action-card action-card-reports" href="profit-loss.html">
+              <span class="action-icon" aria-hidden="true">↗</span><span class="action-card-copy"><strong>Profit &amp; loss</strong><small>See recorded sales, cost and gross margin</small></span><span class="action-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="action-card action-card-expenses" href="expenses.html">
+              <span class="action-icon" aria-hidden="true">−</span><span class="action-card-copy"><strong>Expenses &amp; khata</strong><small>Open daily cost and expense tools</small></span><span class="action-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="action-card action-card-reports" href="reports.html">
+              <span class="action-icon" aria-hidden="true">▤</span><span class="action-card-copy"><strong>Business reports</strong><small>Review store performance and filings</small></span><span class="action-arrow" aria-hidden="true">→</span>
             </a>
           </div>
         </section>
@@ -234,7 +251,7 @@
 
   <script src="assets/js/config.js"></script>
   <script src="assets/js/api-client.js?v=merchant-workspace-20261213-1"></script>
-  <script src="assets/js/auth-guard.js?v=merchant-workspace-20261213-1" data-require-role="shop"></script>
-  <script src="assets/js/merchant-workspace.js?v=merchant-workspace-20261213-1"></script>
+  <script src="assets/js/auth-guard.js?v=merchant-workspace-20261213-2" data-require-role="shop"></script>
+  <script src="assets/js/merchant-workspace.js?v=merchant-workspace-20261213-2"></script>
 </body>
 </html>

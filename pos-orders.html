@@ -793,7 +793,8 @@
 
   <script src="assets/js/config.js" defer></script>
   <script src="assets/js/api-client.js?v=auth-secure-20261211-2" defer></script>
-  <script src="assets/js/auth-guard.js?v=auth-secure-20261211-3" data-require-role="shop" defer></script>
+  <script src="assets/js/auth-guard.js?v=merchant-workspace-20261213-2" data-require-role="shop" defer></script>
+  <script src="assets/js/merchant-portal-ui.js?v=merchant-pos-20261213-3" defer></script>
   <script src="assets/js/pos-mobile.js?v=20261209-5"></script>
 
 <style>
@@ -810,6 +811,7 @@
 </style>
 
   <link rel="stylesheet" href="assets/css/portal-refresh.css?v=portal-refresh-20261211-2">
+  <link rel="stylesheet" href="assets/css/merchant-portal-ui.css?v=merchant-pos-20261213-3">
 </head>
 <body>
 
@@ -860,18 +862,17 @@
         <div style="display:flex; align-items:center; gap:8px;">
           <div class="dot-live"></div>
           <div>
-            <span>ONLINE</span><br>
-            <small>Accepting Orders</small>
+            <span>STORE WORKSPACE</span><br>
+            <small>Sales, stock and payments</small>
           </div>
         </div>
-        <button type="button" onclick="if(typeof toggleStoreOnlineStatus==='function'){toggleStoreOnlineStatus();}else if(typeof showToast==='function'){showToast('Store status: Online');}" title="Toggle Online / Offline">Toggle</button>
       </div>
 
       <!-- Customer Storefront Link -->
-      <a href="index.html" class="sidebar-storefront-link" style="display:flex; align-items:center; justify-content:space-between; background:rgba(234,179,8,0.12); border:1px solid rgba(234,179,8,0.3); color:#facc15; padding:9px 12px; border-radius:12px; font-size:12px; font-weight:700; text-decoration:none; margin-bottom:14px;" title="Go to Customer Storefront">
+      <a href="store-dashboard.html" class="sidebar-storefront-link" style="display:flex; align-items:center; justify-content:space-between; background:rgba(234,179,8,0.12); border:1px solid rgba(234,179,8,0.3); color:#facc15; padding:9px 12px; border-radius:12px; font-size:12px; font-weight:700; text-decoration:none; margin-bottom:14px;" title="Manage this store's storefront">
         <span style="display:flex; align-items:center; gap:8px;">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
-          Customer Store
+          Manage storefront
         </span>
         <span style="background:rgba(234,179,8,0.25); color:#fef08a; padding:1px 6px; border-radius:6px; font-size:10px;">Live --></span>
       </a>
@@ -925,7 +926,7 @@
       <div class="nav-spacer"></div>
 
       <div class="sidebar-footer">
-        <a class="nav-item" href="index.html" onclick="if(typeof showToast==='function')showToast('Logged out of POS terminal')">
+        <a class="nav-item" href="index.html" onclick="event.preventDefault(); exitPos()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
           <span>Exit POS</span>
         </a>
@@ -937,20 +938,15 @@
         <div class="top-header">
           <h1 class="page-title">Orders</h1>
           <div class="top-actions">
-            <button style="padding: 8px 14px; border-radius: 12px; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; border: none; background: #121620; color: #ffffff;" onclick="openOfflineSaleModal()">
-               Record Offline Sale
-            </button>
-            <button class="icon-btn" title="Advanced Filters" onclick="showToast('Active INR Filters Applied')">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line>
-              </svg>
-            </button>
+            <a href="dashboard.html?action=sale" style="padding: 8px 14px; border-radius: 12px; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #d5a20d; background: linear-gradient(135deg,#ffe28b,#dca100); color: #172033; text-decoration: none;">
+               Record counter sale
+            </a>
             
-            <div class="user-profile" onclick="showToast('Merchant: Priya Sharma (Mumbai Branch)')">
-              <img src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=100&auto=format&fit=crop&q=80" alt="Priya Sharma" class="user-avatar" />
+            <div class="user-profile">
+              <img src="assets/media/favicon.ico" alt="Store Partner" class="user-avatar" />
               <div class="user-info">
-                <span class="user-name">Priya Sharma</span>
-                <span class="user-email">priya.sharma@mallmaze.in</span>
+                <span class="user-name">Store Partner</span>
+                <span class="user-email">Signed in to MallMaze</span>
               </div>
             </div>
           </div>
@@ -970,7 +966,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </button>
             <button class="dropdown-pill" onclick="togglePriceFilter()">
-              <span>₹5,000 - ₹1,50,000</span>
+              <span id="currentPriceLabel">Any order value</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </button>
           </div>
@@ -1008,40 +1004,22 @@
 
       <aside class="detail-panel" id="detailPanel">
         <div class="detail-header">
-          <h2 class="detail-title" id="panelOrderId">Order #IND-390561</h2>
+          <h2 class="detail-title" id="panelOrderId">No recorded orders</h2>
           <button class="sheet-close-btn" onclick="window.closeMobileDetailPanel()" title="Close order details">✓•</button>
         </div>
 
         <div class="detail-sub-meta">
-          <span class="status-badge badge-paid" id="panelBadge">Paid</span>
-          <span class="detail-timestamp" id="panelTimestamp">8 Jan, 13:52 IST</span>
+          <span class="status-badge badge-paid" id="panelBadge">No orders yet</span>
+          <span class="detail-timestamp" id="panelTimestamp">Orders for this store will appear here.</span>
         </div>
 
         <div class="customer-profile-card">
           <div class="avatar-large-wrapper">
             <div class="avatar-large">
-              <img id="panelCustomerAvatar" src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80" alt="Customer" />
+              <img id="panelCustomerAvatar" src="assets/media/favicon.ico" alt="Customer" />
             </div>
           </div>
-          <div class="customer-hero-name" id="panelCustomerName">Rajesh Verma</div>
-          
-          <div class="contact-actions">
-            <button class="contact-btn" title="Send WhatsApp" onclick="showToast('Opening WhatsApp with ' + currentOrder.customer.name)">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-              </svg>
-            </button>
-            <button class="contact-btn" title="Call Customer" onclick="showToast('Calling +91 98201 ' + Math.floor(10000 + Math.random()*90000))">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
-              </svg>
-            </button>
-            <button class="contact-btn" title="UPI Payment Link" onclick="showToast('UPI payment request sent via SMS!')">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line>
-              </svg>
-            </button>
-          </div>
+          <div class="customer-hero-name" id="panelCustomerName">No customer selected</div>
         </div>
 
         <h3 class="section-subtitle">Order items</h3>
@@ -1049,24 +1027,7 @@
 
         <div class="detail-total-row">
           <span class="total-label">Grand Total (Incl. GST)</span>
-          <span class="total-amount" id="panelTotalAmount">₹1,34,500</span>
-        </div>
-
-        <div class="detail-ctas">
-          <button class="btn-track" onclick="trackOrder()">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"></circle>
-              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
-            </svg>
-            Track Dispatch
-          </button>
-          <button class="btn-refund" onclick="refundOrder()">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="1 4 1 10 7 10"></polyline>
-              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
-            </svg>
-            Refund UPI
-          </button>
+          <span class="total-amount" id="panelTotalAmount">No total</span>
         </div>
       </aside>
     </main>
@@ -1075,128 +1036,7 @@
   <div class="toast" id="appToast">Notification message</div>
 
   <script>
-    let storedOrders = localStorage.getItem("mallmaze_orders_data");
-    const ordersData = storedOrders ? JSON.parse(storedOrders) : [
-      {
-        id: "#IND-390561",
-        customer: { name: "Ananya Deshmukh", avatar: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=80&auto=format&fit=crop&q=80" },
-        status: "Paid", statusType: "paid", total: "₹64,500", numericTotal: 64500, date: "8 Jan", timestamp: "8 Jan, 13:52 IST", checked: false,
-        items: [
-          { name: "Bosch Heavy Duty Drill Machine", price: "₹34,000", icon: "drill" },
-          { name: "Havells Modular Switch Board System", price: "₹18,500", icon: "socket" },
-          { name: "Crompton Oil-Free Air Compressor", price: "₹12,000", icon: "compressor" }
-        ]
-      },
-      {
-        id: "#IND-660234",
-        customer: { name: "Vikram Malhotra", avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=80&auto=format&fit=crop&q=80" },
-        status: "Delivered", statusType: "delivered", total: "₹1,02,500", numericTotal: 102500, date: "6 Jan", timestamp: "6 Jan, 11:20 IST", checked: false,
-        items: [
-          { name: "TIG-200 Industrial Inverter Welder", price: "₹54,000", icon: "welder" },
-          { name: "Bosch Heavy Duty Drill Machine", price: "₹34,000", icon: "drill" },
-          { name: "Microtek Digital Solar Inverter Box", price: "₹14,500", icon: "receiver" }
-        ]
-      },
-      {
-        id: "#IND-418135",
-        customer: { name: "Sunita Patel", avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=80&auto=format&fit=crop&q=80" },
-        status: "Paid", statusType: "paid", total: "₹44,800", numericTotal: 44800, date: "5 Jan", timestamp: "5 Jan, 09:14 IST", checked: true,
-        items: [
-          { name: "Havells Modular Switch Board System", price: "₹18,500", icon: "socket" },
-          { name: "Microtek Digital Solar Inverter Box", price: "₹16,500", icon: "receiver" },
-          { name: "Crompton Oil-Free Air Compressor", price: "₹9,800", icon: "compressor" }
-        ]
-      },
-      {
-        id: "#IND-601999",
-        customer: { name: "Aarav Gupta", avatar: "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=80&auto=format&fit=crop&q=80" },
-        status: "Paid", statusType: "paid", total: "₹1,21,500", numericTotal: 121500, date: "2 Jan", timestamp: "2 Jan, 16:45 IST", checked: false,
-        items: [
-          { name: "TIG-200 Industrial Inverter Welder", price: "₹54,000", icon: "welder" },
-          { name: "Bosch Heavy Duty Drill Machine", price: "₹34,000", icon: "drill" },
-          { name: "Havells Modular Switch Board System", price: "₹18,500", icon: "socket" },
-          { name: "Microtek Digital Solar Inverter Box", price: "₹15,000", icon: "receiver" }
-        ]
-      },
-      {
-        id: "#IND-517783",
-        customer: { name: "Rohan Nair", avatar: "https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=80&auto=format&fit=crop&q=80" },
-        status: "Completed", statusType: "completed", total: "₹76,000", numericTotal: 76000, date: "29 Dec", timestamp: "29 Dec, 14:10 IST", checked: false,
-        items: [
-          { name: "Bosch Heavy Duty Drill Machine", price: "₹34,000", icon: "drill" },
-          { name: "Havells Modular Switch Board System", price: "₹18,500", icon: "socket" },
-          { name: "Crompton Oil-Free Air Compressor", price: "₹23,500", icon: "compressor" }
-        ]
-      },
-      {
-        id: "#IND-602992",
-        customer: { name: "Rajesh Verma", avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80" },
-        status: "Paid", statusType: "paid", total: "₹1,34,500", numericTotal: 134500, date: "26 Dec", timestamp: "26 Dec, 17:30 IST", checked: true,
-        items: [
-          { name: "Bosch Heavy Duty Drill Machine", price: "₹34,000", icon: "drill" },
-          { name: "Havells Modular Switch Board System", price: "₹18,500", icon: "socket" },
-          { name: "Microtek Digital Solar Inverter Box", price: "₹16,000", icon: "receiver" },
-          { name: "Crompton Oil-Free Air Compressor", price: "₹12,000", icon: "compressor" },
-          { name: "TIG-200 Industrial Inverter Welder", price: "₹54,000", icon: "welder" }
-        ]
-      },
-      {
-        id: "#IND-730345",
-        customer: { name: "Deepak Choudhary", avatar: "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=80&auto=format&fit=crop&q=80" },
-        status: "Paid", statusType: "paid", total: "₹26,000", numericTotal: 26000, date: "22 Dec", timestamp: "22 Dec, 10:15 IST", checked: false,
-        items: [
-          { name: "Havells Modular Switch Board System", price: "₹18,500", icon: "socket" },
-          { name: "Crompton Oil-Free Air Compressor", price: "₹7,500", icon: "compressor" }
-        ]
-      },
-      {
-        id: "#IND-128855",
-        customer: { name: "Kavita Singhal", avatar: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=80&auto=format&fit=crop&q=80" },
-        status: "Paid", statusType: "paid", total: "₹1,05,500", numericTotal: 105500, date: "20 Dec", timestamp: "20 Dec, 15:40 IST", checked: false,
-        items: [
-          { name: "TIG-200 Industrial Inverter Welder", price: "₹54,000", icon: "welder" },
-          { name: "Bosch Heavy Duty Drill Machine", price: "₹34,000", icon: "drill" },
-          { name: "Microtek Digital Solar Inverter Box", price: "₹17,500", icon: "receiver" }
-        ]
-      },
-      {
-        id: "#IND-045321",
-        customer: { name: "Suresh Pillai", avatar: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=80&auto=format&fit=crop&q=80" },
-        status: "Completed", statusType: "completed", total: "₹24,500", numericTotal: 24500, date: "18 Dec", timestamp: "18 Dec, 12:05 IST", checked: true,
-        items: [
-          { name: "Crompton Oil-Free Air Compressor", price: "₹11,000", icon: "compressor" },
-          { name: "Microtek Digital Solar Inverter Box", price: "₹13,500", icon: "receiver" }
-        ]
-      },
-      {
-        id: "#IND-082848",
-        customer: { name: "Neha Kulkarni", avatar: "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=80&auto=format&fit=crop&q=80" },
-        status: "Delivered", statusType: "delivered", total: "₹1,44,000", numericTotal: 144000, date: "17 Dec", timestamp: "17 Dec, 18:22 IST", checked: false,
-        items: [
-          { name: "TIG-200 Industrial Inverter Welder", price: "₹54,000", icon: "welder" },
-          { name: "Bosch Heavy Duty Drill Machine", price: "₹34,000", icon: "drill" },
-          { name: "Siemens 3-Phase Power Distribution Panel", price: "₹56,000", icon: "socket" }
-        ]
-      },
-      {
-        id: "#IND-646072",
-        customer: { name: "Manish Reddy", avatar: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=80&auto=format&fit=crop&q=80" },
-        status: "Paid", statusType: "paid", total: "₹59,000", numericTotal: 59000, date: "14 Dec", timestamp: "14 Dec, 11:50 IST", checked: false,
-        items: [
-          { name: "Bosch Heavy Duty Drill Machine", price: "₹34,000", icon: "drill" },
-          { name: "Havells Modular Switch Board System", price: "₹25,000", icon: "socket" }
-        ]
-      },
-      {
-        id: "#IND-432019",
-        customer: { name: "Amitabh Sen", avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=80&auto=format&fit=crop&q=80" },
-        status: "Paid", statusType: "paid", total: "₹21,500", numericTotal: 21500, date: "13 Dec", timestamp: "13 Dec, 08:35 IST", checked: false,
-        items: [
-          { name: "Microtek Digital Solar Inverter Box", price: "₹15,000", icon: "receiver" },
-          { name: "Crompton Oil-Free Air Compressor", price: "₹6,500", icon: "compressor" }
-        ]
-      }
-    ];
+    const ordersData = [];
 
     const itemIcons = {
       drill: `<svg viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4l3 3L8 16l-3-3L14 4z"></path><path d="m17 7 2-2 3 3-2 2"></path><path d="M5 19l-3 3"></path><path d="M7 17l-3 3"></path></svg>`,
@@ -1208,9 +1048,32 @@
 
     let selectedOrderId = "#IND-602992";
     let currentFilterStatus = "ALL";
+    let currentPriceFilter = 0;
+    const priceFilters = [
+      { label: "Any order value", min: 0, max: Infinity },
+      { label: "Under ₹5,000", min: 0, max: 5000 },
+      { label: "₹5,000–₹25,000", min: 5000, max: 25000 },
+      { label: "₹25,000+", min: 25000, max: Infinity }
+    ];
     let sortAsc = false;
 
     let orderSearchTerm = "";
+
+    window.MM_SET_POS_ORDERS = function (nextOrders) {
+      ordersData.splice(0, ordersData.length, ...(Array.isArray(nextOrders) ? nextOrders : []));
+      selectedOrderId = ordersData[0]?.id || "";
+      renderTable();
+      if (ordersData.length) {
+        renderDetailPanel();
+      } else {
+        document.getElementById("panelOrderId").innerText = "No recorded orders";
+        document.getElementById("panelBadge").innerText = "No orders yet";
+        document.getElementById("panelTimestamp").innerText = "Orders for this store will appear here.";
+        document.getElementById("panelCustomerName").innerText = "No customer selected";
+        document.getElementById("panelItemsList").innerHTML = "";
+        document.getElementById("panelTotalAmount").innerText = "—";
+      }
+    };
 
     function handleOrderSearch(val) {
       orderSearchTerm = (val || "").trim().toLowerCase();
@@ -1243,14 +1106,16 @@
         if (currentFilterStatus === "ALL") return true;
         return o.status.toLowerCase() === currentFilterStatus.toLowerCase();
       });
+      const priceFilter = priceFilters[currentPriceFilter];
+      filtered = filtered.filter((order) => order.numericTotal >= priceFilter.min && order.numericTotal < priceFilter.max);
 
       if (filtered.length === 0) {
         tbody.innerHTML = `
           <tr>
             <td colspan="7" style="text-align:center; padding:30px 16px; color:#64748b; background:#ffffff; border-radius:16px;">
-              <div style="font-size:24px; margin-bottom:6px;">ï¸</div>
-              <strong style="display:block; font-size:14px; color:#0f172a;">N✓•orders found</strong>
-              <span style="font-size:12px;">Try adjusting your search or status filter</span>
+              <div style="font-size:24px; margin-bottom:6px;">No order history</div>
+              <strong style="display:block; font-size:14px; color:#0f172a;">No matching orders</strong>
+              <span style="font-size:12px;">Try another search or clear a filter</span>
             </td>
           </tr>
         `;
@@ -1290,9 +1155,9 @@
                 </div>
               </div>
               <div class="mob-card-footer">
-                <span style="font-size:11px; color:#15803d; font-weight:700;">• Live POS Verified</span>
+                <span style="font-size:11px; color:#15803d; font-weight:700;">Recorded order</span>
                 <div style="display:flex; align-items:center; gap:4px; font-size:11.5px; font-weight:700; color:#121620;">
-                  <span>View Bill & Dispatch</span>
+                  <span>View order details</span>
                   <span style="color:#94a3b8;">â¯</span>
                 </div>
               </div>
@@ -1317,7 +1182,7 @@
             <td><span class="order-total">${order.total}</span></td>
             <td><span class="order-date">${order.date}</span></td>
             <td>
-              <button class="row-menu-btn" title="More options" onclick="event.stopPropagation(); showToast('GST Invoice & E-Way Bill for ${order.id}')">…</button>
+              <span class="order-date">Details</span>
             </td>
           `;
         }
@@ -1353,6 +1218,16 @@
 
     function renderDetailPanel() {
       const order = ordersData.find(o => o.id === selectedOrderId) || ordersData[0];
+      if (!order) {
+        window.currentOrder = null;
+        document.getElementById("panelOrderId").innerText = "No recorded orders";
+        document.getElementById("panelBadge").innerText = "No orders yet";
+        document.getElementById("panelTimestamp").innerText = "Orders for this store will appear here.";
+        document.getElementById("panelCustomerName").innerText = "No customer selected";
+        document.getElementById("panelItemsList").innerHTML = "";
+        document.getElementById("panelTotalAmount").innerText = "—";
+        return;
+      }
       window.currentOrder = order;
       document.getElementById("panelOrderId").innerText = `Order ${order.id}`;
       document.getElementById("panelBadge").innerText = order.status;
@@ -1416,13 +1291,16 @@
     }
 
     function togglePriceFilter() {
-      showToast("Filtered: ₹5,000 - ₹1,50,000");
+      currentPriceFilter = (currentPriceFilter + 1) % priceFilters.length;
+      document.getElementById("currentPriceLabel").innerText = priceFilters[currentPriceFilter].label;
+      renderTable();
+      showToast(`Order value: ${priceFilters[currentPriceFilter].label}`);
     }
 
     function toggleSort() {
       sortAsc = !sortAsc;
       ordersData.sort((a, b) => sortAsc ? a.numericTotal - b.numericTotal : b.numericTotal - a.numericTotal);
-      document.getElementById("sortLabel").innerText = sortAsc ? "Sort by Total &larr;‘" : "Sort by Total &larr;“";
+      document.getElementById("sortLabel").innerText = sortAsc ? "Total: low to high" : "Total: high to low";
       renderTable();
       showToast(`Sorted by ${sortAsc ? 'Lowest value first' : 'Highest value first'}`);
     }
@@ -1441,20 +1319,10 @@
       }
     }
 
-    function trackOrder() {
-      const order = window.currentOrder || ordersData[0];
-      showToast(`Delhivery Logistics: ${order.id} is in transit t✓•destination.`);
-    }
-
-    function refundOrder() {
-      const order = window.currentOrder || ordersData[0];
-      if (confirm(`Process instant UPI refund of ${order.total} for ${order.customer.name}?`)) {
-        order.status = "Refunded";
-        order.statusType = "delivered";
-        renderTable();
-        renderDetailPanel();
-        showToast(`₹ UPI Refund of ${order.total} completed t✓•UPI ID`);
-      }
+    async function exitPos() {
+      try { await window.MM_API?.logout?.(); } catch {}
+      window.MM_API?.setToken?.("");
+      window.location.replace("index.html");
     }
 
     function showToast(msg) {
@@ -1467,77 +1335,10 @@
     }
 
     window.addEventListener("DOMContentLoaded", () => {
+      window.MM_SET_POS_ORDERS?.([]);
       renderTable();
       renderDetailPanel();
     });
-  </script>
-  <!-- Offline Sale Modal -->
-  <div class="modal-backdrop" id="offlineModal" style="display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 9999; align-items: center; justify-content: center; backdrop-filter: blur(4px);">
-    <div style="background: #ffffff; border-radius: 20px; width: 100%; max-width: 460px; padding: 24px; box-shadow: 0 25px 60px rgba(0, 0, 0, 0.3);">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
-        <h3 style="font-size:17px; font-weight:800; color:#0f172a;">âž• Record Offline / Counter Sale</h3>
-        <button style="border:none; background:#f1f5f9; width:28px; height:28px; border-radius:50%; cursor:pointer;" onclick="closeOfflineModal()">✓•</button>
-      </div>
-      <form onsubmit="handleNewOfflineSale(event)">
-        <div style="margin-bottom:14px;">
-          <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:5px;">Customer Name & Mobile</label>
-          <input type="text" id="offCustName" style="width:100%; padding:10px 12px; border-radius:10px; border:1.5px solid #e2e8f0; font-size:13px;" placeholder="e.g. Ramesh Kumar (+91 98201...)" />
-        </div>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
-          <div>
-            <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:5px;">Select Product</label>
-            <select id="offProdSelect" style="width:100%; padding:10px 12px; border-radius:10px; border:1.5px solid #e2e8f0; font-size:13px;">
-              <option value="54000">TIG-200 Welder (₹54,000)</option>
-              <option value="34000">Bosch Heavy Drill (₹34,000)</option>
-              <option value="18500">Havells Switchboard (₹18,500)</option>
-              <option value="12000">Crompton Compressor (₹12,000)</option>
-            </select>
-          </div>
-          <div>
-            <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:5px;">Quantity</label>
-            <input type="number" id="offProdQty" value="1" min="1" style="width:100%; padding:10px 12px; border-radius:10px; border:1.5px solid #e2e8f0; font-size:13px;" required />
-          </div>
-        </div>
-        <div style="margin-bottom:16px;">
-          <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:5px;">Payment Mode</label>
-          <select id="offPayMethod" style="width:100%; padding:10px 12px; border-radius:10px; border:1.5px solid #e2e8f0; font-size:13px;">
-            <option>Cash in Hand (Counter)</option>
-            <option>UPI (Google Pay / PhonePe / Paytm)</option>
-            <option>Credit Card (POS Machine)</option>
-            <option>Khata / Udhaar (Credit)</option>
-          </select>
-        </div>
-        <button type="submit" style="width:100%; padding:12px; background:#121620; color:#ffffff; border-radius:12px; font-size:13.5px; font-weight:800; border:none; cursor:pointer;">Generate Bill & Print Receipt</button>
-      </form>
-    </div>
-  </div>
-
-  <script>
-    function openOfflineSaleModal() {
-      document.getElementById("offlineModal").style.display = "flex";
-    }
-    function closeOfflineModal() {
-      document.getElementById("offlineModal").style.display = "none";
-    }
-    function handleNewOfflineSale(e) {
-      e.preventDefault();
-      const productPrice = parseInt(document.getElementById("offProdSelect").value, 10);
-      const qty = parseInt(document.getElementById("offProdQty").value, 10);
-      const cust = document.getElementById("offCustName").value || "Walk-in Counter Customer";
-      const totalSale = productPrice * qty;
-
-      const newId = "#IND-" + Math.floor(100000 + Math.random() * 900000);
-      ordersData.unshift({
-        id: newId,
-        customer: { name: cust, avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=80&auto=format&fit=crop&q=80" },
-        status: "Paid", statusType: "paid", total: "₹" + totalSale.toLocaleString('en-IN'), numericTotal: totalSale, date: "Today", timestamp: "Just now", checked: true,
-        items: [{ name: "Counter Sale Item", price: "₹" + totalSale.toLocaleString('en-IN'), icon: "drill" }]
-      });
-
-      selectOrder(newId);
-      closeOfflineModal();
-      showToast(`✓ Offline sale of ₹${totalSale.toLocaleString('en-IN')} recorded for ${cust}!`);
-    }
   </script>
 </body>
 </html>

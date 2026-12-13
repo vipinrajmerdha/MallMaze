@@ -523,7 +523,8 @@
 
   <script src="assets/js/config.js" defer></script>
   <script src="assets/js/api-client.js?v=auth-secure-20261211-2" defer></script>
-  <script src="assets/js/auth-guard.js?v=auth-secure-20261211-3" data-require-role="shop" defer></script>
+  <script src="assets/js/auth-guard.js?v=merchant-workspace-20261213-2" data-require-role="shop" defer></script>
+  <script src="assets/js/merchant-portal-ui.js?v=merchant-pos-20261213-3" defer></script>
   <script src="assets/js/pos-mobile.js?v=20261209-5"></script>
 
 <style>
@@ -540,6 +541,7 @@
 </style>
 
   <link rel="stylesheet" href="assets/css/portal-refresh.css?v=portal-refresh-20261211-2">
+  <link rel="stylesheet" href="assets/css/merchant-portal-ui.css?v=merchant-pos-20261213-3">
 </head>
 <body>
 
@@ -667,19 +669,19 @@
         
         <!-- Header -->
         <div class="top-header">
-          <h1 class="page-title">Profit & Loss OS</h1>
+          <h1 class="page-title">Store profit &amp; loss</h1>
           <div class="top-actions">
-            <button class="btn-action-primary btn-record-offline" onclick="openModal('offlineModal')">
+            <a class="btn-action-primary btn-record-offline" href="dashboard.html?action=sale">
               âž• Record Offline / Cash Sale
-            </button>
-            <button class="btn-action-primary btn-add-expense" onclick="openModal('expenseModal')">
+            </a>
+            <a class="btn-action-primary btn-add-expense" href="expenses.html?action=add-expense">
               âž• Log Shop Expense
-            </button>
+            </a>
             <div class="user-profile">
-              <img src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=100&auto=format&fit=crop&q=80" alt="Priya Sharma" class="user-avatar" />
+              <img src="assets/media/favicon.ico" alt="Store Partner" class="user-avatar" />
               <div class="user-info">
-                <span class="user-name">Priya Sharma</span>
-                <span class="user-email">priya.sharma@mallmaze.in</span>
+                <span class="user-name">Store Partner</span>
+                <span class="user-email">Signed in to MallMaze</span>
               </div>
             </div>
           </div>
@@ -688,27 +690,27 @@
         <!-- 4 Top Executive KPI Cards -->
         <div class="pnl-kpi-grid">
           <div class="kpi-card">
-            <div class="kpi-label">Gross Sales Revenue</div>
-            <div class="kpi-val inflow" id="dispGross">₹48,92,400</div>
-            <div class="kpi-sub"><span style="color:#15803d; font-weight:700;">+18.4%</span> vs last month</div>
+            <div class="kpi-label">Recorded sales</div>
+            <div class="kpi-val inflow" id="dispGross">₹0</div>
+            <div class="kpi-sub">All recorded orders for this store</div>
           </div>
 
           <div class="kpi-card">
-            <div class="kpi-label">Wholesale Cost (COGS)</div>
-            <div class="kpi-val" id="dispCogs">₹32,28,000</div>
-            <div class="kpi-sub">Direct inventory purchase</div>
+            <div class="kpi-label">Cost of goods sold</div>
+            <div class="kpi-val" id="dispCogs">₹0</div>
+            <div class="kpi-sub">Calculated from recorded product costs</div>
           </div>
 
           <div class="kpi-card">
-            <div class="kpi-label">Shop Expenses (Khata)</div>
-            <div class="kpi-val outflow" id="dispExp">- ₹5,14,200</div>
-            <div class="kpi-sub">Rent, Payroll, Power, Tax</div>
+            <div class="kpi-label">Recorded expenses</div>
+            <div class="kpi-val outflow" id="dispExp">- ₹0</div>
+            <div class="kpi-sub">Saved in this browser for this store</div>
           </div>
 
           <div class="kpi-card highlight">
-            <div class="kpi-label">Pure Take-Home Profit</div>
-            <div class="kpi-val inflow" id="dispNet">₹11,50,200</div>
-            <div class="kpi-sub" style="color:#15803d;"><strong>23.5% Net Margin in Hand</strong></div>
+            <div class="kpi-label">Net after recorded expenses</div>
+            <div class="kpi-val inflow" id="dispNet">₹0</div>
+            <div class="kpi-sub" style="color:#315b72;"><strong>Sales less goods cost and recorded expenses</strong></div>
           </div>
         </div>
 
@@ -726,7 +728,7 @@
             <button class="dropdown-pill" onclick="filterLedger('INCOME', this)">● Sales Inflow</button>
             <button class="dropdown-pill" onclick="filterLedger('EXPENSE', this)">● Shop Overhead</button>
             <button class="dropdown-pill" onclick="togglePriceFilter()">
-              <span>₹10,000 - ₹20,00,000</span>
+              <span id="pnlPriceLabel">Any value</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </button>
           </div>
@@ -783,22 +785,10 @@
             </div>
           </div>
           <div class="customer-hero-name" id="panelCustomerName">Walk-in Counter Collections</div>
-          
-          <div class="contact-actions">
-            <button class="contact-btn" title="Export Ledger" onclick="showToast('Ledger export initiated')">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-            </button>
-            <button class="contact-btn" title="GST Receipt" onclick="showToast('Generating GST Tax Receipt!')">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
-            </button>
-            <button class="contact-btn" title="Share via WhatsApp" onclick="showToast('Summary sent via WhatsApp!')">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-            </button>
-          </div>
         </div>
 
         <div class="advisor-tip-box" id="panelAdvisorTip">
-           <strong>Business Guidance:</strong> Offline walk-in counter sales represent 37.8% of total revenue.
+           Sales and expense details for the selected store appear here.
         </div>
 
         <h3 class="section-subtitle">Account Breakdown</h3>
@@ -806,197 +796,27 @@
 
         <div class="detail-total-row">
           <span class="total-label">Total Amount</span>
-          <span class="total-amount" id="panelTotalAmount">+ ₹18,50,000</span>
+          <span class="total-amount" id="panelTotalAmount">₹0</span>
         </div>
 
         <div class="detail-ctas">
-          <button class="btn-track" onclick="showToast('Syncing with Tally ERP...')">
+          <button class="btn-track" onclick="exportPnlCsv()">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-            Sync Tally
-          </button>
-          <button class="btn-refund" onclick="showToast('Exporting Statement...')">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
-            Export
+            Download CSV
           </button>
         </div>
       </aside>
     <!-- Mobile Bottom Navigation Dock (Visible on Mobile) -->
   </div>
 
-  <!-- MODAL 1: MULTI-PRODUCT OFFLINE BILLING -->
-  <div class="modal-backdrop" id="offlineModal">
-    <div class="modal-box" style="max-width: 600px; max-height: 90vh; overflow-y: auto;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-        <h3 style="font-size:17px; font-weight:800; color:#0f172a;">âž• Quick Multi-Item Counter Bill</h3>
-        <button style="border:none; background:#f1f5f9; width:28px; height:28px; border-radius:50%; cursor:pointer;" onclick="closeModal('offlineModal')">✓•</button>
-      </div>
-      <form onsubmit="handleMultiOfflineSale(event)">
-        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:12px;">
-          <div>
-            <label class="form-label">Customer Name</label>
-            <input type="text" id="offCustomer" class="form-input" placeholder="e.g. Ramesh Kumar" />
-          </div>
-          <div>
-            <label class="form-label">Payment Mode</label>
-            <select id="offPayMode" class="form-select">
-              <option>Cash in Hand (Counter)</option>
-              <option>UPI (Google Pay / PhonePe / Paytm)</option>
-              <option>Credit Card (POS Terminal)</option>
-              <option>Khata / Udhaar (Credit)</option>
-            </select>
-          </div>
-        </div>
-
-        <div style="font-size:12px; font-weight:700; color:#0f172a; margin-bottom:6px;">Add Products (Presets or Custom Items):</div>
-        <table style="width:100%; border-collapse:collapse; margin-bottom:10px;" id="pnlBillItemsTable">
-          <thead>
-            <tr style="border-bottom:1px solid #e2e8f0; font-size:11px; color:#64748b; text-align:left;">
-              <th style="padding:4px;">Product Title / Custom Item</th>
-              <th style="padding:4px; width:25%;">Price (₹)</th>
-              <th style="padding:4px; width:15%;">Qty</th>
-              <th style="width:10%;"></th>
-            </tr>
-          </thead>
-          <tbody id="pnlBillItemsBody">
-            <tr class="pnl-item-row">
-              <td style="padding:4px;"><input type="text" class="form-input pnl-item-name" value="Bosch Heavy Duty Drill Machine" required /></td>
-              <td style="padding:4px;"><input type="number" class="form-input pnl-item-price" value="34000" min="0" oninput="calcPnlModalTotal()" required /></td>
-              <td style="padding:4px;"><input type="number" class="form-input pnl-item-qty" value="1" min="1" oninput="calcPnlModalTotal()" required /></td>
-              <td style="padding:4px; text-align:right;"><button type="button" style="background:#fee2e2; border:none; color:#dc2626; border-radius:6px; width:24px; height:24px; cursor:pointer;" onclick="this.closest('tr').remove(); calcPnlModalTotal();">✓•</button></td>
-            </tr>
-          </tbody>
-        </table>
-
-        <button type="button" style="background:#f8fafc; border:1px dashed #94a3b8; color:#0f172a; font-weight:700; font-size:12px; padding:7px; border-radius:10px; cursor:pointer; width:100%; margin-bottom:14px;" onclick="addPnlBillRow()">
-          âž• Add Another Item / Custom Product
-        </button>
-
-        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:10px 14px; margin-bottom:14px; display:flex; justify-content:space-between; font-weight:800; font-size:14px;">
-          <span>Grand Total Bill Amount:</span>
-          <span style="color:#15803d;" id="pnlModalGrandTotal">₹34,000</span>
-        </div>
-
-        <button type="submit" class="modal-btn-submit">Generate Bill & Update P&L</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL 2: ADD EXPENSE -->
-  <div class="modal-backdrop" id="expenseModal">
-    <div class="modal-box">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
-        <h3 style="font-size:17px; font-weight:800;">âž• Log Shop Expense (Rent/Salary)</h3>
-        <button style="border:none; background:#f1f5f9; width:28px; height:28px; border-radius:50%; cursor:pointer;" onclick="closeModal('expenseModal')">✓•</button>
-      </div>
-      <form onsubmit="handleNewExpense(event)">
-        <div class="form-group">
-          <label class="form-label">Expense Title</label>
-          <input type="text" id="expTitle" class="form-input" placeholder="e.g. Staff Bonus, Packaging Bags, Repair" required />
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label">Category</label>
-            <select id="expCategory" class="form-select">
-              <option>Staff Salary & Wages</option>
-              <option>Shop Rent</option>
-              <option>Electricity & Utility</option>
-              <option>Supplier Wholesale Dues</option>
-              <option>Daily Maintenance & Tea</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Amount (₹)</label>
-            <input type="number" id="expAmount" class="form-input" placeholder="₹ Amount" required />
-          </div>
-        </div>
-        <button type="submit" class="modal-btn-submit" style="background:#dc2626;">Save & Deduct from Profit</button>
-      </form>
-    </div>
-  </div>
-
   <div class="toast" id="appToast">Notification message</div>
 
   <script>
-    let grossRevenue = 4892400;
-    let cogs = 3228000;
-    let totalExpenses = 514200;
+    let grossRevenue = 0;
+    let cogs = 0;
+    let totalExpenses = 0;
 
-    const pnlHeads = [
-      {
-        id: "#REV-OFFLINE-01", type: "INCOME",
-        name: "Offline Cash / Counter Bills", category: "Physical Walk-in Sales",
-        avatar: "https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=150&auto=format&fit=crop&q=80",
-        badge: "Cash Inflow", badgeType: "income", total: "+ ₹18,50,000", numericTotal: 1850000, period: "Monthly Total", checked: true,
-        advice: "● <strong>Cash Flow Strength:</strong> Direct walk-in counter sales generate instantaneous daily cash liquidity for store operations.",
-        items: [
-          { name: "Counter Cash Transactions", price: "₹12,40,000" },
-          { name: "Direct Counter POS Card Swipes", price: "₹6,10,000" }
-        ]
-      },
-      {
-        id: "#REV-UPI-02", type: "INCOME",
-        name: "UPI & QR Code Payments", category: "Digital Counter Scans",
-        avatar: "https://images.unsplash.com/photo-1526304640581-d334cdbbf45e?w=150&auto=format&fit=crop&q=80",
-        badge: "UPI Inflow", badgeType: "income", total: "+ ₹19,15,000", numericTotal: 1915000, period: "Monthly Total", checked: false,
-        advice: " <strong>Digital Settlements:</strong> Google Pay, PhonePe, and Paytm auto-settled daily to your HDFC bank account.",
-        items: [
-          { name: "PhonePe QR Counter Scans", price: "₹9,80,000" },
-          { name: "Google Pay Merchant UPI", price: "₹7,15,000" },
-          { name: "Paytm Soundbox Payments", price: "₹2,20,000" }
-        ]
-      },
-      {
-        id: "#REV-ONLINE-03", type: "INCOME",
-        name: "MallMaze Online Delivery", category: "Hyperlocal App Marketplace",
-        avatar: "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=150&auto=format&fit=crop&q=80",
-        badge: "Online Inflow", badgeType: "income", total: "+ ₹11,27,400", numericTotal: 1127400, period: "Monthly Total", checked: false,
-        advice: " <strong>Marketplace Synergy:</strong> 2-hour delivery through MallMaze expanded your customer orders across a 3.5km radius.",
-        items: [
-          { name: "Hyperlocal App Direct Orders", price: "₹8,40,000" },
-          { name: "B2C Catalog Deliveries", price: "₹2,87,400" }
-        ]
-      },
-      {
-        id: "#EXP-SALARY-01", type: "EXPENSE",
-        name: "Staff Salaries & Payroll", category: "Staff Wages (4 Members)",
-        avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=80&auto=format&fit=crop&q=80",
-        badge: "Payroll Outflow", badgeType: "expense", total: "- ₹1,80,000", numericTotal: -180000, period: "1 Jan 2026", checked: false,
-        advice: " <strong>Payroll Efficiency:</strong> Staff salaries represent 35.0% of total shop overhead. Revenue per technician is ₹12.2L/month.",
-        items: [
-          { name: "Senior Technician (Ramesh)", price: "₹55,000" },
-          { name: "Billing Clerk (Amit)", price: "₹45,000" },
-          { name: "Workshop Technician (Suresh)", price: "₹42,000" },
-          { name: "Logistics Assistant (Vijay)", price: "₹38,000" }
-        ]
-      },
-      {
-        id: "#EXP-RENT-02", type: "EXPENSE",
-        name: "Commercial Shop Rent", category: "Bandra West Showroom Lease",
-        avatar: "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=80&auto=format&fit=crop&q=80",
-        badge: "18% ITC Eligible", badgeType: "expense", total: "- ₹1,50,000", numericTotal: -150000, period: "1 Jan 2026", checked: false,
-        advice: " <strong>Tally Tax Note:</strong> Commercial rent invoice is eligible for 18% GST Input Tax Credit (saves ₹27,000 this month).",
-        items: [
-          { name: "Ground Floor Retail 1,200 sq.ft", price: "₹1,20,000" },
-          { name: "Basement Inventory Storage", price: "₹30,000" }
-        ]
-      },
-      {
-        id: "#EXP-GST-03", type: "EXPENSE",
-        name: "Output GST Tax Liability", category: "18% Output Pool (CGST+SGST)",
-        avatar: "https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=80&auto=format&fit=crop&q=80",
-        badge: "Tax Challan", badgeType: "expense", total: "- ₹1,45,800", numericTotal: -145800, period: "5 Jan 2026", checked: false,
-        advice: "✓ <strong>Tax Compliance:</strong> Monthly GSTR-3B tax return challan filed and reconciled with bank.",
-        items: [{ name: "CGST (9%) + SGST (9%) Pool", price: "₹1,45,800" }]
-      },
-      {
-        id: "#EXP-POWER-04", type: "EXPENSE",
-        name: "Commercial Electricity Bill", category: "Adani Commercial Power",
-        avatar: "https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?w=80&auto=format&fit=crop&q=80",
-        badge: "Utility Outflow", badgeType: "expense", total: "- ₹38,400", numericTotal: -38400, period: "7 Jan 2026", checked: false,
-        advice: " <strong>Efficiency Alert:</strong> Electricity rose +14% vs last month. Shift showroom display lights to LED to save ₹12,000.",
-        items: [{ name: "Commercial Tariff Rate Unit", price: "₹38,400" }]
-      }
-    ];
+    const pnlHeads = [];
 
     const itemIcons = {
       drill: `<svg viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2"><path d="M14 4l3 3L8 16l-3-3L14 4z"></path></svg>`,
@@ -1007,15 +827,93 @@
     let selectedId = "#REV-OFFLINE-01";
     let activeFilter = "ALL";
     let sortAsc = false;
+    let currentPnlPriceFilter = 0;
+    const pnlPriceFilters = [
+      { label: "Any value", min: 0, max: Infinity },
+      { label: "Under ₹5,000", min: 0, max: 5000 },
+      { label: "₹5,000–₹25,000", min: 5000, max: 25000 },
+      { label: "₹25,000+", min: 25000, max: Infinity }
+    ];
+
+    function escapePnlHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+    }
+
+    function exportPnlCsv() {
+      if (!pnlHeads.length) return showToast("There are no ledger entries to export yet.");
+      const cell = (value) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+      const rows = [
+        ["Description", "Type", "Category", "Status", "Amount INR", "Period"],
+        ...pnlHeads.map((entry) => [entry.name, entry.type, entry.category, entry.badge, Math.abs(Number(entry.numericTotal || 0)), entry.period])
+      ];
+      const csv = "\uFEFF" + rows.map((row) => row.map(cell).join(",")).join("\r\n");
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "mallmaze-store-ledger.csv";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
 
     function renderPnLNumbers() {
       const net = grossRevenue - cogs - totalExpenses;
-      const margin = ((net / grossRevenue) * 100).toFixed(1);
+      const margin = grossRevenue ? ((net / grossRevenue) * 100).toFixed(1) : "0.0";
       document.getElementById("dispGross").innerText = "₹" + grossRevenue.toLocaleString('en-IN');
       document.getElementById("dispCogs").innerText = "₹" + cogs.toLocaleString('en-IN');
       document.getElementById("dispExp").innerText = "- ₹" + totalExpenses.toLocaleString('en-IN');
       document.getElementById("dispNet").innerText = `₹${net.toLocaleString('en-IN')} (${margin}%)`;
+      document.getElementById("dispNet").classList.toggle("outflow", net < 0);
+      document.getElementById("dispNet").classList.toggle("inflow", net >= 0);
     }
+
+    window.MM_SET_PNL_DATA = function (analytics, expenses) {
+      grossRevenue = Number(analytics?.revenue_inr || 0);
+      cogs = Number(analytics?.cogs_inr || 0);
+      totalExpenses = (Array.isArray(expenses) ? expenses : []).reduce((sum, item) => sum + Number(item.amount || 0), 0);
+      const nextHeads = [];
+      if (grossRevenue > 0) {
+        const top = Array.isArray(analytics?.top_products) ? analytics.top_products : [];
+        nextHeads.push({
+          id: "MM-RECORDED-SALES", type: "INCOME", name: "Recorded store sales",
+          category: `${Number(analytics?.order_count || 0).toLocaleString("en-IN")} orders · all time`,
+          avatar: "assets/media/hero-mall.jpg", badge: "Recorded sales", badgeType: "income",
+          total: "+ ₹" + grossRevenue.toLocaleString("en-IN"), numericTotal: grossRevenue, period: "All recorded sales", checked: false,
+          advice: "Sales total from MallMaze records for the selected store.",
+          items: top.slice(0, 6).map((item) => ({ name: `${item.name || "Product"} · ${Number(item.qty_sold || 0)} sold`, price: "₹" + Number(item.revenue_inr || Number(item.qty_sold || 0) * Number(item.price_inr || 0)).toLocaleString("en-IN") }))
+        });
+      }
+      if (cogs > 0) {
+        nextHeads.push({
+          id: "MM-RECORDED-COGS", type: "EXPENSE", name: "Cost of goods sold", category: "Recorded product cost",
+          avatar: "assets/media/hero-mall.jpg", badge: "Inventory cost", badgeType: "expense",
+          total: "- ₹" + cogs.toLocaleString("en-IN"), numericTotal: -cogs, period: "All recorded sales", checked: false,
+          advice: "Cost of products sold, calculated from the selected store’s recorded order history.",
+          items: [{ name: "Recorded product costs", price: "₹" + cogs.toLocaleString("en-IN") }]
+        });
+      }
+      (Array.isArray(expenses) ? expenses : []).forEach((entry) => {
+        const amount = Number(entry.amount || 0);
+        const safeTitle = String(entry.title || "Store expense");
+        const safeCategory = String(entry.category || "Expense");
+        nextHeads.push({
+          id: "EXP-" + String(entry.id || "record").replace(/[^A-Za-z0-9_-]/g, ""), type: "EXPENSE",
+          name: safeTitle, category: safeCategory, avatar: "assets/media/hero-mall.jpg", badge: "Recorded expense", badgeType: "expense",
+          total: "- ₹" + amount.toLocaleString("en-IN"), numericTotal: -amount,
+          period: entry.date ? new Date(entry.date + "T12:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "Date unavailable",
+          checked: false, advice: "Expense recorded in this store’s browser khata.",
+          items: [{ name: safeTitle + " · " + String(entry.payment_mode || "Payment method not recorded"), price: "₹" + amount.toLocaleString("en-IN") }]
+        });
+      });
+      pnlHeads.splice(0, pnlHeads.length, ...nextHeads);
+      selectedId = pnlHeads[0]?.id || "";
+      document.querySelector("#dispGross")?.closest(".kpi-card")?.querySelector(".kpi-label")?.replaceChildren("Recorded sales");
+      document.querySelector("#dispCogs")?.closest(".kpi-card")?.querySelector(".kpi-label")?.replaceChildren("Cost of goods sold");
+      document.querySelector("#dispExp")?.closest(".kpi-card")?.querySelector(".kpi-label")?.replaceChildren("Recorded expenses");
+      document.querySelector("#dispNet")?.closest(".kpi-card")?.querySelector(".kpi-label")?.replaceChildren("Net after recorded expenses");
+      renderPnLNumbers();
+      renderTable();
+      renderDetailPanel();
+    };
 
     let pnlSearchTerm = "";
 
@@ -1050,6 +948,11 @@
         if (activeFilter === "ALL") return true;
         return item.type === activeFilter;
       });
+      const priceFilter = pnlPriceFilters[currentPnlPriceFilter];
+      filtered = filtered.filter((item) => {
+        const amount = Math.abs(Number(item.numericTotal || 0));
+        return amount >= priceFilter.min && amount < priceFilter.max;
+      });
 
       if (filtered.length === 0) {
         tbody.innerHTML = `
@@ -1076,23 +979,28 @@
         const isNegative = item.numericTotal < 0;
         const totalClass = isNegative ? 'negative' : 'positive';
         const amountColor = isNegative ? '#dc2626' : '#15803d';
+        const nameHtml = escapePnlHtml(item.name);
+        const categoryHtml = escapePnlHtml(item.category);
+        const badgeHtml = escapePnlHtml(item.badge);
+        const periodHtml = escapePnlHtml(item.period);
+        const totalHtml = escapePnlHtml(item.total);
 
         if (isMobile) {
           // Ultra-optimized Mobile Transaction Card
           tr.innerHTML = `
             <td>
               <div class="mob-card-header">
-                <span style="font-size:11px; font-weight:700; color:#64748b; background:#f8fafc; padding:2px 8px; border-radius:6px;">${item.period}</span>
-                <span class="status-badge ${badgeClass}">${item.badge}</span>
+                <span style="font-size:11px; font-weight:700; color:#64748b; background:#f8fafc; padding:2px 8px; border-radius:6px;">${periodHtml}</span>
+                <span class="status-badge ${badgeClass}">${badgeHtml}</span>
               </div>
               <div class="mob-card-body" style="margin: 8px 0 6px;">
                 <img src="${item.avatar}" alt="${item.name}" class="customer-thumb" style="width:42px; height:42px; border-radius:50%; object-fit:cover; flex-shrink:0;" />
                 <div style="flex:1; min-width:0;">
-                  <strong style="font-size:13.5px; color:#0f172a; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${item.name}</strong>
-                  <div style="font-size:11px; color:#64748b; margin-top:2px;">${item.category}</div>
+                  <strong style="font-size:13.5px; color:#0f172a; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${nameHtml}</strong>
+                  <div style="font-size:11px; color:#64748b; margin-top:2px;">${categoryHtml}</div>
                 </div>
                 <div style="text-align:right; flex-shrink:0;">
-                  <strong style="font-size:15px; font-weight:800; color:${amountColor}; display:block;">${item.total}</strong>
+                  <strong style="font-size:15px; font-weight:800; color:${amountColor}; display:block;">${totalHtml}</strong>
                   <span style="font-size:10.5px; font-weight:700; color:${amountColor};">${isNegative ? '• Outflow' : '• Inflow'}</span>
                 </div>
               </div>
@@ -1113,19 +1021,17 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
               </div>
             </td>
-            <td><span class="order-id">${item.name}</span></td>
+            <td><span class="order-id">${nameHtml}</span></td>
             <td>
               <div class="customer-cell">
-                <img src="${item.avatar}" alt="${item.name}" class="customer-thumb" />
-                <span class="customer-name">${item.category}</span>
+                <img src="${item.avatar}" alt="${nameHtml}" class="customer-thumb" />
+                <span class="customer-name">${categoryHtml}</span>
               </div>
             </td>
-            <td><span class="status-badge ${badgeClass}">${item.badge}</span></td>
-            <td><span class="order-total ${totalClass}">${item.total}</span></td>
-            <td><span class="order-date">${item.period}</span></td>
-            <td>
-              <button class="row-menu-btn" title="More options" onclick="event.stopPropagation(); showToast('Tally Voucher for ${item.name}')">…</button>
-            </td>
+            <td><span class="status-badge ${badgeClass}">${badgeHtml}</span></td>
+            <td><span class="order-total ${totalClass}">${totalHtml}</span></td>
+            <td><span class="order-date">${periodHtml}</span></td>
+            <td><span class="order-date">View details</span></td>
           `;
         }
         tbody.appendChild(tr);
@@ -1159,6 +1065,16 @@
 
     function renderDetailPanel() {
       const item = pnlHeads.find(o => o.id === selectedId) || pnlHeads[0];
+      if (!item) {
+        document.getElementById("panelOrderId").innerText = "No financial entry selected";
+        document.getElementById("panelBadge").innerText = "No records yet";
+        document.getElementById("panelTimestamp").innerText = "Sales and browser-saved expenses will appear here.";
+        document.getElementById("panelCustomerName").innerText = "Selected store";
+        document.getElementById("panelItemsList").innerHTML = "";
+        document.getElementById("panelTotalAmount").innerText = "₹0";
+        document.getElementById("panelAdvisorTip").textContent = "Record a sale or add an expense to start this store’s statement.";
+        return;
+      }
       window.currentItem = item;
       document.getElementById("panelOrderId").innerText = item.name;
       document.getElementById("panelBadge").innerText = item.badge;
@@ -1177,10 +1093,12 @@
         div.innerHTML = `
           <div class="item-left">
             <div class="item-icon-box"><svg viewBox="0 0 24 24" fill="none" stroke="#121620" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg></div>
-            <span class="item-name">${it.name}</span>
+            <span class="item-name"></span>
           </div>
-          <span class="item-price">${it.price}</span>
+          <span class="item-price"></span>
         `;
+        div.querySelector(".item-name").textContent = it.name || "Ledger item";
+        div.querySelector(".item-price").textContent = it.price || "";
         itemsContainer.appendChild(div);
       });
 
@@ -1220,104 +1138,17 @@
     }
 
     function togglePriceFilter() {
-      showToast("Filtered by value: ₹10,000 - ₹20,00,000");
+      currentPnlPriceFilter = (currentPnlPriceFilter + 1) % pnlPriceFilters.length;
+      document.getElementById("pnlPriceLabel").textContent = pnlPriceFilters[currentPnlPriceFilter].label;
+      renderTable();
     }
 
     function toggleSort() {
       sortAsc = !sortAsc;
       pnlHeads.sort((a, b) => sortAsc ? a.numericTotal - b.numericTotal : b.numericTotal - a.numericTotal);
-      document.getElementById("sortLabel").innerText = sortAsc ? "Sort by Value &larr;‘" : "Sort by Value &larr;“";
+      document.getElementById("sortLabel").innerText = sortAsc ? "Value: low to high" : "Value: high to low";
       renderTable();
       showToast(`Sorted by ${sortAsc ? 'Lowest value' : 'Highest value'}`);
-    }
-
-    function openModal(id) { document.getElementById(id).classList.add("open"); }
-    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
-
-    function addPnlBillRow() {
-      const tbody = document.getElementById("pnlBillItemsBody");
-      const tr = document.createElement("tr");
-      tr.className = "pnl-item-row";
-      tr.innerHTML = `
-        <td style="padding:4px;"><input type="text" class="form-input pnl-item-name" placeholder="Custom product name" value="Custom Tools / Equipment" required /></td>
-        <td style="padding:4px;"><input type="number" class="form-input pnl-item-price" value="15000" min="0" oninput="calcPnlModalTotal()" required /></td>
-        <td style="padding:4px;"><input type="number" class="form-input pnl-item-qty" value="1" min="1" oninput="calcPnlModalTotal()" required /></td>
-        <td style="padding:4px; text-align:right;"><button type="button" style="background:#fee2e2; border:none; color:#dc2626; border-radius:6px; width:24px; height:24px; cursor:pointer;" onclick="this.closest('tr').remove(); calcPnlModalTotal();">✓•</button></td>
-      `;
-      tbody.appendChild(tr);
-      calcPnlModalTotal();
-    }
-
-    function calcPnlModalTotal() {
-      let total = 0;
-      document.querySelectorAll(".pnl-item-row").forEach(r => {
-        const p = parseFloat(r.querySelector(".pnl-item-price").value) || 0;
-        const q = parseFloat(r.querySelector(".pnl-item-qty").value) || 0;
-        total += (p * q);
-      });
-      document.getElementById("pnlModalGrandTotal").innerText = "₹" + total.toLocaleString('en-IN');
-      return total;
-    }
-
-    function handleMultiOfflineSale(e) {
-      e.preventDefault();
-      const cust = document.getElementById("offCustomer").value || "Walk-in Counter Customer";
-      const payMode = document.getElementById("offPayMode").value;
-      const rows = document.querySelectorAll(".pnl-item-row");
-
-      const items = [];
-      let grandTotal = 0;
-
-      rows.forEach(r => {
-        const name = r.querySelector(".pnl-item-name").value.trim();
-        const p = parseFloat(r.querySelector(".pnl-item-price").value) || 0;
-        const q = parseFloat(r.querySelector(".pnl-item-qty").value) || 1;
-        const lineTotal = p * q;
-        grandTotal += lineTotal;
-        items.push({ name: `${name} (x${q})`, price: "₹" + lineTotal.toLocaleString('en-IN') });
-      });
-
-      grossRevenue += grandTotal;
-      cogs += Math.round(grandTotal * 0.65);
-      renderPnLNumbers();
-
-      const newId = "#REV-OFFLINE-" + Math.floor(1000 + Math.random() * 9000);
-      pnlHeads.unshift({
-        id: newId, type: "INCOME",
-        name: `Multi-Item Bill: ${cust}`, category: `${payMode} (${items.length} items)`,
-        avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=80&auto=format&fit=crop&q=80",
-        badge: "Cash Inflow", badgeType: "income", total: "+ ₹" + grandTotal.toLocaleString('en-IN'), numericTotal: grandTotal, period: "Just now", checked: true,
-        advice: `✓ <strong>Multi-Item Bill:</strong> Recorded ₹${grandTotal.toLocaleString('en-IN')} across ${items.length} items for ${cust}.`,
-        items: items
-      });
-
-      selectItem(newId);
-      closeModal('offlineModal');
-      showToast(`✓ Multi-item sale of ₹${grandTotal.toLocaleString('en-IN')} recorded into P&L!`);
-    }
-
-    function handleNewExpense(e) {
-      e.preventDefault();
-      const title = document.getElementById("expTitle").value;
-      const amt = parseInt(document.getElementById("expAmount").value, 10);
-      const cat = document.getElementById("expCategory").value;
-
-      totalExpenses += amt;
-      renderPnLNumbers();
-
-      const newId = "#EXP-" + Math.floor(1000 + Math.random() * 9000);
-      pnlHeads.unshift({
-        id: newId, type: "EXPENSE",
-        name: title, category: cat,
-        avatar: "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=80&auto=format&fit=crop&q=80",
-        badge: "Expense Outflow", badgeType: "expense", total: "- ₹" + amt.toLocaleString('en-IN'), numericTotal: -amt, period: "Today", checked: true,
-        advice: `● <strong>Tally Khata Entry:</strong> ₹${amt.toLocaleString('en-IN')} logged under ${cat}. Deducted from monthly take-home profit.`,
-        items: [{ name: title, price: "₹" + amt.toLocaleString('en-IN') }]
-      });
-
-      selectItem(newId);
-      closeModal('expenseModal');
-      showToast(`● Expense of ₹${amt.toLocaleString('en-IN')} logged into Khata!`);
     }
 
     function showToast(msg) {

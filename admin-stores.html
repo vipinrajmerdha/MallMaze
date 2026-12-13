@@ -9,6 +9,7 @@
     <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico" />
     <link rel="stylesheet" href="assets/css/portal-refresh.css?v=portal-refresh-20261211-2" />
     <link rel="stylesheet" href="assets/css/admin-stores.css?v=admin-stores-20261211-3" />
+    <link rel="stylesheet" href="assets/css/merchant-portal-ui.css?v=merchant-pos-20261213-3" />
   </head>
   <body class="admin-stores-page">
     <header class="as-topbar">
@@ -37,6 +38,13 @@
         <article class="as-stat"><span>Rejected</span><strong id="as-count-rejected">—</strong></article>
       </section>
 
+      <section class="as-ops-grid" aria-label="Marketplace operations">
+        <article class="as-ops-stat"><span>Marketplace orders</span><strong id="as-ops-orders">—</strong><small>All recorded order channels</small></article>
+        <article class="as-ops-stat"><span>Paid marketplace sales</span><strong id="as-ops-revenue">—</strong><small>Paid order value recorded</small></article>
+        <article class="as-ops-stat"><span>Catalog products</span><strong id="as-ops-products">—</strong><small>Products across all stores</small></article>
+        <article class="as-ops-stat"><span>Store payouts</span><strong id="as-ops-payouts">—</strong><small>Recorded payable total</small></article>
+      </section>
+
       <div class="as-workspace">
         <section class="as-list-panel" aria-labelledby="as-directory-title">
           <div class="as-list-head">
@@ -59,6 +67,6 @@
     <script src="assets/js/config.js" defer></script>
     <script src="assets/js/api-client.js?v=auth-secure-20261211-2" defer></script>
     <script src="assets/js/auth-guard.js?v=auth-secure-20261211-3" data-require-role="admin" defer></script>
-    <script src="assets/js/admin-stores.js?v=admin-stores-20261211-3" defer></script>
+    <script src="assets/js/admin-stores.js?v=merchant-pos-20261213-3" defer></script>
   </body>
 </html>

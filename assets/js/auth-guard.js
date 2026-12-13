@@ -59,7 +59,8 @@
       const res = await window.MM_API.me();
       const user = res?.user || null;
       if (!user) throw new Error("Login required");
-      const selectedStoreWorkspace = pageFile === "store-dashboard.html" && Boolean(new URLSearchParams(location.search).get("store"));
+      const selectedStoreWorkspace = ["dashboard.html", "store-dashboard.html"].includes(pageFile)
+        && Boolean(new URLSearchParams(location.search).get("store"));
       if (user.role === "admin" && requiredRole === "shop" && ["dashboard.html", "store-dashboard.html"].includes(pageFile) && !selectedStoreWorkspace) {
         window.location.replace(`admin-stores.html${location.search || ""}`);
         return;
