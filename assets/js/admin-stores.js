@@ -11,6 +11,7 @@
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
   const statusOf = (store) => String(store.verification_status || store.status || 'pending').toLowerCase();
+  const isVerified = (store) => ['verified', 'active', 'approved'].includes(statusOf(store));
   const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(value || 0));
 
   async function loadOperationalSummary() {
@@ -33,14 +34,15 @@
   function updateCounts() {
     byId('as-count-total').textContent = stores.length.toLocaleString('en-IN');
     byId('as-count-pending').textContent = stores.filter((store) => statusOf(store) === 'pending').length.toLocaleString('en-IN');
-    byId('as-count-verified').textContent = stores.filter((store) => statusOf(store) === 'verified').length.toLocaleString('en-IN');
+    byId('as-count-verified').textContent = stores.filter(isVerified).length.toLocaleString('en-IN');
     byId('as-count-rejected').textContent = stores.filter((store) => statusOf(store) === 'rejected').length.toLocaleString('en-IN');
   }
 
   function filteredStores() {
     const query = String(byId('as-search').value || '').trim().toLowerCase();
     return stores.filter((store) => {
-      const statusMatches = currentStatus === 'all' || statusOf(store) === currentStatus;
+      const statusMatches = currentStatus === 'all'
+        || (currentStatus === 'verified' ? isVerified(store) : statusOf(store) === currentStatus);
       const text = [store.name, store.city, store.category, store.id, store.owner_name].join(' ').toLowerCase();
       return statusMatches && (!query || text.includes(query));
     });

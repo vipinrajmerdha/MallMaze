@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="assets/css/portal-refresh.css?v=portal-refresh-20261211-2" />
     <link rel="stylesheet" href="assets/css/admin-stores.css?v=admin-stores-20261211-3" />
     <link rel="stylesheet" href="assets/css/merchant-portal-ui.css?v=merchant-pos-20261213-3" />
+    <link rel="stylesheet" href="assets/css/admin-console.css?v=admin-console-20261213-1" />
   </head>
   <body class="admin-stores-page">
     <header class="as-topbar">
@@ -22,15 +23,19 @@
       </nav>
     </header>
     <main class="as-shell">
-      <header class="as-page-head">
+      <header class="as-page-head as-console-hero">
         <div>
-          <p class="as-eyebrow">Administrator workspace</p>
-          <h1>All stores</h1>
-          <p class="as-lede">Review applications, open a store record, and manage verification from one place.</p>
+          <p class="as-eyebrow">MallMaze · Marketplace control room</p>
+          <h1>Store operations</h1>
+          <p class="as-lede">Review every partner, monitor marketplace health, and open a store’s Orders, Stock, Payments, and Profit &amp; Loss from one workspace.</p>
         </div>
-        <button id="as-refresh" class="as-button as-button-quiet" type="button">Refresh list</button>
+        <div class="as-hero-tools">
+          <span class="as-hero-badge"><i></i> ADMIN CONSOLE</span>
+          <button id="as-refresh" class="as-button as-button-quiet" type="button"><span aria-hidden="true">↻</span> Refresh data</button>
+        </div>
       </header>
 
+      <div class="as-section-caption"><span>Marketplace pulse</span><small>Live totals from MallMaze records</small></div>
       <section class="as-stat-grid" aria-label="Store totals">
         <article class="as-stat"><span>Total stores</span><strong id="as-count-total">—</strong></article>
         <article class="as-stat"><span>Pending review</span><strong id="as-count-pending">—</strong></article>
@@ -38,6 +43,7 @@
         <article class="as-stat"><span>Rejected</span><strong id="as-count-rejected">—</strong></article>
       </section>
 
+      <div class="as-section-caption as-section-caption-ops"><span>Business activity</span><small>Orders, collections, payouts and catalog</small></div>
       <section class="as-ops-grid" aria-label="Marketplace operations">
         <article class="as-ops-stat"><span>Marketplace orders</span><strong id="as-ops-orders">—</strong><small>All recorded order channels</small></article>
         <article class="as-ops-stat"><span>Paid marketplace sales</span><strong id="as-ops-revenue">—</strong><small>Paid order value recorded</small></article>
@@ -48,8 +54,8 @@
       <div class="as-workspace">
         <section class="as-list-panel" aria-labelledby="as-directory-title">
           <div class="as-list-head">
-            <div><h2 id="as-directory-title">Store directory</h2><p id="as-results-copy">Loading store records…</p></div>
-            <label class="as-search"><span class="sr-only">Search stores</span><input id="as-search" type="search" placeholder="Search name, city, category" autocomplete="off" /></label>
+            <div class="as-panel-heading"><span class="as-panel-icon" aria-hidden="true">▦</span><div><h2 id="as-directory-title">Store directory</h2><p id="as-results-copy">Loading store records…</p></div></div>
+            <label class="as-search"><span class="sr-only">Search stores</span><span aria-hidden="true">⌕</span><input id="as-search" type="search" placeholder="Search store, owner, city" autocomplete="off" /></label>
           </div>
           <div class="as-filters" role="group" aria-label="Filter stores by status">
             <button type="button" data-status="all" aria-pressed="true">All</button>
@@ -67,6 +73,6 @@
     <script src="assets/js/config.js" defer></script>
     <script src="assets/js/api-client.js?v=auth-secure-20261211-2" defer></script>
     <script src="assets/js/auth-guard.js?v=auth-secure-20261211-3" data-require-role="admin" defer></script>
-    <script src="assets/js/admin-stores.js?v=merchant-pos-20261213-3" defer></script>
+    <script src="assets/js/admin-stores.js?v=admin-console-20261213-1" defer></script>
   </body>
 </html>

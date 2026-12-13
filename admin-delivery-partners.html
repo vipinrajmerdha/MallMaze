@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="assets/css/admin-stores.css?v=admin-stores-20261211-3" />
     <link rel="stylesheet" href="assets/css/admin-delivery-partners.css?v=admin-delivery-20261211-1" />
     <link rel="stylesheet" href="assets/css/merchant-portal-ui.css?v=merchant-pos-20261213-3" />
+    <link rel="stylesheet" href="assets/css/admin-console.css?v=admin-console-20261213-1" />
   </head>
   <body class="admin-stores-page">
     <header class="as-topbar">
@@ -23,24 +24,41 @@
       </nav>
     </header>
     <main class="as-shell">
-      <header class="as-page-head">
+      <header class="as-page-head as-console-hero dp-console-hero">
         <div>
-          <p class="as-eyebrow">Payment routing</p>
-          <h1>Delivery partners</h1>
-          <p class="as-lede">Add the payout account that receives delivery fees. Razorpay must verify the bank account before online delivery checkout is enabled.</p>
+          <p class="as-eyebrow">MallMaze · Settlement control room</p>
+          <h1>Delivery payout network</h1>
+          <p class="as-lede">Manage verified delivery recipients and choose the default route for new online orders. Payout details stay masked after Razorpay verification.</p>
         </div>
-        <button id="dp-refresh" class="as-button" type="button">Refresh list</button>
+        <div class="as-hero-tools">
+          <span class="as-hero-badge"><i></i> PAYOUT ROUTING</span>
+          <button id="dp-refresh" class="as-button as-button-quiet" type="button"><span aria-hidden="true">↻</span> Refresh partners</button>
+        </div>
       </header>
+      <div class="as-section-caption"><span>Routing readiness</span><small>Verification status for delivery settlements</small></div>
+      <section class="dp-stat-grid" aria-label="Delivery partner routing summary">
+        <article class="dp-stat"><span>Total recipients</span><strong id="dp-stat-total">—</strong><small>Configured delivery partners</small></article>
+        <article class="dp-stat"><span>Bank verified</span><strong id="dp-stat-verified">—</strong><small>Ready for payout routing</small></article>
+        <article class="dp-stat"><span>Default recipient</span><strong id="dp-stat-default">—</strong><small>Used for new online orders</small></article>
+        <article class="dp-stat"><span>Needs verification</span><strong id="dp-stat-attention">—</strong><small>Complete bank checks</small></article>
+      </section>
       <section class="dp-flow" aria-label="How delivery fees are paid">
-        <span>Customer pays MallMaze</span><b aria-hidden="true">→</b><span>Razorpay Route sends the delivery fee to this partner</span><b aria-hidden="true">→</b><span>Transfer status updates after settlement</span>
+        <article><i>01</i><span><strong>Customer pays</strong><small>Payment is collected by MallMaze</small></span></article>
+        <b aria-hidden="true">→</b>
+        <article><i>02</i><span><strong>Razorpay routes</strong><small>Delivery fee goes to the verified recipient</small></span></article>
+        <b aria-hidden="true">→</b>
+        <article><i>03</i><span><strong>Settlement updates</strong><small>Track the transfer status below</small></span></article>
       </section>
       <div class="dp-workspace">
         <section class="as-list-panel">
-          <div class="as-list-head"><div><h2>Partner directory</h2><p id="dp-count">Loading delivery partners…</p></div></div>
+          <div class="as-list-head">
+            <div class="as-panel-heading"><span class="as-panel-icon" aria-hidden="true">⇄</span><div><h2>Partner directory</h2><p id="dp-count">Loading delivery partners…</p></div></div>
+            <label class="as-search dp-search"><span class="sr-only">Search delivery partners</span><span aria-hidden="true">⌕</span><input id="dp-search" type="search" placeholder="Search partner or city" autocomplete="off" /></label>
+          </div>
           <div id="dp-list" class="dp-list" aria-live="polite"></div>
         </section>
         <section class="as-detail-panel dp-form-panel">
-          <p class="as-detail-kicker">Secure onboarding</p>
+          <p class="as-detail-kicker"><span aria-hidden="true">◆</span> Secure onboarding</p>
           <h2 id="dp-form-title">Add a delivery partner</h2>
           <p class="as-detail-copy">The delivery partner confirms this exact account through a one-time code sent to their contact. Razorpay performs the bank verification; MallMaze stores only the masked destination.</p>
           <form id="dp-form" class="dp-form" autocomplete="off">
@@ -78,6 +96,6 @@
     <script src="assets/js/config.js" defer></script>
     <script src="assets/js/api-client.js?v=auth-secure-20261211-2" defer></script>
     <script src="assets/js/auth-guard.js?v=auth-secure-20261211-3" data-require-role="admin" defer></script>
-    <script src="assets/js/admin-delivery-partners.js?v=admin-delivery-20261211-1" defer></script>
+    <script src="assets/js/admin-delivery-partners.js?v=admin-delivery-20261213-1" defer></script>
   </body>
 </html>

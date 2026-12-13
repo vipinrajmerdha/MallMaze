@@ -7,6 +7,7 @@
 
   let partners = [];
   let otpChallenge = null;
+  let partnerQuery = "";
 
   function statusText(partner) {
     if (partner.payout_ready) return 'Bank verified';
@@ -14,12 +15,26 @@
   }
 
   function render() {
-    $('dp-count').textContent = `${partners.length} ${partners.length === 1 ? 'delivery partner' : 'delivery partners'}`;
-    if (!partners.length) {
-      list.innerHTML = '<div class="dp-empty">No delivery partner is set up yet. Add one to enable online delivery checkout.</div>';
+    const verified = partners.filter((partner) => partner.payout_ready).length;
+    const defaultPartner = partners.find((partner) => partner.is_default);
+    $('dp-stat-total').textContent = partners.length.toLocaleString('en-IN');
+    $('dp-stat-verified').textContent = verified.toLocaleString('en-IN');
+    $('dp-stat-default').textContent = defaultPartner?.name || 'Not set';
+    $('dp-stat-attention').textContent = (partners.length - verified).toLocaleString('en-IN');
+    const visible = partners.filter((partner) =>
+      [partner.name, partner.email, partner.phone, partner.city, partner.state, partner.bank?.ifsc_code]
+        .join(' ').toLowerCase().includes(partnerQuery)
+    );
+    $('dp-count').textContent = partnerQuery
+      ? `${visible.length} shown · ${partners.length} total`
+      : `${partners.length} ${partners.length === 1 ? 'delivery partner' : 'delivery partners'}`;
+    if (!visible.length) {
+      list.innerHTML = partners.length
+        ? '<div class="dp-empty">No delivery partners match this search. Try a name, city or IFSC.</div>'
+        : '<div class="dp-empty">No delivery partner is set up yet. Add and verify one to enable online delivery checkout.</div>';
       return;
     }
-    list.innerHTML = partners.map((partner) => `
+    list.innerHTML = visible.map((partner) => `
       <article class="dp-partner-card">
         <div class="dp-partner-head">
           <div><h3>${escapeHtml(partner.name || 'Delivery partner')}</h3><p>${escapeHtml(partner.email || 'No email')} · ${escapeHtml(partner.phone || 'No phone')}</p></div>
@@ -169,5 +184,9 @@
 
   $('dp-cancel-edit').addEventListener('click', resetForm);
   $('dp-refresh').addEventListener('click', load);
+  $('dp-search').addEventListener('input', () => {
+    partnerQuery = $('dp-search').value.trim().toLowerCase();
+    render();
+  });
   load();
 })();
