@@ -1896,9 +1896,7 @@ function syncStorePartnerRole(db, user) {
   if (!user) return user;
   const currentRole = String(user.role || "").toLowerCase();
   if (currentRole === "admin" || ["shop", "shop_owner", "merchant"].includes(currentRole)) return user;
-  const userId = String(user.id || user.sub || "");
-  if (!userId) return user;
-  const ownsStore = (db.stores || []).some((store) => String(store.owner_user_id || "") === userId);
+  const ownsStore = (db.stores || []).some((store) => storeOwnerMatchesUser(store, user));
   if (ownsStore) user.role = "shop";
   return user;
 }
@@ -1933,7 +1931,26 @@ function requireAdmin(req, db) {
 function storeOwnedBy(db, storeId, userId) {
   const store = (db.stores || []).find((s) => String(s.id) === String(storeId));
   if (!store) return false;
-  return String(store.owner_user_id || "") === String(userId);
+  const user = (db.users || []).find((item) => String(item.id) === String(userId));
+  return storeOwnerMatchesUser(store, user);
+}
+
+function storeOwnerMatchesUser(store, user) {
+  if (!store || !user) return false;
+  const userId = String(user.id || user.sub || "");
+  const ownerUserId = String(store.owner_user_id || "").trim();
+  if (ownerUserId) return ownerUserId === userId;
+
+  // Older store records may have the verified owner contact but no MallMaze
+  // user ID. Match only verified account contacts and only the explicit owner
+  // fields; public store contact details never grant portal access.
+  const ownerEmail = String(store.owner_email || "").trim().toLowerCase();
+  const userEmail = String(user.email || "").trim().toLowerCase();
+  if (ownerEmail && userEmail && user.email_verified_at && ownerEmail === userEmail) return true;
+
+  const ownerPhone = normalizePhoneValue(store.owner_phone);
+  const userPhone = normalizePhoneValue(user.phone);
+  return Boolean(ownerPhone && userPhone && user.phone_verified_at && ownerPhone === userPhone);
 }
 
 function slugifyName(name, id) {
@@ -2320,7 +2337,7 @@ const routes = {
     if (!store) return send(res, 404, { error: "Store not found" });
 
     const uid = gate.user.sub || gate.user.id;
-    const isOwner = String(store.owner_user_id || "") === String(uid);
+    const isOwner = storeOwnedBy(db, storeId, uid);
     const isAdmin = gate.user.role === "admin";
     if (!isOwner && !isAdmin) {
       return send(res, 403, { error: "Unauthorized. Only the store owner or admin can regenerate this QR code." });
@@ -2785,8 +2802,7 @@ const routes = {
     if (!storeId) return send(res, 400, { error: "store_id is required" });
     const access = requireShopAccess(req, db, storeId);
     if (access.error) return send(res, access.status, { error: access.error });
-    const payoutOwner = (db.stores || []).find((store) => String(store.id) === storeId);
-    if (String(payoutOwner?.owner_user_id || "") !== String(gate.user.sub || gate.user.id || "")) {
+    if (!storeOwnedBy(db, storeId, gate.user.sub || gate.user.id || "")) {
       return send(res, 403, { error: "Only the store owner can authorize a payout bank change. Ask the owner to sign in and confirm it." });
     }
     const bankErrors = validateBankDetails(extractBankFromBody(body));
@@ -2843,7 +2859,7 @@ const routes = {
     if (access.error) return send(res, access.status, { error: access.error });
     const store = (db.stores || []).find((s) => String(s.id) === storeId);
     if (!store) return send(res, 404, { error: "Store not found" });
-    if (String(store.owner_user_id || "") !== String(gate.user.sub || gate.user.id || "")) {
+    if (!storeOwnedBy(db, storeId, gate.user.sub || gate.user.id || "")) {
       return send(res, 403, { error: "Only the store owner can authorize a payout bank change. Ask the owner to sign in and confirm it." });
     }
     const bankErrors = validateBankDetails(extractBankFromBody(body));
@@ -4515,7 +4531,7 @@ const routes = {
     const gate = requireAuth(req, db);
     if (gate.error) return send(res, gate.status, { error: gate.error });
     const uid = gate.user.sub || gate.user.id;
-    const stores = (db.stores || []).filter((s) => String(s.owner_user_id) === String(uid) || String(gate.user.role) === "admin");
+    const stores = (db.stores || []).filter((store) => storeOwnedBy(db, store.id, uid) || String(gate.user.role) === "admin");
     send(res, 200, {
       stores: stores.map((s) => publicStore({
         ...s,

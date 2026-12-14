@@ -37,12 +37,23 @@
         <h2 style="margin:0 0 8px;font-size:20px;font-weight:800;">${title}</h2>
         <p style="margin:0 0 20px;font-size:14px;line-height:1.5;color:#475569;">${message}</p>
         <div style="display:flex;flex-direction:column;gap:10px;">
-          <a href="${loginUrl}" style="display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;background:#f5a900;color:#0f172a;font-weight:800;font-size:14px;text-decoration:none;padding:0 16px;">${showSwitchAccount ? "Switch account and sign in" : requiredRole === "shop" ? "Sign in to POS Portal" : "Sign in to continue"}</a>
+          ${showSwitchAccount
+            ? '<button type="button" id="mm-auth-switch-account" style="display:inline-flex;align-items:center;justify-content:center;min-height:44px;border:0;border-radius:10px;background:#f5a900;color:#0f172a;font-weight:800;font-size:14px;padding:0 16px;cursor:pointer;">Sign out and choose another account</button>'
+            : `<a href="${loginUrl}" style="display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;background:#f5a900;color:#0f172a;font-weight:800;font-size:14px;text-decoration:none;padding:0 16px;">${requiredRole === "shop" ? "Sign in to POS Portal" : "Sign in to continue"}</a>`}
           <a href="index.html" style="display:inline-flex;align-items:center;justify-content:center;min-height:38px;color:#475569;font-weight:600;font-size:13px;text-decoration:underline;">Back to MallMaze Home</a>
         </div>
       </div>
     `;
     document.body.appendChild(overlay);
+    overlay.querySelector("#mm-auth-switch-account")?.addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      button.textContent = "Signing out...";
+      try { await window.MM_API?.logout?.(); } catch { /* Clear this browser session even if the server is unavailable. */ }
+      window.MM_API?.setToken?.("", false);
+      try { sessionStorage.removeItem("mm_session_only"); } catch { }
+      window.location.replace(loginUrl);
+    });
   }
 
   async function verifyAccess() {
@@ -70,7 +81,7 @@
           title: requiredRole === "shop" ? "POS Portal access needed" : "Admin Console access needed",
           message: requiredRole === "admin"
             ? `Your account (${user.email || user.phone || user.name}) has role "${user.role}". Administrator privileges are required.`
-            : `This browser is signed in as ${String(user.role || "user").toLowerCase() === "user" ? "Shopper" : user.role} (${user.email || user.phone || user.name}). POS access requires a Store Partner or Platform Admin session. Switch accounts and sign in with email OTP. Administrator access does not require store registration or bank details.`,
+            : `This browser is signed in as ${String(user.role || "user").toLowerCase() === "user" ? "Shopper" : user.role} (${user.email || user.phone || user.name}). Store access is linked to the verified owner email or mobile on the store account. Sign out and use that account; if this is a new store, choose Store Partner and complete store registration.`,
           showSwitchAccount: true
         });
         return;
