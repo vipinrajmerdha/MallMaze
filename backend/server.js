@@ -881,17 +881,25 @@ function serveStatic(req, res, parsed) {
   return true;
 }
 
-function readBody(req) {
+function readBody(req, maxBytes = 1_000_000) {
   return new Promise((resolve, reject) => {
     let data = "";
+    let receivedBytes = 0;
+    let rejected = false;
     req.on("data", (chunk) => {
-      data += chunk;
-      if (data.length > 1_000_000) {
-        req.destroy();
-        reject(new Error("Request body too large"));
+      if (rejected) return;
+      receivedBytes += chunk.length;
+      if (receivedBytes > maxBytes) {
+        rejected = true;
+        const error = new Error("Request body too large");
+        error.status = 413;
+        reject(error);
+        return;
       }
+      data += chunk.toString("utf8");
     });
     req.on("end", () => {
+      if (rejected) return;
       if (!data) return resolve({});
       try { resolve(JSON.parse(data)); }
       catch { reject(new Error("Invalid JSON body")); }
@@ -4722,17 +4730,39 @@ const routes = {
   },
   "POST /api/payments/simulate-instant-split": async (_req, res) => {
     send(res, 410, { error: "Payment simulation is retired. Test transfers through Razorpay test mode." });
-  },  "POST /api/images/process": async (req, res) => {
-    const body = await readBody(req);
+  },  "POST /api/images/process": async (req, res, parsed) => {
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const storeId = String(parsed.searchParams.get("store_id") || "").trim();
+    if (!storeId) return send(res, 400, { error: "store_id is required" });
+    const storeGate = requireShopAccess(req, db, storeId);
+    if (storeGate.error) return send(res, storeGate.status, { error: storeGate.error });
+    const userId = String(gate.user.sub || gate.user.id || "");
+    const rate = checkRateLimit(`product-image-ai:${userId}`, 12, 60 * 60 * 1000);
+    if (!rate.allowed) {
+      res.setHeader("retry-after", String(rate.retryAfter));
+      return send(res, 429, { error: "Image processing limit reached. Try again later." });
+    }
+
+    let body;
+    try {
+      body = await readBody(req, 14 * 1024 * 1024);
+    } catch (error) {
+      return send(res, error.status || 400, { error: error.message || "Invalid request body" });
+    }
+    const bodyStoreId = String(body.store_id || body.storeId || storeId).trim();
+    if (bodyStoreId !== storeId) return send(res, 400, { error: "store_id does not match the authorized store" });
+    if (!(body.remove_bg || body.removeBg)) return send(res, 400, { error: "Select an image processing action" });
     const dataUrl = body.data_url || body.dataUrl;
     if (!dataUrl) return send(res, 400, { error: "data_url is required" });
+
     try {
       const parsed = parseDataUrl(dataUrl);
       if (!parsed) return send(res, 400, { error: "Invalid image data" });
       const processed = await defaultImageService.processProductImage(parsed.buffer, {
-        removeBg: Boolean(body.remove_bg || body.removeBg),
-        enhance: Boolean(body.enhance),
-        backdrop: body.backdrop || "white"
+        removeBg: true,
+        backdrop: "transparent"
       });
       const processedDataUrl = `data:${processed.mime};base64,${processed.buffer.toString("base64")}`;
       send(res, 200, {
@@ -4743,7 +4773,13 @@ const routes = {
         status: processed.status
       });
     } catch (error) {
-      send(res, 400, { error: error.message || "Processing failed" });
+      if (error.code === "IMAGE_AI_NOT_CONFIGURED") {
+        return send(res, error.status || 503, { error: "AI background removal is not configured. Add BACKGROUND_REMOVAL_API_KEY in the Render service environment." });
+      }
+      const isImageValidationError = /^(IMAGE_|EMPTY_IMAGE_BUFFER|INVALID_IMAGE_TYPE|UNSUPPORTED_IMAGE_FORMAT)|^Image too large/.test(error.message || "");
+      const status = error.status || (isImageValidationError ? 400 : 502);
+      console.warn("[ImageService] Product image processing failed:", error.message);
+      send(res, status, { error: status === 400 ? error.message : "The image provider could not process this photo. Please try again." });
     }
   },
   "POST /api/uploads": async (req, res) => {

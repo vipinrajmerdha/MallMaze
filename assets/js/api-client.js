@@ -98,6 +98,7 @@
     detectLocation: (payload) => request("/location/detect", { method: "POST", body: payload }),
     locationCities: () => request("/location/cities"),
     uploadImage: (payload) => request("/uploads", { method: "POST", body: payload }),
+    processProductImage: (payload) => request(`/images/process?store_id=${encodeURIComponent(String(payload?.store_id || payload?.storeId || ""))}`, { method: "POST", body: payload }),
     adminOverview: () => request("/admin/overview"),
     adminUsers: () => request("/admin/users"),
     adminProducts: (storeId) => request(`/admin/products${storeId ? `?store_id=${encodeURIComponent(storeId)}` : ""}`),

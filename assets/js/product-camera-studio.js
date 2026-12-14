@@ -1,7 +1,7 @@
 /**
  * ============================================================
- * MALLMAZE — AI PRODUCT CAMERA + IMAGE UPLOAD STUDIO
- * Production E-Commerce Media Studio (Vanilla JS Engine)
+ * MALLMAZE — PRODUCT PHOTO STUDIO
+ * Product photo review, adjustment, and optional background removal
  * ============================================================
  */
 
@@ -52,6 +52,15 @@
       this.torchActive = false;
       this.capturedRawDataUrl = null;
       this.currentEnhancedDataUrl = null;
+      this.originalPhotoDataUrl = null;
+      this.backgroundRemovedDataUrl = null;
+      this.currentSource = 'camera';
+      this.currentFile = null;
+      this.currentDimensions = { width: 1200, height: 1200 };
+      this.fileQueue = [];
+      this.isProcessingBackground = false;
+      this.adjustments = { brightness: 100, contrast: 100, saturation: 100 };
+      this.autoAdjustmentsApplied = false;
       this.activeBgTheme = 'white'; // 'white', 'dark', 'sand', 'blue', 'transparent'
       this.enhanceApplied = false;
       this.bgRemoved = false;
@@ -83,14 +92,14 @@
         modalBackdrop.className = 'pcs-modal-backdrop';
         modalBackdrop.innerHTML = `
           <div class="pcs-viewfinder-modal" id="pcsViewfinderModal">
-            <!-- Top Bar -&rarr;
+            <!-- Top bar -->
             <div class="pcs-top-bar">
               <button type="button" class="pcs-icon-btn" id="pcsBtnClose" aria-label="Close camera">
                 ${ICONS.close}
               </button>
               <div class="pcs-top-title">
-                <span>MallMaze Studio</span>
-                <span class="pcs-badge-ai">AI Pro</span>
+                <span>MallMaze Product Photo Studio</span>
+                <span class="pcs-studio-badge">PRODUCT PHOTOS</span>
               </div>
               <div style="display:flex; gap:8px;">
                 <button type="button" class="pcs-icon-btn" id="pcsBtnTorch" aria-label="Toggle flash/torch" style="display:none;">
@@ -102,11 +111,11 @@
               </div>
             </div>
 
-            <!-- Viewfinder Area -&rarr;
+            <!-- Viewfinder area -->
             <div class="pcs-camera-viewport" id="pcsCameraViewport">
               <video id="pcsVideoStream" class="pcs-video-stream" autoplay playsinline muted></video>
               
-              <!-- Framing Overlay -&rarr;
+              <!-- Framing overlay -->
               <div class="pcs-guide-overlay" id="pcsGuideOverlay">
                 <div class="pcs-product-frame">
                   <div class="pcs-frame-corner-tr"></div>
@@ -117,11 +126,11 @@
                 </div>
               </div>
 
-              <!-- Shutter Flash Effect -&rarr;
+              <!-- Shutter flash effect -->
               <div class="pcs-flash-effect" id="pcsFlashEffect"></div>
             </div>
 
-            <!-- Bottom Dock Controls -&rarr;
+            <!-- Bottom dock controls -->
             <div class="pcs-bottom-dock">
               <div class="pcs-dock-slot" style="justify-content:flex-start;">
                 <button type="button" class="pcs-dock-label-btn" id="pcsBtnDockGallery">
@@ -143,7 +152,7 @@
               </div>
             </div>
 
-            <!-- Post-Capture Photo Review Stage -&rarr;
+            <!-- Post-capture photo review stage -->
             <div class="pcs-review-stage" id="pcsReviewStage">
               <div class="pcs-top-bar" style="position:relative; background:none;">
                 <button type="button" class="pcs-icon-btn" id="pcsBtnReviewBack" aria-label="Retake photo">
@@ -157,27 +166,54 @@
 
               <div class="pcs-review-body">
                 <div class="pcs-review-canvas-box" id="pcsReviewCanvasBox">
-                  <img id="pcsReviewMainImg" class="pcs-review-img" src="" alt="Captured product" />
+                  <div class="pcs-compare-container" id="pcsCompareContainer">
+                    <img id="pcsReviewMainImg" class="pcs-review-img pcs-compare-after-img" src="" alt="Edited product photo preview" />
+                    <div class="pcs-compare-before-wrapper" id="pcsCompareBeforeWrapper">
+                      <img id="pcsCompareBeforeImg" class="pcs-compare-before-img" src="" alt="Original product photo" />
+                    </div>
+                    <span class="pcs-compare-badge-left">Original</span>
+                    <span class="pcs-compare-badge-right">Preview</span>
+                    <input type="range" min="0" max="100" value="50" id="pcsCompareSlider" class="pcs-compare-slider" aria-label="Compare original and edited product photos" />
+                  </div>
                 </div>
               </div>
 
               <div class="pcs-review-toolbar">
                 <div id="pcsQualityWarning" class="pcs-quality-warning" style="display:none;"></div>
 
-                <!-- AI Quick Enhancement Row -&rarr;
+                <!-- Product photo adjustments -->
+                <p class="pcs-studio-note">Keep or restore the original before saving. Background removal sends a compressed copy to your configured provider and may return a low-resolution preview.</p>
                 <div class="pcs-tool-row">
                   <button type="button" class="pcs-tool-pill-btn" id="pcsBtnToolEnhance">
-                    ${ICONS.sparkles} Natural Enhance
+                    ${ICONS.sparkles} Auto light &amp; color
                   </button>
                   <button type="button" class="pcs-tool-pill-btn" id="pcsBtnToolRemoveBg">
-                    ✨ Clean Background
+                    Remove background
                   </button>
                   <button type="button" class="pcs-tool-pill-btn" id="pcsBtnToolCenter">
-                    🎯 1:1 Auto-Center
+                    Square fit
                   </button>
                 </div>
 
-                <!-- Studio Backdrop Theme Selection -&rarr;
+                <details class="pcs-adjustment-panel">
+                  <summary>Fine-tune brightness, contrast, and color</summary>
+                  <div class="pcs-adjustment-grid">
+                    <label class="pcs-adjustment-control" for="pcsBrightness">
+                      <span>Brightness <output id="pcsBrightnessValue">100%</output></span>
+                      <input id="pcsBrightness" data-pcs-adjustment="brightness" type="range" min="80" max="125" value="100" />
+                    </label>
+                    <label class="pcs-adjustment-control" for="pcsContrast">
+                      <span>Contrast <output id="pcsContrastValue">100%</output></span>
+                      <input id="pcsContrast" data-pcs-adjustment="contrast" type="range" min="80" max="125" value="100" />
+                    </label>
+                    <label class="pcs-adjustment-control" for="pcsSaturation">
+                      <span>Color <output id="pcsSaturationValue">100%</output></span>
+                      <input id="pcsSaturation" data-pcs-adjustment="saturation" type="range" min="0" max="140" value="100" />
+                    </label>
+                  </div>
+                </details>
+
+                <!-- Studio backdrop choices -->
                 <div class="pcs-backdrop-palette" id="pcsPaletteContainer">
                   <span style="font-size:11.5px; color:#94a3b8; font-weight:600; margin-right:4px;">Backdrop:</span>
                   <div class="pcs-palette-chip pcs-selected" data-theme="white" style="background:#ffffff;" title="Pure Studio White"></div>
@@ -187,7 +223,7 @@
                   <div class="pcs-palette-chip" data-theme="transparent" style="background:repeating-conic-gradient(#cbd5e1 0% 25%, #ffffff 0% 50%) 50%/10px 10px;" title="Transparent Cutout"></div>
                 </div>
 
-                <!-- Final Action Buttons -&rarr;
+                <!-- Final action buttons -->
                 <div class="pcs-action-row">
                   <button type="button" class="pcs-btn-retake" id="pcsBtnRetake">
                     ${ICONS.refresh} Retake
@@ -220,6 +256,9 @@
       const btnToolEnhance = document.getElementById('pcsBtnToolEnhance');
       const btnToolRemoveBg = document.getElementById('pcsBtnToolRemoveBg');
       const btnToolCenter = document.getElementById('pcsBtnToolCenter');
+      const compareSlider = document.getElementById('pcsCompareSlider');
+      const compareBefore = document.getElementById('pcsCompareBeforeWrapper');
+      const adjustmentInputs = document.querySelectorAll('[data-pcs-adjustment]');
 
       if (btnClose) btnClose.onclick = () => this.closeCamera();
       if (btnShutter) btnShutter.onclick = () => this.capturePhoto();
@@ -228,7 +267,10 @@
       if (btnTorch) btnTorch.onclick = () => this.toggleTorch();
       if (btnDockGallery && hiddenFile) {
         btnDockGallery.onclick = () => hiddenFile.click();
-        hiddenFile.onchange = (e) => this.handleDeviceFiles(e.target.files);
+        hiddenFile.onchange = (e) => {
+          this.handleDeviceFiles(e.target.files);
+          hiddenFile.value = '';
+        };
       }
 
       if (btnReviewBack) btnReviewBack.onclick = () => this.retakePhoto();
@@ -238,11 +280,36 @@
       if (btnToolEnhance) btnToolEnhance.onclick = () => this.applyNaturalEnhance();
       if (btnToolRemoveBg) btnToolRemoveBg.onclick = () => this.applyCleanBackground();
       if (btnToolCenter) btnToolCenter.onclick = () => this.applyAutoCenter();
+      if (compareSlider && compareBefore) compareSlider.oninput = () => {
+        const remainder = 100 - Number(compareSlider.value || 50);
+        compareBefore.style.clipPath = `inset(0 ${remainder}% 0 0)`;
+        compareBefore.style.setProperty('--pcs-compare-position', `${compareSlider.value}%`);
+      };
+      adjustmentInputs.forEach((input) => {
+        input.oninput = () => {
+          const key = input.dataset.pcsAdjustment;
+          this.adjustments[key] = Number(input.value);
+          this.autoAdjustmentsApplied = false;
+          this.enhanceApplied = Object.values(this.adjustments).some((value) => value !== 100);
+          document.getElementById('pcsBtnToolEnhance')?.classList.toggle('pcs-active', this.enhanceApplied);
+          this.syncAdjustmentControls();
+          if (this.bgRemoved || this.enhanceApplied) this.renderProcessedCanvas();
+          else {
+            this.currentEnhancedDataUrl = this.capturedRawDataUrl;
+            const mainImg = document.getElementById('pcsReviewMainImg');
+            if (mainImg) mainImg.src = this.currentEnhancedDataUrl || '';
+          }
+        };
+      });
 
       // Backdrop Palette Selection
       const chips = document.querySelectorAll('#pcsPaletteContainer .pcs-palette-chip');
       chips.forEach(chip => {
         chip.onclick = () => {
+          if (chip.dataset.theme === 'transparent' && !this.bgRemoved) {
+            this.toast('Remove the background first to create a transparent cutout.');
+            return;
+          }
           chips.forEach(c => c.classList.remove('pcs-selected'));
           chip.classList.add('pcs-selected');
           this.setBackdropTheme(chip.dataset.theme);
@@ -271,6 +338,9 @@
 
       const backdrop = document.getElementById('pcsModalBackdrop');
       const reviewStage = document.getElementById('pcsReviewStage');
+      this.fileQueue = [];
+      this.currentFile = null;
+      this.currentSource = 'camera';
       if (backdrop) backdrop.classList.add('pcs-active');
       if (reviewStage) reviewStage.classList.remove('pcs-active');
 
@@ -337,6 +407,8 @@
 
     closeCamera() {
       this.stopStream();
+      this.fileQueue = [];
+      this.currentFile = null;
       const backdrop = document.getElementById('pcsModalBackdrop');
       if (backdrop) backdrop.classList.remove('pcs-active');
     }
@@ -427,6 +499,10 @@
       const rawDataUrl = canvas.toDataURL('image/jpeg', 0.92);
       this.capturedRawDataUrl = rawDataUrl;
       this.currentEnhancedDataUrl = rawDataUrl;
+      this.originalPhotoDataUrl = rawDataUrl;
+      this.backgroundRemovedDataUrl = null;
+      this.currentDimensions = { width, height };
+      this.currentSource = 'camera';
       this.enhanceApplied = false;
       this.bgRemoved = false;
       this.activeBgTheme = 'white';
@@ -441,18 +517,39 @@
     showReviewStage() {
       const reviewStage = document.getElementById('pcsReviewStage');
       const mainImg = document.getElementById('pcsReviewMainImg');
+      const beforeImg = document.getElementById('pcsCompareBeforeImg');
+      const beforeWrap = document.getElementById('pcsCompareBeforeWrapper');
+      const compareSlider = document.getElementById('pcsCompareSlider');
       const box = document.getElementById('pcsReviewCanvasBox');
 
       if (!reviewStage || !mainImg || !box) return;
 
       mainImg.src = this.currentEnhancedDataUrl;
+      if (beforeImg) beforeImg.src = this.originalPhotoDataUrl || this.capturedRawDataUrl || this.currentEnhancedDataUrl;
+      if (beforeWrap) {
+        beforeWrap.style.clipPath = 'inset(0 50% 0 0)';
+        beforeWrap.style.setProperty('--pcs-compare-position', '50%');
+      }
+      if (compareSlider) compareSlider.value = '50';
       box.style.background = '#ffffff';
+
+      const retakeButton = document.getElementById('pcsBtnRetake');
+      const backButton = document.getElementById('pcsBtnReviewBack');
+      if (retakeButton) retakeButton.innerHTML = this.currentSource === 'file' ? `${ICONS.close} Skip photo` : `${ICONS.refresh} Retake`;
+      if (backButton) backButton.setAttribute('aria-label', this.currentSource === 'file' ? 'Skip this photo' : 'Retake photo');
 
       // Reset tool buttons
       const btnEnhance = document.getElementById('pcsBtnToolEnhance');
       const btnRemoveBg = document.getElementById('pcsBtnToolRemoveBg');
+      this.adjustments = { brightness: 100, contrast: 100, saturation: 100 };
+      this.autoAdjustmentsApplied = false;
+      this.enhanceApplied = false;
+      this.syncAdjustmentControls();
       if (btnEnhance) btnEnhance.classList.remove('pcs-active');
       if (btnRemoveBg) btnRemoveBg.classList.remove('pcs-active');
+      document.querySelectorAll('#pcsPaletteContainer .pcs-palette-chip').forEach((chip) => {
+        chip.classList.toggle('pcs-selected', chip.dataset.theme === this.activeBgTheme);
+      });
 
       // Run automatic image quality inspection
       this.analyzeImageQuality(this.currentEnhancedDataUrl);
@@ -463,6 +560,15 @@
     retakePhoto() {
       const reviewStage = document.getElementById('pcsReviewStage');
       if (reviewStage) reviewStage.classList.remove('pcs-active');
+      if (this.currentSource === 'file') {
+        this.currentFile = null;
+        this.backgroundRemovedDataUrl = null;
+        this.enhanceApplied = false;
+        this.bgRemoved = false;
+        if (this.fileQueue.length) this.openNextFileForReview();
+        else this.closeCamera();
+        return;
+      }
       this.startStream(this.currentFacingMode);
     }
 
@@ -491,7 +597,7 @@
 
         if (avgBrightness < 50) {
           warnPill.style.display = 'inline-flex';
-          warnPill.innerHTML = '⚠️ Image looks dark. Tap <b>Natural Enhance</b> to brighten.';
+          warnPill.innerHTML = '⚠️ Image looks dark. Tap <b>Light &amp; color</b> to brighten.';
         } else if (avgBrightness > 235) {
           warnPill.style.display = 'inline-flex';
           warnPill.innerHTML = '⚠️ Image may be overexposed.';
@@ -503,39 +609,92 @@
     }
 
     // ---------- IMAGE EDITING & ENHANCEMENT SUITE ----------
+    syncAdjustmentControls() {
+      ['brightness', 'contrast', 'saturation'].forEach((key) => {
+        const input = document.querySelector(`[data-pcs-adjustment="${key}"]`);
+        const output = document.getElementById(`${input?.id || ''}Value`);
+        if (input) input.value = String(this.adjustments[key]);
+        if (output) output.textContent = `${this.adjustments[key]}%`;
+      });
+    }
+
     applyNaturalEnhance() {
       const btnEnhance = document.getElementById('pcsBtnToolEnhance');
       const mainImg = document.getElementById('pcsReviewMainImg');
       if (!this.capturedRawDataUrl || !mainImg) return;
 
-      this.enhanceApplied = !this.enhanceApplied;
+      this.autoAdjustmentsApplied = !this.autoAdjustmentsApplied;
+      this.adjustments = this.autoAdjustmentsApplied
+        ? { brightness: 106, contrast: 114, saturation: 112 }
+        : { brightness: 100, contrast: 100, saturation: 100 };
+      this.enhanceApplied = this.autoAdjustmentsApplied;
       if (btnEnhance) btnEnhance.classList.toggle('pcs-active', this.enhanceApplied);
+      this.syncAdjustmentControls();
 
       if (!this.enhanceApplied && !this.bgRemoved) {
         this.currentEnhancedDataUrl = this.capturedRawDataUrl;
         mainImg.src = this.currentEnhancedDataUrl;
+        const beforeImg = document.getElementById('pcsCompareBeforeImg');
+        if (beforeImg) beforeImg.src = this.capturedRawDataUrl;
         return;
       }
 
       this.renderProcessedCanvas();
     }
 
-    applyCleanBackground() {
+    async applyCleanBackground() {
       const btnRemoveBg = document.getElementById('pcsBtnToolRemoveBg');
-      if (!this.capturedRawDataUrl) return;
+      if (!this.capturedRawDataUrl || this.isProcessingBackground) return;
 
-      this.bgRemoved = !this.bgRemoved;
-      if (btnRemoveBg) btnRemoveBg.classList.toggle('pcs-active', this.bgRemoved);
-
-      this.renderProcessedCanvas();
       if (this.bgRemoved) {
-        this.toast('✨ AI Clean Background applied (Neutral Catalog Backdrop)');
+        this.bgRemoved = false;
+        this.backgroundRemovedDataUrl = null;
+        if (btnRemoveBg) btnRemoveBg.classList.remove('pcs-active');
+        this.renderProcessedCanvas();
+        this.toast('Original background restored in the preview.');
+        return;
+      }
+
+      if (!window.MM_API?.processProductImage) {
+        this.toast('Image processing service is unavailable. Try again when the store service is online.');
+        return;
+      }
+
+      this.isProcessingBackground = true;
+      const originalButtonHtml = btnRemoveBg?.innerHTML;
+      if (btnRemoveBg) {
+        btnRemoveBg.disabled = true;
+        btnRemoveBg.textContent = 'Removing background…';
+      }
+      this.toast('Removing the background. This can take a few seconds.');
+      try {
+        const result = await window.MM_API.processProductImage({
+          store_id: this.options.storeId,
+          data_url: this.capturedRawDataUrl,
+          remove_bg: true
+        });
+        if (!result?.data_url || result.provider !== 'remove-bg') {
+          throw new Error('The configured image provider did not return a processed photo.');
+        }
+        this.backgroundRemovedDataUrl = result.data_url;
+        this.bgRemoved = true;
+        if (btnRemoveBg) btnRemoveBg.classList.add('pcs-active');
+        this.renderProcessedCanvas();
+        this.toast('Background removed. Compare the preview before using it.');
+      } catch (error) {
+        this.toast(error.message || 'Background removal failed. Your original photo is unchanged.');
+      } finally {
+        this.isProcessingBackground = false;
+        if (btnRemoveBg) {
+          btnRemoveBg.disabled = false;
+          btnRemoveBg.innerHTML = originalButtonHtml || 'Remove background';
+        }
       }
     }
 
     applyAutoCenter() {
-      this.toast('🎯 Product auto-centered inside 1:1 catalog canvas');
       this.renderProcessedCanvas(true);
+      this.toast('Square product preview updated.');
     }
 
     setBackdropTheme(theme) {
@@ -545,8 +704,8 @@
 
       if (theme === 'white') box.style.background = '#ffffff';
       else if (theme === 'dark') box.style.background = '#1e293b';
-      else if (theme === 'sand') box.style.background = '#f8fafc';
-      else if (theme === 'blue') box.style.background = '#f1f5f9';
+      else if (theme === 'sand') box.style.background = '#fef3c7';
+      else if (theme === 'blue') box.style.background = '#e0f2fe';
       else if (theme === 'transparent') box.style.background = 'repeating-conic-gradient(#cbd5e1 0% 25%, #ffffff 0% 50%) 50%/10px 10px';
 
       this.renderProcessedCanvas();
@@ -554,7 +713,7 @@
 
     renderProcessedCanvas(forceCenter = false) {
       const mainImg = document.getElementById('pcsReviewMainImg');
-      const baseSrc = this.capturedRawDataUrl;
+      const baseSrc = this.backgroundRemovedDataUrl || this.capturedRawDataUrl;
       if (!baseSrc || !mainImg) return;
 
       const img = new Image();
@@ -574,10 +733,10 @@
           ctx.fillStyle = '#1e293b';
           ctx.fillRect(0, 0, size, size);
         } else if (this.activeBgTheme === 'sand') {
-          ctx.fillStyle = '#f8fafc';
+          ctx.fillStyle = '#fef3c7';
           ctx.fillRect(0, 0, size, size);
         } else if (this.activeBgTheme === 'blue') {
-          ctx.fillStyle = '#f1f5f9';
+          ctx.fillStyle = '#e0f2fe';
           ctx.fillRect(0, 0, size, size);
         }
         // Transparent: no background filled
@@ -590,12 +749,7 @@
         const drawX = Math.round((size - drawW) / 2);
         const drawY = Math.round((size - drawH) / 2);
 
-        // Filters: Natural Enhance
-        if (this.enhanceApplied) {
-          ctx.filter = 'brightness(1.06) contrast(1.14) saturate(1.12)';
-        } else {
-          ctx.filter = 'none';
-        }
+        ctx.filter = `brightness(${this.adjustments.brightness / 100}) contrast(${this.adjustments.contrast / 100}) saturate(${this.adjustments.saturation / 100})`;
 
         ctx.drawImage(img, drawX, drawY, drawW, drawH);
         ctx.filter = 'none';
@@ -604,6 +758,13 @@
         const processedUrl = canvas.toDataURL(mime, 0.88);
         this.currentEnhancedDataUrl = processedUrl;
         mainImg.src = processedUrl;
+        const beforeWrap = document.getElementById('pcsCompareBeforeWrapper');
+        const compareSlider = document.getElementById('pcsCompareSlider');
+        if (beforeWrap && compareSlider) {
+          const position = Number(compareSlider.value || 50);
+          beforeWrap.style.clipPath = `inset(0 ${100 - position}% 0 0)`;
+          beforeWrap.style.setProperty('--pcs-compare-position', `${position}%`);
+        }
       };
       img.src = baseSrc;
     }
@@ -618,11 +779,11 @@
       const item = {
         id: newId,
         url: this.currentEnhancedDataUrl,
-        originalUrl: this.capturedRawDataUrl || this.currentEnhancedDataUrl,
+        originalUrl: this.originalPhotoDataUrl || this.capturedRawDataUrl || this.currentEnhancedDataUrl,
         isPrimary: isFirst,
         status: 'ready',
-        width: 1200,
-        height: 1200
+        width: this.currentDimensions.width,
+        height: this.currentDimensions.height
       };
 
       if (this.images.length >= this.options.maxImages) {
@@ -632,9 +793,13 @@
         this.images.push(item);
       }
 
-      this.closeCamera();
       this.notifyChanges();
-      this.toast('📸 Product photo added to gallery!');
+      this.toast('Product photo added to the gallery.');
+      if (this.currentSource === 'file' && this.fileQueue.length) {
+        this.openNextFileForReview();
+      } else {
+        this.closeCamera();
+      }
     }
 
     // ---------- DEVICE FILE UPLOAD PIPELINE ----------
@@ -645,7 +810,8 @@
       const maxBytes = 10 * 1024 * 1024; // 10MB limit
 
       const files = Array.from(fileList);
-      let added = 0;
+      const validFiles = [];
+      const availableSlots = Math.max(0, this.options.maxImages - this.images.length);
 
       for (const file of files) {
         if (!allowedMimes.includes(file.type)) {
@@ -656,37 +822,46 @@
           this.toast(`⚠️ "${file.name}" is too large (max 10MB). Please choose a smaller image.`);
           continue;
         }
-        if (this.images.length >= this.options.maxImages) {
-          this.toast(`Maximum ${this.options.maxImages} images reached.`);
-          break;
-        }
-
-        try {
-          const compressed = await this.compressImageFile(file);
-          const newId = 'img-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7);
-          const isFirst = this.images.length === 0;
-
-          this.images.push({
-            id: newId,
-            url: compressed.url,
-            originalUrl: compressed.url,
-            isPrimary: isFirst,
-            status: 'ready',
-            file: file,
-            width: compressed.width,
-            height: compressed.height
-          });
-          added++;
-        } catch (err) {
-          console.warn('Error processing file:', file.name, err);
-        }
+        validFiles.push(file);
       }
 
-      if (added > 0) {
-        this.notifyChanges();
-        this.toast(`✨ Added ${added} product photo${added > 1 ? 's' : ''} to gallery.`);
-        // If camera modal was open, close it
+      if (!availableSlots) {
+        this.toast(`Maximum ${this.options.maxImages} images reached.`);
+        return;
+      }
+      if (validFiles.length > availableSlots) this.toast(`Only ${availableSlots} more photo${availableSlots === 1 ? '' : 's'} fit in this product gallery.`);
+      this.fileQueue = validFiles.slice(0, availableSlots);
+      if (this.fileQueue.length) {
+        this.currentSource = 'file';
+        this.openNextFileForReview();
+      }
+    }
+
+    async openNextFileForReview() {
+      const file = this.fileQueue.shift();
+      if (!file) {
         this.closeCamera();
+        return;
+      }
+
+      try {
+        const compressed = await this.compressImageFile(file);
+        this.currentFile = file;
+        this.currentSource = 'file';
+        this.currentDimensions = { width: compressed.width, height: compressed.height };
+        this.capturedRawDataUrl = compressed.url;
+        this.currentEnhancedDataUrl = compressed.url;
+        this.originalPhotoDataUrl = compressed.url;
+        this.backgroundRemovedDataUrl = null;
+        this.enhanceApplied = false;
+        this.bgRemoved = false;
+        this.activeBgTheme = 'white';
+        document.getElementById('pcsModalBackdrop')?.classList.add('pcs-active');
+        this.showReviewStage();
+      } catch (error) {
+        this.toast(`Could not prepare ${file.name}. Choose another image.`);
+        if (this.fileQueue.length) this.openNextFileForReview();
+        else this.closeCamera();
       }
     }
 
@@ -698,7 +873,7 @@
           const img = new Image();
           img.onerror = () => reject(new Error('Could not decode image'));
           img.onload = () => {
-            const maxDim = 2000;
+            const maxDim = 1800;
             const scale = Math.min(maxDim / img.width, maxDim / img.height, 1);
             const w = Math.round(img.width * scale);
             const h = Math.round(img.height * scale);
@@ -709,7 +884,7 @@
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, w, h);
 
-            const compressedUrl = canvas.toDataURL('image/webp', 0.88);
+            const compressedUrl = canvas.toDataURL('image/webp', 0.86);
             resolve({ url: compressedUrl, width: w, height: h });
           };
           img.src = reader.result;
@@ -747,6 +922,14 @@
 
       this.notifyChanges();
       this.toast('🗑️ Image removed.');
+    }
+
+    restoreOriginalImage(id) {
+      const image = this.images.find((item) => item.id === id);
+      if (!image?.originalUrl || image.url === image.originalUrl) return;
+      image.url = image.originalUrl;
+      this.notifyChanges();
+      this.toast('Original product photo restored.');
     }
 
     moveImage(id, direction) {
@@ -828,14 +1011,14 @@
             </div>
           </div>
 
-          <!-- Desktop Drag & Drop Area -&rarr;
+          <!-- Desktop drag and drop area -->
           <div class="pcs-dropzone" id="${containerId}-dropzone">
             <div class="pcs-dropzone-icon">${ICONS.upload}</div>
             <div class="pcs-dropzone-text">Drag product images here, or browse files</div>
             <div class="pcs-dropzone-hint">Supports high-res JPG, PNG, WebP (up to 10MB each)</div>
           </div>
 
-          <!-- Thumbnail Grid -&rarr;
+          <!-- Thumbnail grid -->
           <div class="pcs-thumbnail-grid" id="${containerId}-grid">
       `;
 
@@ -848,6 +1031,7 @@
             <div class="pcs-thumb-overlay">
               ${idx > 0 ? `<button type="button" class="pcs-thumb-btn" data-action="left" data-id="${img.id}" title="Move left">${ICONS.arrowLeft}</button>` : ''}
               ${idx < count - 1 ? `<button type="button" class="pcs-thumb-btn" data-action="right" data-id="${img.id}" title="Move right">${ICONS.arrowRight}</button>` : ''}
+              ${img.originalUrl && img.originalUrl !== img.url ? `<button type="button" class="pcs-thumb-btn" data-action="restore" data-id="${img.id}" title="Restore original photo">${ICONS.refresh}</button>` : ''}
               <button type="button" class="pcs-thumb-btn pcs-btn-delete" data-action="delete" data-id="${img.id}" title="Remove photo">${ICONS.trash}</button>
             </div>
           </div>
@@ -909,6 +1093,7 @@
             if (action === 'delete') this.deleteImage(id);
             else if (action === 'left') this.moveImage(id, -1);
             else if (action === 'right') this.moveImage(id, 1);
+            else if (action === 'restore') this.restoreOriginalImage(id);
           };
         });
 

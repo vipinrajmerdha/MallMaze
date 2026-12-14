@@ -139,19 +139,26 @@ class RemoveBgProvider extends ImageProcessingProvider {
 
     return new Promise((resolve, reject) => {
       const boundary = "----MallMazeBoundary" + crypto.randomBytes(8).toString("hex")
-      let body = Buffer.concat([
-        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data name="size"\r\n\r\nauto\r\n`),
-        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data name="bg_color"\r\n\r\n${opts.backdrop === "white" ? "white" : ""}\r\n`),
-        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data name="image_file" filename="product.jpg"\r\nContent-Type: image/jpeg\r\n\r\n`),
+      const mime = opts.mime || "image/jpeg"
+      const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg"
+      const backdrop = String(opts.backdrop || "transparent")
+      const bgColor = backdrop === "white" ? "ffffff" : /^#?[0-9a-f]{6}$/i.test(backdrop) ? backdrop.replace(/^#/, "") : ""
+      const parts = [
+        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="size"\r\n\r\npreview\r\n`)
+      ]
+      if (bgColor) parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="bg_color"\r\n\r\n${bgColor}\r\n`))
+      parts.push(
+        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="image_file"; filename="product.${ext}"\r\nContent-Type: ${mime}\r\n\r\n`),
         buffer,
         Buffer.from(`\r\n--${boundary}--\r\n`)
-      ])
+      )
+      const body = Buffer.concat(parts)
 
       const req = https.request("https://api.remove.bg/v1.0/removebg", {
         method: "POST",
         headers: {
           "X-Api-Key": this.apiKey,
-          "Content-Type": `multipart/form-data boundary=${boundary}`,
+          "Content-Type": `multipart/form-data; boundary=${boundary}`,
           "Content-Length": body.length
         },
         timeout: 30000
@@ -161,13 +168,16 @@ class RemoveBgProvider extends ImageProcessingProvider {
         res.on("end", () => {
           const resBuf = Buffer.concat(chunks)
           if (res.statusCode >= 200 && res.statusCode < 300) {
-            resolve({
-              buffer: resBuf,
-              status: "ready",
-              provider: "remove-bg"
-            })
+            try {
+              const image = validateImageBuffer(resBuf)
+              resolve({ buffer: resBuf, mime: image.mime, ext: image.ext, status: "ready", provider: "remove-bg" })
+            } catch (error) {
+              reject(new Error("Image provider returned an unsupported image"))
+            }
           } else {
-            reject(new Error(`Remove.bg error (${res.statusCode}): ${resBuf.toString("utf8").slice(0, 200)}`))
+            const error = new Error(`Remove.bg error (${res.statusCode})`)
+            error.status = 502
+            reject(error)
           }
         })
       })
@@ -192,6 +202,7 @@ class ImageService {
     this.localProvider = new LocalProcessor()
     const apiKey = process.env.BACKGROUND_REMOVAL_API_KEY || process.env.IMAGE_AI_API_KEY || ""
     this.bgProvider = apiKey ? new RemoveBgProvider(apiKey) : this.localProvider
+    this.backgroundRemovalConfigured = Boolean(apiKey)
   }
 
   async processProductImage(buffer, { removeBg = false, enhance = false, backdrop = "white" } = {}) {
@@ -200,21 +211,23 @@ class ImageService {
 
     // 2. Strip GPS metadata
     let processedBuf = stripGpsExif(buffer)
-    let providerName = "local-pipeline"
+    let providerName = "local-adjustments"
+    let processedMime = validated.mime
+    let processedExt = validated.ext
 
     // 3. Optional Background Removal
     if (removeBg) {
-      try {
-        const bgResult = await this.bgProvider.removeBackground(processedBuf, { backdrop })
-        processedBuf = bgResult.buffer
-        providerName = bgResult.provider
-      } catch (err) {
-        console.warn("[ImageService] AI Background removal failed, falling back to clean local:", err.message)
-        // Fallback to local
-        const localRes = await this.localProvider.removeBackground(processedBuf, { backdrop })
-        processedBuf = localRes.buffer
-        providerName = "local-fallback"
+      if (!this.backgroundRemovalConfigured) {
+        const error = new Error("AI background removal is not configured on this server")
+        error.code = "IMAGE_AI_NOT_CONFIGURED"
+        error.status = 503
+        throw error
       }
+      const bgResult = await this.bgProvider.removeBackground(processedBuf, { backdrop, mime: validated.mime })
+      processedBuf = bgResult.buffer
+      processedMime = bgResult.mime
+      processedExt = bgResult.ext
+      providerName = bgResult.provider
     }
 
     // 4. Optional Enhancement
@@ -225,8 +238,8 @@ class ImageService {
 
     return {
       buffer: processedBuf,
-      mime: validated.mime,
-      ext: validated.ext,
+      mime: processedMime,
+      ext: processedExt,
       bytes: processedBuf.length,
       provider: providerName,
       status: "ready"

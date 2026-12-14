@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>MallMaze - Stock Studio & AI Image Studio</title>
+  <title>MallMaze - Stock Studio & Product Photo Studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -555,16 +555,16 @@
   </style>
   <link rel="stylesheet" href="assets/css/pos-mobile.css?v=20261209-v5">
 
-  <meta name="description" content="MallMaze - Stock Studio & AI Image Studio - MallMaze unified local commerce." />
+  <meta name="description" content="MallMaze - Stock Studio and Product Photo Studio for local stores." />
 
   <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
 
   <script src="assets/js/config.js" defer></script>
-  <script src="assets/js/api-client.js?v=auth-secure-20261211-2" defer></script>
+  <script src="assets/js/api-client.js?v=product-photo-studio-20261214-1" defer></script>
   <script src="assets/js/auth-guard.js?v=merchant-workspace-20261213-2" data-require-role="shop" defer></script>
   <script src="assets/js/merchant-portal-ui.js?v=merchant-pos-20261213-3" defer></script>
   <script src="assets/js/pos-mobile.js?v=20261209-5"></script>
-  <link rel="stylesheet" href="assets/css/product-camera-studio.css" />
+  <link rel="stylesheet" href="assets/css/product-camera-studio.css?v=product-photo-studio-20261214-1" />
 
   <link rel="stylesheet" href="assets/css/portal-refresh.css?v=portal-refresh-20261211-2">
   <link rel="stylesheet" href="assets/css/merchant-portal-ui.css?v=merchant-pos-20261213-3">
@@ -697,11 +697,11 @@
         <div class="top-header">
           <div>
             <h1 class="page-title">Stock & Product Catalog Studio</h1>
-            <p style="font-size:12px; color:#64748b; margin-top:2px;">Camera Snap & File Upload, AI Background Isolator, Custom Products & Margin Analytics</p>
+            <p style="font-size:12px; color:#64748b; margin-top:2px;">Camera and file uploads, product photo studio, custom products, and margin analytics</p>
           </div>
           <div class="top-actions">
             <button class="btn-action-primary" onclick="openAddProductModal()">
-               Add Stock & AI Studio Enhance
+               Add product &amp; prepare photo
             </button>
             <div class="user-profile">
               <img src="assets/media/favicon.ico" alt="Store Partner" class="user-avatar" />
@@ -731,9 +731,9 @@
             <div class="kpi-sub">Immediate vendor reorder</div>
           </div>
           <div class="kpi-box">
-            <div class="kpi-label">AI Studio Contrast Mode</div>
-            <div class="kpi-value" style="color:#854d0e;">Auto Smart Contrast</div>
-            <div class="kpi-sub">Light on Dark / Dark on Light</div>
+            <div class="kpi-label">Product Photo Studio</div>
+            <div class="kpi-value" style="color:#854d0e;">Catalog photo tools</div>
+            <div class="kpi-sub">Compare, crop, adjust, and restore photos</div>
           </div>
         </div>
 
@@ -767,7 +767,7 @@
                 <th>Retail (₹)</th>
                 <th>Margin %</th>
                 <th>Stock</th>
-                <th>AI Studio</th>
+                <th>Product photo</th>
               </tr>
             </thead>
             <tbody id="inventoryTableBody"></tbody>
@@ -775,7 +775,7 @@
         </div>
       </section>
 
-      <!-- Right Details Drawer: AI Studio Product Preview & Dynamic Contrast Engine -->
+      <!-- Product image preview and stock details -->
       <aside class="detail-panel">
         <div class="detail-header">
           <h2 class="detail-title" id="pDetailName">TIG-200 Inverter Welder</h2>
@@ -785,11 +785,11 @@
         <!-- Studio Preview Box -->
         <div class="studio-preview-card">
           <div class="studio-img-wrap" id="studioWrap">
-            <div class="ai-badge-chip" id="studioBadgeText">✓¨ Auto Contrast Cleaned</div>
+            <div class="ai-badge-chip" id="studioBadgeText">Photo preview</div>
             <img id="pDetailImg" src="https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=500&auto=format&fit=crop&q=80" alt="Product" />
           </div>
 
-          <div style="font-size:11px; font-weight:700; color:#475569; margin-bottom:6px;">Studio Background Palette (Light/Dark Contrast):</div>
+          <div style="font-size:11px; font-weight:700; color:#475569; margin-bottom:6px;">Preview canvas (does not alter the saved photo):</div>
           <div class="studio-color-palette">
             <button class="palette-btn active" onclick="setStudioTheme('white', this)">Pure White</button>
             <button class="palette-btn" onclick="setStudioTheme('onyx', this)">Deep Onyx (Dark)</button>
@@ -838,20 +838,20 @@
     <!-- Mobile Bottom Navigation Dock (Visible on Mobile) -->
   </div>
 
-  <!-- MODAL: ADD CUSTOM PRODUCT, CAMERA SNAP & LIVE AI STUDIO ENHANCER -->
+  <!-- MODAL: ADD PRODUCT WITH PRODUCT PHOTO STUDIO -->
   <div class="modal-backdrop" id="addProductModal">
     <div class="modal-box">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
         <div>
-          <h3 style="font-size:18px; font-weight:800; color:#0f172a;"> Add Product & AI Studio Enhancer</h3>
-          <p style="font-size:12px; color:#64748b;">Take a live camera snap or upload a raw photo to convert it into an Amazon/Flipkart studio-grade listing</p>
+          <h3 style="font-size:18px; font-weight:800; color:#0f172a;">Add Product &amp; Product Photo Studio</h3>
+          <p style="font-size:12px; color:#64748b;">Capture or upload photos, compare adjustments, and prepare square catalog images.</p>
         </div>
         <button style="border:none; background:#f1f5f9; width:28px; height:28px; border-radius:50%; cursor:pointer;" onclick="closeModal('addProductModal')">✓•</button>
       </div>
 
       <form onsubmit="handleSaveNewProduct(event)">
         
-        <!-- MallMaze Pro AI Product Camera + Media Upload Studio -->
+        <!-- MallMaze Product Photo Studio and gallery -->
         <div id="productMediaStudioContainer" style="margin-bottom:16px;"></div>
 
         <!-- Custom Product Fields -->
@@ -901,7 +901,7 @@
         </div>
 
         <button type="submit" class="btn-submit-product">
-          ✓¨ Save Custom Product & Publish with AI Background
+          Save product &amp; publish
         </button>
       </form>
     </div>
@@ -1128,7 +1128,7 @@
                   <span style="font-size:10.5px; color:#64748b; font-weight:600; margin-left:4px;">units</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:6px;">
-                  <span class="status-badge badge-ai" style="font-size:10.5px; padding:4px 8px;">✓¨ AI Studio</span>
+                  <span class="status-badge badge-live" style="font-size:10.5px; padding:4px 8px;">Photo ready</span>
                   <span style="font-size:12px; color:#94a3b8; font-weight:700;">â¯</span>
                 </div>
               </div>
@@ -1157,7 +1157,7 @@
                 ${p.stock} units ${isLow ? '(Low)' : ''}
               </span>
             </td>
-            <td><span class="status-badge badge-ai">✓¨ Studio Clean</span></td>
+            <td><span class="status-badge badge-live">Photo ready</span></td>
           `;
         }
         tr.querySelectorAll("[data-stock-delta]").forEach((button) => button.addEventListener("click", (event) => {
@@ -1233,7 +1233,7 @@
       }
     }
 
-    /* AI Studio Background Palette Combinations (Light on Dark / Dark on Light) */
+    /* Preview canvas background choices */
     function setStudioTheme(theme, btn) {
       document.querySelectorAll('.palette-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
@@ -1243,19 +1243,19 @@
       if (theme === 'white') {
         wrap.style.background = "#ffffff";
         wrap.style.boxShadow = "0 4px 14px rgba(0,0,0,0.06)";
-        badge.innerText = "✓¨ Amazon Pure White";
+        badge.innerText = "White preview canvas";
       } else if (theme === 'onyx') {
         wrap.style.background = "linear-gradient(145deg, #1e293b, #0f172a)";
         wrap.style.boxShadow = "0 10px 25px rgba(0,0,0,0.3)";
-        badge.innerText = "✓¨ Onyx Luxury (Dark)";
+        badge.innerText = "Dark preview canvas";
       } else if (theme === 'sand') {
         wrap.style.background = "linear-gradient(145deg, #fef3c7, #fde68a)";
         wrap.style.boxShadow = "0 8px 20px rgba(234,179,8,0.15)";
-        badge.innerText = "✓¨ Warm Sand Studio";
+        badge.innerText = "Sand preview canvas";
       } else if (theme === 'glacier') {
         wrap.style.background = "linear-gradient(145deg, #e0f2fe, #bae6fd)";
         wrap.style.boxShadow = "0 8px 20px rgba(14,165,233,0.15)";
-        badge.innerText = "✓¨ Glacier Contrast";
+        badge.innerText = "Blue preview canvas";
       }
       showToast(`Studio Theme: ${btn.innerText}`);
     }
@@ -1285,7 +1285,7 @@
         productStudio = new ProductCameraStudio({
           containerId: "productMediaStudioContainer",
           maxImages: 9,
-          storeId: "store-01",
+          storeId: "",
           onImagesChange: (imgs) => {
             // Live update callback
           },
@@ -1298,15 +1298,8 @@
       calculateMarginPreview();
       initProductStudio();
       if (productStudio) {
-        productStudio.options.storeId = window.MM_MERCHANT_STORE_ID || new URLSearchParams(location.search).get("store") || "store-01";
-        productStudio.setImages([
-          {
-            id: "default-drill",
-            url: "https://images.unsplash.com/photo-1504148455328-c376907d081c?w=500&auto=format&fit=crop&q=80",
-            isPrimary: true,
-            status: "ready"
-          }
-        ]);
+        productStudio.options.storeId = window.MM_MERCHANT_STORE_ID || new URLSearchParams(location.search).get("store") || "";
+        productStudio.setImages([]);
       }
       document.getElementById("addProductModal").classList.add("open");
     }
@@ -1341,7 +1334,11 @@
       const qty = parseInt(document.getElementById("npQty").value, 10) || 1;
       const low = parseInt(document.getElementById("npLowAlert").value, 10) || 3;
 
-      const primaryImg = (productStudio && productStudio.getPrimaryImage()) || "https://images.unsplash.com/photo-1504148455328-c376907d081c?w=500&auto=format&fit=crop&q=80";
+      const primaryImg = (productStudio && productStudio.getPrimaryImage()) || "";
+      if (!primaryImg) {
+        showToast("Add at least one product photo before saving this listing.");
+        return;
+      }
       const allImgs = (productStudio && productStudio.getImages().map(i => i.url)) || [primaryImg];
       const submit = e.submitter;
       productSaveBusy = true;
@@ -1395,6 +1392,6 @@
       initProductStudio();
     });
   </script>
-  <script src="assets/js/product-camera-studio.js"></script>
+  <script src="assets/js/product-camera-studio.js?v=product-photo-studio-20261214-1"></script>
 </body>
 </html>
