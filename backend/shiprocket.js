@@ -15,6 +15,8 @@ function escapeHtml(value) {
 // In-memory cache for Shiprocket Auth Token
 let cachedToken = null;
 let tokenExpiresAt = 0;
+let connectionStatusCache = null;
+const CONNECTION_STATUS_CACHE_MS = 5 * 60 * 1000;
 
 function isSandbox() {
   const email = (process.env.SHIPROCKET_EMAIL || "").trim();
@@ -78,6 +80,51 @@ async function getAuthToken() {
   }
 
   throw new Error(res.body?.message || "Failed to authenticate with Shiprocket API");
+}
+
+/** Verify credentials with a read-only Shiprocket API call. */
+async function verifyConnection() {
+  const now = Date.now();
+  if (connectionStatusCache && now - connectionStatusCache.checkedAt < CONNECTION_STATUS_CACHE_MS) {
+    return connectionStatusCache;
+  }
+
+  if (isSandbox()) {
+    connectionStatusCache = {
+      verified: false,
+      checkedAt: now,
+      error: "Shiprocket production credentials are not enabled."
+    };
+    return connectionStatusCache;
+  }
+
+  try {
+    const token = await getAuthToken();
+    const response = await httpsRequest({
+      hostname: "apiv2.shiprocket.in",
+      path: "/v1/external/courier/courierListWithCounts",
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (response.status !== 200) {
+      const error = response.status === 401 || response.status === 403
+        ? "Shiprocket rejected the configured credentials. Check the Shiprocket login email and password in Render."
+        : `Shiprocket API returned HTTP ${Number(response.status) || 0} during the connection check.`;
+      connectionStatusCache = { verified: false, checkedAt: now, error };
+      return connectionStatusCache;
+    }
+    connectionStatusCache = { verified: true, checkedAt: now, error: "" };
+    return connectionStatusCache;
+  } catch (error) {
+    const message = String(error?.message || "");
+    const readableError = /invalid email and password/i.test(message)
+      ? "Shiprocket rejected the configured credentials. Check the Shiprocket login email and password in Render."
+      : /timed out/i.test(message)
+        ? "Shiprocket did not respond before the connection check timed out."
+        : "MallMaze could not reach Shiprocket. Check the provider status and try again.";
+    connectionStatusCache = { verified: false, checkedAt: now, error: readableError };
+    return connectionStatusCache;
+  }
 }
 
 /**
@@ -930,6 +977,7 @@ module.exports = {
   generateLiveRouteCoordinates,
   isSandbox,
   getAuthToken,
+  verifyConnection,
   DELIVERY_TIERS,
   checkServiceability,
   createOrder,

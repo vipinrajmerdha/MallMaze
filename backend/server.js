@@ -4898,17 +4898,25 @@ const routes = {
   // =========================================================================
   // SHIPROCKET LOGISTICS & DELIVERY INTEGRATION
   // =========================================================================
-  "GET /api/shiprocket/status": async (_req, res) => {
+  "GET /api/shiprocket/status": async (req, res) => {
+    const limit = checkRateLimit(`shiprocket-status:${clientIp(req)}`, 12, 5 * 60 * 1000);
+    if (!limit.allowed) {
+      res.setHeader("retry-after", String(limit.retryAfter));
+      return send(res, 429, { ok: false, error: "Shiprocket status was checked too often. Try again in a few minutes." });
+    }
     const sandbox = shiprocket.isSandbox();
+    const connection = await shiprocket.verifyConnection();
     send(res, 200, {
       ok: true,
       sandbox,
       provider: "Shiprocket",
       pickup_location: process.env.SHIPROCKET_PICKUP_LOCATION || "",
       production_credentials_configured: !sandbox,
-      connection_verified: false,
+      connection_verified: connection.verified,
+      connection_checked_at: new Date(connection.checkedAt).toISOString(),
+      connection_error: connection.error || "",
       webhook_auth_configured: Boolean(env.shiprocketWebhookSecret),
-      mode: sandbox ? "Sandbox" : "Production credentials configured; provider connection not verified"
+      mode: sandbox ? "Sandbox" : connection.verified ? "Shiprocket connection verified" : "Production credentials configured; provider connection failed verification"
     });
   },
 
