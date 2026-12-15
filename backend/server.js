@@ -104,6 +104,7 @@ const env = {
   storeCommissionBps: Number(process.env.STORE_COMMISSION_BPS || 1000),
   payoutHoldHours: Number(process.env.PAYOUT_HOLD_HOURS || 0),
   allowMockPayments: !IS_PRODUCTION && String(process.env.ALLOW_MOCK_PAYMENTS || "false").toLowerCase() === "true",
+  shiprocketWebhookSecret: String(process.env.SHIPROCKET_WEBHOOK_SECRET || "").trim(),
   supabaseUrl: String(process.env.SUPABASE_URL || "https://tyorlxcsbkgewmjjensa.supabase.co").trim().replace(/\/+$/, ""),
   supabaseAnonKey: String(process.env.SUPABASE_ANON_KEY || "").trim()
 };
@@ -1058,6 +1059,12 @@ function safeHexEqual(left, right) {
   return leftBuffer.length === rightBuffer.length && crypto.timingSafeEqual(leftBuffer, rightBuffer);
 }
 
+function safeStringEqual(left, right) {
+  const a = Buffer.from(String(left || ""));
+  const b = Buffer.from(String(right || ""));
+  return a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 function verifyOtpHash(challenge, otp) {
   const code = String(otp || "").trim();
   if (!/^\d{6}$/.test(code)) return false;
@@ -1933,6 +1940,21 @@ function storeOwnedBy(db, storeId, userId) {
   if (!store) return false;
   const user = (db.users || []).find((item) => String(item.id) === String(userId));
   return storeOwnerMatchesUser(store, user);
+}
+
+function orderStoreIds(order) {
+  return [...new Set([
+    order?.store_id,
+    ...(Array.isArray(order?.items) ? order.items.map((item) => item.store_id || item.storeId) : [])
+  ].map((id) => String(id || "").trim()).filter(Boolean))];
+}
+
+function canAccessOrder(db, user, order) {
+  if (!user || !order) return false;
+  if (String(user.role || "").toLowerCase() === "admin") return true;
+  const userId = String(user.id || user.sub || "");
+  if (userId && String(order.customer_id || "") === userId) return true;
+  return orderStoreIds(order).some((storeId) => storeOwnedBy(db, storeId, userId));
 }
 
 function storeOwnerMatchesUser(store, user) {
@@ -4002,6 +4024,9 @@ const routes = {
       status: orderType === "reserve" ? "reserved" : "payment_pending",
       payment_status: "created",
       razorpay_order_id: razorpayOrder.id,
+      customer_name: String(body.delivery?.name || auth.name || "").trim(),
+      customer_phone: String(body.delivery?.phone || auth.phone || "").trim(),
+      customer_email: String(body.delivery?.email || auth.email || "").trim().toLowerCase(),
       totals,
       payout_splits: splits,
       payout_transfers: transfers,
@@ -4865,24 +4890,29 @@ const routes = {
   // SHIPROCKET LOGISTICS & DELIVERY INTEGRATION
   // =========================================================================
   "GET /api/shiprocket/status": async (_req, res) => {
+    const sandbox = shiprocket.isSandbox();
     send(res, 200, {
       ok: true,
-      sandbox: shiprocket.isSandbox(),
+      sandbox,
       provider: "Shiprocket",
-      pickup_location: process.env.SHIPROCKET_PICKUP_LOCATION || "Primary",
-      wallet_balance_inr: shiprocket.isSandbox() ? 1500.00 : "Connected",
-      mode: shiprocket.isSandbox() ? "Smart Sandbox (Instant Testing)" : "Live Production",
-      active_couriers: ["Shadowfax Hyperlocal", "Delhivery Express Surface", "Blue Dart Air", "DTDC Surface"]
+      pickup_location: process.env.SHIPROCKET_PICKUP_LOCATION || "",
+      production_credentials_configured: !sandbox,
+      connection_verified: false,
+      webhook_auth_configured: Boolean(env.shiprocketWebhookSecret),
+      mode: sandbox ? "Sandbox" : "Production credentials configured; provider connection not verified"
     });
   },
 
   "POST /api/shiprocket/serviceability": async (req, res) => {
+    const limit = checkRateLimit(`shiprocket-serviceability:${clientIp(req)}`, 30, 60 * 1000);
+    if (!limit.allowed) return send(res, 429, { ok: false, error: "Too many courier availability requests. Wait a minute and try again." });
     try {
       const body = await readBody(req);
       const result = await shiprocket.checkServiceability(body);
       send(res, 200, result);
     } catch (err) {
-      send(res, 500, { ok: false, error: err.message });
+      const status = err.providerStatus ? 502 : (String(err.message || "").startsWith("Valid ") || String(err.message || "").startsWith("Parcel ") ? 400 : 502);
+      send(res, status, { ok: false, error: err.message || "Could not check courier availability." });
     }
   },
 
@@ -4891,36 +4921,41 @@ const routes = {
       const body = await readBody(req);
       const orderId = String(body.order_id || "");
       if (!orderId) return send(res, 400, { error: "order_id is required" });
-      const speedTier = body.speed_tier || "zepto_flash";
-
       const db = await readDb();
-      let order = (db.orders || []).find((o) => String(o.id) === orderId || String(o.order_id) === orderId);
-
-      // If order not found, create a placeholder order for testing
-      if (!order) {
-        order = {
-          id: orderId,
-          customer_name: body.customer_name || "MallMaze Shopper",
-          customer_phone: body.customer_phone || "9876543210",
-          total_inr: Number(body.amount_inr || 499),
-          payment_status: "paid",
-          delivery: {
-            name: body.customer_name || "MallMaze Shopper",
-            address: body.address || "14th Main, HSR Layout, Sector 4",
-            city: body.city || "Bengaluru",
-            state: "Karnataka",
-            pincode: body.pincode || "560102",
-            phone: body.customer_phone || "9876543210"
-          },
-          items: [{ name: "MallMaze Retail Order", qty: 1, price: 499 }]
-        };
-        db.orders = [order, ...(db.orders || [])];
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+      const order = (db.orders || []).find((entry) => String(entry.id) === orderId || String(entry.order_id) === orderId);
+      if (!order) return send(res, 404, { error: "Order not found. Delivery can only be booked for an existing MallMaze order." });
+      if (String(order.order_type || "delivery").toLowerCase() !== "delivery") {
+        return send(res, 409, { error: "Only delivery orders can be booked with a courier. Store reservations do not use shipping." });
+      }
+      const paymentStatus = String(order.payment_status || "").toLowerCase();
+      const isPaid = paymentStatus === "paid" || (!env.isProduction && paymentStatus === "mock_paid");
+      if (!isPaid) return send(res, 409, { error: "Delivery can be booked after the order payment is confirmed." });
+      if (["cancelled", "canceled", "refunded", "delivered"].includes(String(order.status || "").toLowerCase())) {
+        return send(res, 409, { error: "This order is no longer eligible for delivery booking." });
       }
 
-      // Step A: Create order in Shiprocket with speed tier
-      // Resolve shop pickup address - PICKUP = Shop address, DELIVERY = Customer address
-      const storeId = String(order.store_id || body.store_id || "");
-      const shopRecord = storeId ? (db.stores || []).find(s => String(s.id) === storeId) : null;
+      const storeIds = orderStoreIds(order);
+      if (storeIds.length !== 1) {
+        return send(res, 409, { error: "This delivery flow supports one store per shipment. Split multi-store orders before booking delivery." });
+      }
+      const storeId = storeIds[0];
+      const shopRecord = (db.stores || []).find((store) => String(store.id) === storeId);
+      if (!shopRecord) return send(res, 409, { error: "The order's store record is unavailable. Contact MallMaze support before booking delivery." });
+      if (String(gate.user.role || "").toLowerCase() !== "admin" && !storeOwnedBy(db, storeId, gate.user.id)) {
+        return send(res, 403, { error: "Only this store's partner or a MallMaze administrator can book its delivery." });
+      }
+      const requestLimit = checkRateLimit(`shiprocket-booking:${orderId}`, 2, 60 * 1000);
+      if (!requestLimit.allowed) return send(res, 429, { error: "A shipment request is already being processed. Wait a minute and refresh this order." });
+
+      const speedTier = String(body.speed_tier || "standard_surface");
+      if (!Object.prototype.hasOwnProperty.call(shiprocket.DELIVERY_TIERS, speedTier)) {
+        return send(res, 400, { error: "Choose a supported delivery speed before booking." });
+      }
+      if (!shiprocket.isSandbox() && speedTier !== "standard_surface") {
+        return send(res, 400, { error: "Live delivery currently supports Shiprocket's available standard couriers. Express promises are only simulated in sandbox." });
+      }
       const storeInfo = {
         pickup_location: shopRecord?.shiprocket_pickup_name || process.env.SHIPROCKET_PICKUP_LOCATION || "Primary",
         store_name: shopRecord?.name || "MallMaze Store",
@@ -4929,109 +4964,170 @@ const routes = {
         store_pincode: shopRecord?.pincode || "",
         store_phone: shopRecord?.phone || ""
       };
-      // IMPORTANT: order.delivery = customer delivery address (where courier DELIVERS TO)
-      // storeInfo.pickup_location = where courier PICKS UP FROM (the shop)
-      const created = await shiprocket.createOrder(order, storeInfo, speedTier);
+      if (!shiprocket.isSandbox() && !shopRecord.shiprocket_pickup_name) {
+        return send(res, 409, { error: "Register this store's Shiprocket pickup location before booking a live courier." });
+      }
+      let shipment = order.shiprocket || null;
+      if (shipment && Number(shipment.booking_version || 0) !== 2) {
+        return send(res, 409, { error: "This order has legacy delivery data that needs an administrator review before it can be booked again." });
+      }
+      if (shipment && String(shipment.store_id || "") !== storeId) {
+        return send(res, 409, { error: "The saved shipment does not match this order's store. Contact MallMaze support." });
+      }
 
-      // Step B: Assign courier & generate AWB
-      const courierId = body.courier_id || (created.courier_company_id || 12);
-      const awbRes = await shiprocket.assignAwb({
-        shipment_id: created.shipment_id,
-        courier_id: courierId,
-        speed_tier: speedTier
-      });
+      let selectedCourier = null;
+      if (!shiprocket.isSandbox() && !shipment?.awb_code) {
+        const availability = await shiprocket.checkServiceability({
+          pickup_postcode: shopRecord.postal_code || shopRecord.pincode,
+          delivery_postcode: order.delivery?.pincode || order.delivery?.postal_code,
+          weight: 0.5,
+          cod: String(order.payment_method || "").toLowerCase() === "cod" ? 1 : 0,
+          declared_value: Number(order.totals?.subtotalPaise || 0) / 100
+        });
+        const couriers = availability.couriers || [];
+        if (!couriers.length) return send(res, 409, { error: "Shiprocket has no courier service for this store and delivery PIN code." });
+        const requestedCourierId = Number(body.courier_id || availability.recommended_courier_company_id || 0);
+        selectedCourier = couriers.find((courier) => courier.courier_company_id === requestedCourierId) || null;
+        if (!selectedCourier) return send(res, 400, { error: "Choose a courier returned by the current Shiprocket availability check." });
+      }
 
-      // Update order state with Speed Tier & Live Rider info
-      const awbCode = created.awb_code || awbRes.awb_code;
-      const courierName = created.courier_name || awbRes.courier_name;
-      const shiprocketData = {
-        pickup_store: storeInfo,
-        assigned: true,
-        sandbox: created.sandbox,
-        speed_tier: created.speed_tier || speedTier,
-        speed_tier_name: created.speed_tier_name,
-        eta: created.speed_tier_eta,
-        eta_seconds: created.eta_seconds,
-        rider: created.rider,
-        shiprocket_order_id: created.shiprocket_order_id,
-        shipment_id: created.shipment_id,
-        awb_code: awbCode,
-        courier_name: courierName,
-        routing_code: awbRes.routing_code,
-        status: created.status || "pickup_scheduled",
-        label_url: `/api/shiprocket/label?order_id=${encodeURIComponent(order.id)}&shipment_id=${created.shipment_id}&awb=${awbCode}&speed_tier=${speedTier}`,
-        dispatched_at: new Date().toISOString()
-      };
+      if (!shipment) {
+        const created = await shiprocket.createOrder({
+          ...order,
+          customer_name: order.delivery?.name,
+          customer_phone: order.delivery?.phone,
+          customer_email: order.delivery?.email || gate.user.email
+        }, storeInfo, speedTier);
+        shipment = {
+          booking_version: 2,
+          store_id: storeId,
+          pickup_store: storeInfo,
+          sandbox: created.sandbox,
+          speed_tier: created.speed_tier || speedTier,
+          speed_tier_name: created.speed_tier_name,
+          eta: created.speed_tier_eta,
+          eta_seconds: created.eta_seconds,
+          shiprocket_order_id: created.shiprocket_order_id,
+          shipment_id: created.shipment_id,
+          status: created.status || "order_created",
+          created_at: new Date().toISOString()
+        };
+        order.shiprocket = shipment;
+        order.status = "preparing";
+        await writeDb(db);
+      }
 
-      order.shiprocket = shiprocketData;
-      order.status = "out_for_delivery";
+      if (!shipment.awb_code) {
+        const awbRes = await shiprocket.assignAwb({
+          shipment_id: shipment.shipment_id,
+          courier_id: selectedCourier?.courier_company_id,
+          speed_tier: shipment.speed_tier
+        });
+        shipment.awb_code = awbRes.awb_code;
+        shipment.courier_name = awbRes.courier_name || selectedCourier?.courier_name || "Courier";
+        shipment.courier_company_id = awbRes.courier_company_id || 0;
+        if (selectedCourier) shipment.estimated_delivery = selectedCourier.estimated_delivery;
+        shipment.awb_assigned_at = new Date().toISOString();
+        shipment.status = "awb_assigned";
+        await writeDb(db);
+      }
+
+      if (!shipment.pickup_requested_at) {
+        const pickup = await shiprocket.requestPickup({ shipment_id: shipment.shipment_id });
+        shipment.pickup_requested_at = new Date().toISOString();
+        shipment.pickup_status_code = pickup.pickup_status;
+        shipment.status = "pickup_requested";
+        await writeDb(db);
+      }
+
+      if (!shipment.sandbox && !shipment.manifest_url) {
+        const manifest = await shiprocket.generateManifest({ shipment_id: shipment.shipment_id });
+        shipment.manifest_url = manifest.manifest_url;
+        shipment.manifest_generated_at = new Date().toISOString();
+        await writeDb(db);
+      }
+
+      if (!shipment.sandbox && !shipment.label_pdf_url) {
+        const label = await shiprocket.generateLabel({ shipment_id: shipment.shipment_id });
+        shipment.label_pdf_url = label.label_url;
+        shipment.label_generated_at = new Date().toISOString();
+        await writeDb(db);
+      }
+
+      shipment.assigned = true;
+      shipment.label_url = `/api/shiprocket/label?order_id=${encodeURIComponent(order.id)}`;
+      order.shiprocket = shipment;
+      order.status = "preparing";
       await writeDb(db);
 
       send(res, 200, {
         ok: true,
-        message: `Shiprocket dispatch active (${shiprocketData.speed_tier_name})`,
+        message: shipment.sandbox
+          ? "Sandbox shipment prepared. This did not dispatch a real courier."
+          : "Shiprocket shipment booked and pickup requested.",
         order_id: order.id,
-        shiprocket: shiprocketData
+        shiprocket: shipment
       });
     } catch (err) {
-      send(res, 500, { ok: false, error: err.message });
+      const status = err.providerStatus ? 502 : 500;
+      send(res, status, { ok: false, error: err.message || "Could not book this delivery." });
     }
   },
 
-  "GET /api/shiprocket/label": async (_req, res, parsed) => {
+  "GET /api/shiprocket/label": async (req, res, parsed) => {
     try {
       const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
       const orderId = parsed.searchParams.get("order_id") || "";
-      const shipmentId = parsed.searchParams.get("shipment_id") || "";
-      const awb = parsed.searchParams.get("awb") || "";
-
-      let order = (db.orders || []).find((o) => String(o.id) === orderId);
-      if (!order) {
-        order = {
-          id: orderId || "ORD-TEST-101",
-          customer_name: "Rahul Verma",
-          delivery: {
-            name: "Rahul Verma",
-            address: "Flat 304, Green Glen Towers, Bellandur Outer Ring Road",
-            city: "Bengaluru",
-            pincode: "560103",
-            phone: "9876543210"
-          },
-          total_inr: 799,
-          items: [{ name: "Premium Casual Cotton Shirt", qty: 1 }]
-        };
+      if (!orderId) return send(res, 400, { error: "order_id is required" });
+      const order = (db.orders || []).find((entry) => String(entry.id) === orderId);
+      if (!order) return send(res, 404, { error: "Order not found" });
+      if (!canAccessOrder(db, gate.user, order)) return send(res, 403, { error: "You cannot access this order's shipping label." });
+      const shipment = order.shiprocket;
+      if (!shipment?.shipment_id || !shipment?.awb_code) return send(res, 404, { error: "A shipping label is not available for this order yet." });
+      if (shipment.sandbox) return send(res, 409, { error: "Sandbox shipments do not have a real carrier shipping label." });
+      const labelUrl = String(shipment.label_pdf_url || "");
+      let parsedLabelUrl;
+      try { parsedLabelUrl = new URL(labelUrl); } catch { parsedLabelUrl = null; }
+      if (!parsedLabelUrl || parsedLabelUrl.protocol !== "https:" || !parsedLabelUrl.hostname.endsWith(".amazonaws.com")) {
+        return send(res, 404, { error: "A verified Shiprocket PDF label is not available for this order yet." });
       }
-
-      const courierName = order.shiprocket?.courier_name || "Delhivery Surface Express";
-      const awbCode = awb || order.shiprocket?.awb_code || `SR${shipmentId || "892019401"}`;
-
-      const speedTier = parsed.searchParams.get("speed_tier") || order.shiprocket?.speed_tier || "zepto_flash";
-      const storeId = String(order.store_id || (order.items && order.items[0]?.store_id) || "");
-      const shopRecord = (db.stores || []).find(s => String(s.id) === storeId) || order.shiprocket?.pickup_store || {};
-      const html = shiprocket.generatePrintableLabelHtml({
-        order,
-        store: shopRecord,
-        shipment_id: shipmentId,
-        awb_code: awbCode,
-        courier_name: courierName,
-        speed_tier: speedTier
-      });
-
+      const labelResponse = await fetch(parsedLabelUrl, { redirect: "error" });
+      if (!labelResponse.ok) return send(res, 502, { error: "Shiprocket's label file could not be downloaded. Try again later." });
+      const labelBytes = Buffer.from(await labelResponse.arrayBuffer());
+      if (labelBytes.length > 10 * 1024 * 1024 || labelBytes.subarray(0, 5).toString() !== "%PDF-") {
+        return send(res, 502, { error: "Shiprocket returned an invalid shipping label file." });
+      }
       res.writeHead(200, {
-        "content-type": "text/html; charset=utf-8"
+        "content-type": "application/pdf",
+        "content-disposition": `inline; filename="MallMaze-${String(order.id).replace(/[^a-zA-Z0-9_-]/g, "-")}.pdf"`,
+        "cache-control": "private, no-store"
       });
-      res.end(html);
+      res.end(labelBytes);
     } catch (err) {
       send(res, 500, { ok: false, error: err.message });
     }
   },
 
-  "GET /api/shiprocket/track": async (_req, res, parsed) => {
+  "GET /api/shiprocket/track": async (req, res, parsed) => {
     try {
-      const awb = parsed.searchParams.get("awb") || parsed.searchParams.get("order_id") || "SR9821804291";
-      const speedTier = parsed.searchParams.get("speed_tier") || "zepto_flash";
-      const tracking = await shiprocket.trackShipment(awb, speedTier);
-      send(res, 200, tracking);
+      const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+      const orderId = String(parsed.searchParams.get("order_id") || "");
+      if (!orderId) return send(res, 400, { error: "order_id is required" });
+      const order = (db.orders || []).find((entry) => String(entry.id) === orderId);
+      if (!order) return send(res, 404, { error: "Order not found" });
+      if (!canAccessOrder(db, gate.user, order)) return send(res, 403, { error: "You cannot track this order." });
+      const shipment = order.shiprocket;
+      if (!shipment?.awb_code) return send(res, 404, { error: "Tracking is not available for this order yet." });
+      if (!shipment.sandbox && shipment.booking_version !== 2) {
+        return send(res, 409, { error: "This order has legacy tracking data that needs an administrator review." });
+      }
+      const tracking = await shiprocket.trackShipment(shipment.awb_code, shipment.speed_tier);
+      if (!tracking.ok) return send(res, 502, { error: "Shiprocket could not load tracking for this shipment." });
+      send(res, 200, { ok: true, order_id: order.id, sandbox: Boolean(shipment.sandbox), tracking });
     } catch (err) {
       send(res, 500, { ok: false, error: err.message });
     }
@@ -5040,165 +5136,76 @@ const routes = {
   // =========================================================================
   // STORE SELF-DELIVERY & LIVE GPS SECOND-BY-SECOND TRACKING (SWIGGY/ZOMATO STYLE)
   // =========================================================================
-  "POST /api/delivery/self-assign": async (req, res) => {
+  "POST /api/delivery/self-assign": async (_req, res) => {
+    send(res, 410, { ok: false, error: "Simulated self-delivery is retired. Use a verified delivery partner or the live Shiprocket booking flow." });
+  },
+  "GET /api/delivery/live-tracking": async (req, res, parsed) => {
     try {
-      const body = await readBody(req);
-      const orderId = String(body.order_id || "").replace("#", "");
+      const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+      const orderId = String(parsed.searchParams.get("order_id") || "");
       if (!orderId) return send(res, 400, { error: "order_id is required" });
-
-      const db = await readDb();
-      let order = (db.orders || []).find((o) => String(o.id).replace("#", "") === orderId || String(o.order_id) === orderId);
-
-      const runnerName = body.runner_name || "Store Owner (Self-Delivery)";
-      const runnerPhone = body.runner_phone || "+91 98201 44102";
-      const deliveryFeeInr = Number(body.delivery_fee || 49);
-
-      if (!order) {
-        order = {
-          id: orderId,
-          customer_name: body.customer_name || "MallMaze Customer",
-          total_inr: 499,
-          payment_status: "paid",
-          delivery: {
-            name: body.customer_name || "MallMaze Customer",
-            address: "14th Cross, Indiranagar, 100ft Road",
-            city: "Bengaluru",
-            pincode: "560038"
-          }
-        };
-        db.orders = [order, ...(db.orders || [])];
-      }
-
-      // Generate random 4-digit OTP for secure customer handoff
-      const deliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
-      const selfAwb = `MM-SELF-${Math.floor(100000 + Math.random() * 900000)}`;
-
-      // Generate realistic second-by-second street GPS path
-      const routePath = shiprocket.generateLiveRouteCoordinates(12.9716, 77.5946, 12.9785, 77.6080, 60);
-
-      const shiprocketData = {
-        assigned: true,
-        delivery_mode: "self_store",
-        speed_tier: "zepto_flash",
-        speed_tier_name: "🛵 Store Self-Delivery (5–15 Mins)",
-        eta: "5–15 Minutes",
-        eta_seconds: 300,
-        awb_code: selfAwb,
-        courier_name: "Store Merchant Runner",
-        status: "rider_out_for_delivery",
-        store_earned_delivery_fee: deliveryFeeInr,
-        delivery_otp: deliveryOtp,
-        rider: {
-          name: runnerName,
-          phone: runnerPhone,
-          vehicle: body.runner_vehicle || "Personal Two-Wheeler / EV",
-          rating: "5.0 ★ (Store Direct)"
-        },
-        route_path: routePath,
-        dispatched_at: new Date().toISOString()
-      };
-
-      order.shiprocket = shiprocketData;
-      order.status = "out_for_delivery";
-      await writeDb(db);
-
+      const order = (db.orders || []).find((entry) => String(entry.id) === orderId);
+      if (!order) return send(res, 404, { error: "Order not found" });
+      if (!canAccessOrder(db, gate.user, order)) return send(res, 403, { error: "You cannot view delivery details for this order." });
+      const shipment = order.shiprocket;
+      if (!shipment?.awb_code) return send(res, 404, { error: "Tracking is not available for this order yet." });
       send(res, 200, {
         ok: true,
-        message: `Self-delivery active! Store keeps 100% of delivery fee (+₹${deliveryFeeInr})`,
         order_id: order.id,
-        shiprocket: shiprocketData
+        status: shipment.status || order.status || "preparing",
+        tracking_available: !shipment.sandbox,
+        sandbox: Boolean(shipment.sandbox),
+        awb_code: shipment.awb_code,
+        courier_name: shipment.courier_name || "",
+        tracking_url: shipment.sandbox ? "" : `https://shiprocket.co/tracking/${encodeURIComponent(shipment.awb_code)}`
       });
     } catch (err) {
       send(res, 500, { ok: false, error: err.message });
     }
   },
-
-  "GET /api/delivery/live-tracking": async (_req, res, parsed) => {
-    try {
-      const orderId = String(parsed.searchParams.get("order_id") || "ORD-LIVE-101").replace("#", "");
-      const db = await readDb();
-      const order = (db.orders || []).find((o) => String(o.id).replace("#", "") === orderId);
-
-      const sr = order?.shiprocket || {};
-      const isSelf = sr.delivery_mode === "self_store";
-      const runner = sr.rider || {
-        name: isSelf ? "Store Owner (Self-Delivery)" : "Vikram Sharma (Shiprocket Quick)",
-        phone: "+91 98201 44102",
-        vehicle: isSelf ? "Personal Two-Wheeler (Self-Delivery)" : "Ather 450X EV (KA-03-EM-8819)",
-        rating: "4.9 ★"
-      };
-
-      const startLat = 12.9716;
-      const startLng = 77.5946;
-      const endLat = 12.9785;
-      const endLng = 77.6080;
-
-      const path = shiprocket.generateLiveRouteCoordinates(startLat, startLng, endLat, endLng, 60);
-
-      send(res, 200, {
-        ok: true,
-        order_id: orderId,
-        status: order?.status || "out_for_delivery",
-        delivery_mode: sr.delivery_mode || "shiprocket_courier",
-        is_self_delivery: isSelf,
-        store_earned_delivery_fee: sr.store_earned_delivery_fee || 49,
-        delivery_otp: sr.delivery_otp || "4892",
-        awb_code: sr.awb_code || "SR-LIVE-882194",
-        courier_name: sr.courier_name || (isSelf ? "Store Merchant Direct" : "Shiprocket Quick"),
-        eta_seconds: 280,
-        distance_km: 1.35,
-        rider: runner,
-        store_location: {
-          name: "MallMaze Merchant Store",
-          lat: startLat,
-          lng: startLng,
-          address: "Central Market, Ground Floor"
-        },
-        customer_location: {
-          name: order?.customer_name || "Customer Destination",
-          lat: endLat,
-          lng: endLng,
-          address: order?.delivery?.address || "14th Cross, Indiranagar, 100ft Road"
-        },
-        route_path: path
-      });
-    } catch (err) {
-      send(res, 500, { ok: false, error: err.message });
-    }
-  },
-
-
-  // Set Shiprocket pickup location for a specific store (store owner registers their shop address)
-  // Automatically register a store's pickup address in Shiprocket
-  // Called when a shop onboards - NO platform owner address involved
   "POST /api/shiprocket/register-store-pickup": async (req, res) => {
     try {
       const body = await readBody(req);
       const storeId = String(body.store_id || "").trim();
       if (!storeId) return send(res, 400, { error: "store_id is required" });
+      const limit = checkRateLimit(`shiprocket-pickup:${storeId}`, 3, 60 * 1000);
+      if (!limit.allowed) return send(res, 429, { error: "Pickup registration is already processing. Wait a minute and try again." });
 
       const db = await readDb();
+      const access = requireShopAccess(req, db, storeId);
+      if (access.error) return send(res, access.status, { error: access.error });
       const store = (db.stores || []).find(s => String(s.id) === storeId);
       if (!store) return send(res, 404, { error: `Store ${storeId} not found` });
 
       // Use shop name directly as pickup location name in Shiprocket
-      const pickupName = (store.name || storeId).replace(/[^a-zA-Z0-9 _-]/g, "").trim().substring(0, 40);
+      const pickupName = (store.name || storeId).replace(/[^a-zA-Z0-9 _-]/g, "").trim().substring(0, 36);
 
       // Only register in Shiprocket if live mode
       if (!shiprocket.isSandbox()) {
+        const phone = String(store.phone || store.owner_phone || "").replace(/\D/g, "").slice(-10);
+        const address = String(store.address_line || store.address || store.location || "").trim();
+        const city = String(store.city || "").trim();
+        const state = String(store.state || "").trim();
+        const pincode = String(store.postal_code || store.pincode || "").trim();
+        const email = String(store.owner_email || store.email || "").trim().toLowerCase();
+        if (!address || !city || !state || !/^[1-9]\d{5}$/.test(pincode) || !/^\d{10}$/.test(phone) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return send(res, 400, { error: "Complete the store's real address, city, state, PIN code, 10-digit phone, and owner email before registering a live pickup." });
+        }
         const token = await shiprocket.getAuthToken();
         const regRes = await new Promise((resolve) => {
           const payload = JSON.stringify({
             pickup_location: pickupName,
             name: store.owner_name || store.name || "Store Owner",
-            email: store.email || "store@mallmaze.in",
-            phone: String(store.phone || "9000000000").replace(/\D/g, "").slice(-10),
-            address: store.address || store.location || body.address || "",
-            address_2: store.address2 || "",
-            city: store.city || body.city || "",
-            state: store.state || body.state || "Telangana",
+            email,
+            phone,
+            address,
+            address_2: store.area || "",
+            city,
+            state,
             country: "India",
-            pin_code: String(store.pincode || body.pincode || "500001")
+            pin_code: pincode
           });
           const options = {
             hostname: "apiv2.shiprocket.in",
@@ -5222,7 +5229,7 @@ const routes = {
         if (regRes.status !== 200 && regRes.status !== 201) {
           // If already registered, that's fine � just save the name
           if (!String(regRes.body?.message || "").toLowerCase().includes("already")) {
-            return send(res, 400, { ok: false, error: "Shiprocket pickup registration failed", detail: regRes.body });
+            return send(res, 502, { ok: false, error: "Shiprocket pickup registration failed. Check the store details and Shiprocket account." });
           }
         }
       }
@@ -5239,7 +5246,7 @@ const routes = {
         store_id: storeId,
         store_name: store.name,
         pickup_location_name: pickupName,
-        pickup_address: store.address || store.location || "",
+        pickup_address: store.address_line || store.address || store.location || "",
         note: "Your address is NOT involved. Courier picks up from this shop directly."
       });
     } catch (err) {
@@ -5248,38 +5255,82 @@ const routes = {
   },
 
   // Legacy alias � kept for backward compat
-  "POST /api/shiprocket/set-store-pickup": async (req, res) => {
-    try {
-      const body = await readBody(req);
-      const storeId = String(body.store_id || "").trim();
-      const pickupName = String(body.pickup_location_name || "").trim();
-      if (!storeId) return send(res, 400, { error: "store_id is required" });
-      if (!pickupName) return send(res, 400, { error: "pickup_location_name is required" });
-      const db = await readDb();
-      const store = (db.stores || []).find(s => String(s.id) === storeId);
-      if (!store) return send(res, 404, { error: `Store ${storeId} not found` });
-      store.shiprocket_pickup_name = pickupName;
-      store.updated_at = new Date().toISOString();
-      await writeDb(db);
-      send(res, 200, { ok: true, pickup_location: pickupName, store_name: store.name });
-    } catch (err) {
-      send(res, 500, { ok: false, error: err.message });
-    }
+  "POST /api/shiprocket/set-store-pickup": async (_req, res) => {
+    send(res, 410, { error: "Unverified pickup names are retired. Register the store pickup with Shiprocket before booking deliveries." });
   },
 
-  "POST /api/shiprocket/webhook": async (req, res) => {
+  // Shiprocket requires a callback URL without its own brand keywords.
+  "POST /api/shipping/events": async (req, res) => {
     try {
+      if (!env.shiprocketWebhookSecret) {
+        console.warn("Ignored Shiprocket webhook because authentication is not configured.");
+        return send(res, 200, { ok: false, received: true, ignored: true });
+      }
+      const limit = checkRateLimit(`shiprocket-webhook:${clientIp(req)}`, 120, 60 * 1000);
+      if (!limit.allowed) return send(res, 200, { ok: false, received: true, ignored: true });
+      const suppliedSecret = String(req.headers["x-api-key"] || "");
+      if (!safeStringEqual(suppliedSecret, env.shiprocketWebhookSecret)) {
+        console.warn("Ignored Shiprocket webhook with an invalid authentication token.");
+        return send(res, 200, { ok: false, received: true, ignored: true });
+      }
       const body = await readBody(req);
       const db = await readDb();
-      const orderId = body.order_id || body.current_status_id || "";
-      const order = (db.orders || []).find((o) => String(o.id) === String(orderId));
-      if (order && order.shiprocket) {
-        order.shiprocket.status = body.current_status || order.shiprocket.status;
+      const orderId = String(body.order_id || "").trim();
+      const providerOrderId = String(body.sr_order_id || body.shiprocket_order_id || "").trim();
+      const shipmentId = String(body.shipment_id || "").trim();
+      const awbCode = String(body.awb || body.awb_code || "").trim();
+      const order = (db.orders || []).find((entry) => {
+        const shipment = entry.shiprocket || {};
+        return (orderId && String(entry.id) === orderId)
+          || (providerOrderId && String(shipment.shiprocket_order_id || "") === providerOrderId)
+          || (shipmentId && String(shipment.shipment_id || "") === shipmentId)
+          || (awbCode && String(shipment.awb_code || "").toLowerCase() === awbCode.toLowerCase());
+      });
+      if (!order?.shiprocket) return send(res, 200, { ok: false, received: true, ignored: true });
+      const status = String(body.current_status || body.status || "").trim().slice(0, 80);
+      if (status) {
+        const normalizedStatus = status.toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+        const mappedStatuses = new Map([
+          ["delivered", { shipment: "delivered", order: "delivered", rank: 4 }],
+          ["delivery complete", { shipment: "delivered", order: "delivered", rank: 4 }],
+          ["delivered to customer", { shipment: "delivered", order: "delivered", rank: 4 }],
+          ["out for delivery", { shipment: "out_for_delivery", order: "out_for_delivery", rank: 3 }],
+          ["in transit", { shipment: "in_transit", order: "out_for_delivery", rank: 2 }],
+          ["shipped", { shipment: "in_transit", order: "out_for_delivery", rank: 2 }],
+          ["picked up", { shipment: "in_transit", order: "out_for_delivery", rank: 2 }],
+          ["pickup complete", { shipment: "in_transit", order: "out_for_delivery", rank: 2 }],
+          ["reached at destination hub", { shipment: "in_transit", order: "out_for_delivery", rank: 2 }],
+          ["pickup requested", { shipment: "pickup_requested", order: "preparing", rank: 1 }],
+          ["pickup booked", { shipment: "pickup_requested", order: "preparing", rank: 1 }],
+          ["shipment booked", { shipment: "shipment_booked", order: "preparing", rank: 1 }],
+          ["awb assigned", { shipment: "awb_assigned", order: "preparing", rank: 1 }]
+        ]);
+        const nextStatus = mappedStatuses.get(normalizedStatus);
+        const currentStatus = String(order.shiprocket.status || "").toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+        const currentRank = [...mappedStatuses.entries()].find(([name, value]) => name === currentStatus || value.shipment.replace(/_/g, " ") === currentStatus)?.[1]?.rank || 0;
+        if (nextStatus && nextStatus.rank >= currentRank) {
+          order.shiprocket.status = nextStatus.shipment;
+          order.shiprocket.status_updated_at = new Date().toISOString();
+        }
+        order.shiprocket.last_provider_status = status;
+        order.shiprocket.last_webhook_event = String(body.current_status_id || body.shipment_status_id || "").slice(0, 40);
+        if (nextStatus?.order === "delivered"
+          && !["cancelled", "canceled", "refunded"].includes(String(order.status || "").toLowerCase())) {
+          order.status = "delivered";
+        } else if (["out_for_delivery", "delivered"].includes(String(order.status || "").toLowerCase())) {
+          // Do not move an order backwards after its courier status advances.
+        } else if (nextStatus?.order === "out_for_delivery"
+          && !["cancelled", "canceled", "refunded", "delivered"].includes(String(order.status || "").toLowerCase())) {
+          order.status = "out_for_delivery";
+        } else if (nextStatus?.order === "preparing"
+          && !["cancelled", "canceled", "refunded", "out_for_delivery", "delivered"].includes(String(order.status || "").toLowerCase())) {
+          order.status = "preparing";
+        }
         await writeDb(db);
       }
       send(res, 200, { ok: true, received: true });
     } catch (err) {
-      send(res, 200, { ok: true, error: err.message });
+      send(res, 500, { ok: false, error: "Shiprocket webhook could not be processed." });
     }
   },
 };

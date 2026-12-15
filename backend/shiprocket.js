@@ -2,6 +2,16 @@
 
 const https = require("https");
 
+function escapeHtml(value) {
+  return String(value == null ? "" : value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[character]);
+}
+
 // In-memory cache for Shiprocket Auth Token
 let cachedToken = null;
 let tokenExpiresAt = 0;
@@ -28,6 +38,7 @@ function httpsRequest(options, postData) {
       });
     });
     req.on("error", (err) => reject(err));
+    req.setTimeout(15000, () => req.destroy(new Error("Shiprocket request timed out.")));
     if (postData) {
       req.write(typeof postData === "string" ? postData : JSON.stringify(postData));
     }
@@ -138,40 +149,77 @@ const DELIVERY_TIERS = {
 /**
  * Check courier serviceability with 4 Speed Tiers
  */
-async function checkServiceability({ pickup_postcode, delivery_postcode, weight = 0.5, cod = 0 }) {
-  const pickup = String(pickup_postcode || "560001").trim();
-  const delivery = String(delivery_postcode || "560034").trim();
-  const isSamePincodeZone = pickup.slice(0, 3) === delivery.slice(0, 3);
+async function checkServiceability({ pickup_postcode, delivery_postcode, weight = 0.5, cod = 0, declared_value = 0 }) {
+  const pickup = String(pickup_postcode || "").trim();
+  const delivery = String(delivery_postcode || "").trim();
+  const parcelWeight = Number(weight);
+  const codValue = Number(cod) ? 1 : 0;
+  const orderValue = Math.max(0, Number(declared_value) || 0);
+  if (!/^[1-9]\d{5}$/.test(pickup) || !/^[1-9]\d{5}$/.test(delivery)) {
+    throw new Error("Valid 6-digit pickup and delivery PIN codes are required to check courier availability.");
+  }
+  if (!Number.isFinite(parcelWeight) || parcelWeight <= 0 || parcelWeight > 1000) {
+    throw new Error("Parcel weight must be greater than zero and no more than 1000 kg.");
+  }
 
-  const tiers = [
-    {
-      ...DELIVERY_TIERS.zepto_flash,
-      available: isSamePincodeZone,
-      unavailable_reason: isSamePincodeZone ? null : "Available only within 5km radius of store"
-    },
-    {
-      ...DELIVERY_TIERS.rapid_hyperlocal,
-      available: isSamePincodeZone,
-      unavailable_reason: isSamePincodeZone ? null : "Available within intra-city limits only"
-    },
-    {
-      ...DELIVERY_TIERS.amazon_prime,
-      available: true
-    },
-    {
-      ...DELIVERY_TIERS.standard_surface,
-      available: true
-    }
-  ];
+  if (isSandbox()) {
+    const samePrefix = pickup.slice(0, 3) === delivery.slice(0, 3);
+    return {
+      ok: true,
+      sandbox: true,
+      simulated: true,
+      pickup_postcode: pickup,
+      delivery_postcode: delivery,
+      tiers: [
+        { ...DELIVERY_TIERS.zepto_flash, available: samePrefix },
+        { ...DELIVERY_TIERS.rapid_hyperlocal, available: samePrefix },
+        { ...DELIVERY_TIERS.amazon_prime, available: true },
+        { ...DELIVERY_TIERS.standard_surface, available: true }
+      ],
+      recommended_tier: samePrefix ? "zepto_flash" : "standard_surface"
+    };
+  }
 
-  return {
-    ok: true,
-    sandbox: isSandbox(),
+  const token = await getAuthToken();
+  const query = new URLSearchParams({
     pickup_postcode: pickup,
     delivery_postcode: delivery,
-    is_hyperlocal_eligible: isSamePincodeZone,
-    tiers: tiers,
-    recommended_tier: isSamePincodeZone ? "zepto_flash" : "standard_surface"
+    weight: String(parcelWeight),
+    cod: String(codValue),
+    ...(orderValue > 0 ? { declared_value: String(orderValue) } : {})
+  });
+  const response = await httpsRequest({
+    hostname: "apiv2.shiprocket.in",
+    path: `/v1/external/courier/serviceability/?${query.toString()}`,
+    method: "GET",
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  const couriers = response.body?.data?.available_courier_companies;
+  if (response.status !== 200 || !Array.isArray(couriers)) {
+    const error = new Error("Shiprocket could not verify courier availability for these PIN codes.");
+    error.providerStatus = response.status;
+    throw error;
+  }
+  const normalizedCouriers = couriers.map((courier) => ({
+    courier_company_id: Number(courier.courier_company_id || courier.id || 0),
+    courier_name: String(courier.courier_name || "Courier"),
+    rate_inr: Number(courier.freight_charge || courier.rate || 0),
+    estimated_delivery: String(courier.etd || courier.estimated_delivery_days || ""),
+    cod_available: Boolean(Number(courier.cod || 0)),
+    realtime_tracking: String(courier.realtime_tracking || "")
+  })).filter((courier) => courier.courier_company_id > 0);
+  const recommendedId = Number(response.body?.data?.recommended_courier_company_id || 0);
+  const recommended = normalizedCouriers.find((courier) => courier.courier_company_id === recommendedId)
+    || [...normalizedCouriers].sort((a, b) => a.rate_inr - b.rate_inr)[0]
+    || null;
+  return {
+    ok: true,
+    sandbox: false,
+    simulated: false,
+    pickup_postcode: pickup,
+    delivery_postcode: delivery,
+    couriers: normalizedCouriers,
+    recommended_courier_company_id: recommended?.courier_company_id || null
   };
 }
 
@@ -181,28 +229,27 @@ async function checkServiceability({ pickup_postcode, delivery_postcode, weight 
 async function createOrder(order, store = {}, speedTierKey = "zepto_flash") {
   const tier = DELIVERY_TIERS[speedTierKey] || DELIVERY_TIERS.zepto_flash;
   const pickupLocation = store.pickup_location || process.env.SHIPROCKET_PICKUP_LOCATION || "Primary";
-  const customerName = order.customer_name || order.delivery?.name || (order.customer ? order.customer.name : "Valued Customer");
-  const customerPhone = order.customer_phone || order.delivery?.phone || "9876543210";
-  const address = order.delivery?.address || order.shipping_address || "MG Road, Suite 4B";
-  const city = order.delivery?.city || "Bengaluru";
-  const state = order.delivery?.state || "Karnataka";
-  const pincode = String(order.delivery?.pincode || "560001");
-  const subTotal = (order.totals?.totalPaise ? order.totals.totalPaise / 100 : order.total_inr) || 499;
+  const customerName = String(order.customer_name || order.delivery?.name || order.customer?.name || "").trim();
+  const customerPhone = String(order.customer_phone || order.delivery?.phone || "").replace(/\D/g, "").slice(-10);
+  const address = order.delivery?.address || order.shipping_address || "";
+  const city = order.delivery?.city || "";
+  const state = order.delivery?.state || "";
+  const pincode = String(order.delivery?.pincode || order.delivery?.postal_code || "");
+  const subTotal = Number(order.totals?.subtotalPaise || 0) / 100;
+
+  if (!customerName || !/^\d{10}$/.test(customerPhone) || !address || !city || !state || !/^[1-9][0-9]{5}$/.test(pincode)) {
+    throw new Error("Complete recipient name, mobile, street address, city, state, and PIN code before booking delivery.");
+  }
 
   const orderItems = (order.items || []).map((it, idx) => ({
     name: it.title || it.name || `MallMaze Item ${idx + 1}`,
-    sku: it.sku || `SKU-${it.id || idx + 1}`,
+    sku: it.sku || `SKU-${it.product_id || it.id || idx + 1}`,
     units: Number(it.qty || it.quantity || 1),
-    selling_price: String(it.price || it.unit_price || 299)
+    selling_price: String(Number(it.unit_amount_paise || 0) / 100)
   }));
 
-  if (orderItems.length === 0) {
-    orderItems.push({
-      name: "MallMaze Retail Order",
-      sku: "MM-ITEM-001",
-      units: 1,
-      selling_price: String(subTotal)
-    });
+  if (!orderItems.length || orderItems.some((item) => !item.name || !item.units || Number(item.selling_price) <= 0)) {
+    throw new Error("Shiprocket booking requires valid product lines from this order.");
   }
 
   // Realistic mock rider fleet for Zepto/Quick deliveries
@@ -261,7 +308,7 @@ async function createOrder(order, store = {}, speedTierKey = "zepto_flash") {
     billing_state: state,
     billing_country: "India",
     billing_phone: customerPhone,
-    billing_email: order.customer_email || order.delivery?.email || "customer@mallmaze.in",
+    billing_email: order.customer_email || order.delivery?.email || "",
     shipping_is_billing: 1,
     order_items: orderItems,
     payment_method: order.payment_method === "cod" ? "COD" : "Prepaid",
@@ -272,13 +319,91 @@ async function createOrder(order, store = {}, speedTierKey = "zepto_flash") {
     height: 5
   });
 
+  const responseData = res.body?.data || res.body || {};
+  const shipment = Array.isArray(responseData.shipments) ? responseData.shipments[0] : null;
+  const shipmentId = responseData.shipment_id || shipment?.id || shipment?.shipment_id;
+  if (![200, 201].includes(res.status) || !shipmentId) {
+    const error = new Error("Shiprocket did not return a shipment ID for this order.");
+    error.providerStatus = res.status;
+    throw error;
+  }
   return {
-    ok: res.status === 200 || res.status === 201,
+    ok: true,
     sandbox: false,
+    order_id: String(order.id).replace("#", ""),
+    shiprocket_order_id: responseData.order_id || responseData.id || "",
+    shipment_id: shipmentId,
     speed_tier: tier.id,
     speed_tier_name: tier.name,
-    data: res.body
+    speed_tier_eta: tier.eta,
+    eta_seconds: tier.eta_seconds,
+    status: responseData.status || "order_created"
   };
+}
+
+async function requestPickup({ shipment_id }) {
+  if (!shipment_id || !Number.isFinite(Number(shipment_id))) {
+    throw new Error("A valid Shiprocket shipment ID is required to schedule pickup.");
+  }
+  if (isSandbox()) return { ok: true, sandbox: true, pickup_status: "sandbox_pickup_scheduled" };
+  const token = await getAuthToken();
+  const response = await httpsRequest({
+    hostname: "apiv2.shiprocket.in",
+    path: "/v1/external/courier/generate/pickup",
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${token}`
+    }
+  }, { shipment_id: [Number(shipment_id)] });
+  if (![200, 201].includes(response.status) || ![1, "1"].includes(response.body?.pickup_status)) {
+    throw new Error("Shiprocket could not schedule a pickup for this shipment.");
+  }
+  return { ok: true, sandbox: false, pickup_status: response.body?.pickup_status || "pickup_requested" };
+}
+
+async function generateManifest({ shipment_id }) {
+  if (!shipment_id || !Number.isFinite(Number(shipment_id))) {
+    throw new Error("A valid Shiprocket shipment ID is required to generate a manifest.");
+  }
+  if (isSandbox()) return { ok: true, sandbox: true, manifest_url: "" };
+  const token = await getAuthToken();
+  const response = await httpsRequest({
+    hostname: "apiv2.shiprocket.in",
+    path: "/v1/external/manifests/generate",
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${token}`
+    }
+  }, { shipment_id: [Number(shipment_id)] });
+  const manifestUrl = String(response.body?.manifest_url || response.body?.data?.manifest_url || "").trim();
+  if (![200, 201].includes(response.status) || !manifestUrl) {
+    throw new Error("Shiprocket could not generate a manifest for this shipment.");
+  }
+  return { ok: true, sandbox: false, manifest_url: manifestUrl };
+}
+
+async function generateLabel({ shipment_id }) {
+  if (!shipment_id || !Number.isFinite(Number(shipment_id))) {
+    throw new Error("A valid Shiprocket shipment ID is required to generate a label.");
+  }
+  if (isSandbox()) return { ok: true, sandbox: true, label_url: "" };
+  const token = await getAuthToken();
+  const response = await httpsRequest({
+    hostname: "apiv2.shiprocket.in",
+    path: "/v1/external/courier/generate/label",
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${token}`
+    }
+  }, { shipment_id: [Number(shipment_id)] });
+  const labelUrl = String(response.body?.label_url || response.body?.data?.label_url || "").trim();
+  if (![200, 201].includes(response.status) || !labelUrl) {
+    throw new Error("Shiprocket could not generate a shipping label for this shipment.");
+  }
+  return { ok: true, sandbox: false, label_url: labelUrl };
 }
 
 /**
@@ -286,19 +411,50 @@ async function createOrder(order, store = {}, speedTierKey = "zepto_flash") {
  */
 async function assignAwb({ shipment_id, courier_id, speed_tier = "zepto_flash" }) {
   const tier = DELIVERY_TIERS[speed_tier] || DELIVERY_TIERS.zepto_flash;
-  const awbSuffix = Math.floor(1000000000 + Math.random() * 9000000000);
-  const awbCode = speed_tier === "zepto_flash" ? `ZF-${awbSuffix.toString().slice(0, 8)}` : `SR${awbSuffix}`;
+  if (isSandbox()) {
+    const awbSuffix = Math.floor(1000000000 + Math.random() * 9000000000);
+    return {
+      ok: true,
+      sandbox: true,
+      shipment_id: Number(shipment_id),
+      awb_code: `SR${awbSuffix}`,
+      speed_tier: tier.id,
+      courier_name: tier.provider,
+      eta: tier.eta,
+      label_ready: true
+    };
+  }
 
+  if (!shipment_id || !Number.isFinite(Number(shipment_id))) {
+    throw new Error("A valid Shiprocket shipment ID is required to assign a courier.");
+  }
+  const token = await getAuthToken();
+  const response = await httpsRequest({
+    hostname: "apiv2.shiprocket.in",
+    path: "/v1/external/courier/assign/awb",
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${token}`
+    }
+  }, {
+    shipment_id: Number(shipment_id),
+    ...(courier_id ? { courier_id: Number(courier_id) } : {})
+  });
+  const data = response.body?.response?.data || response.body?.data || response.body || {};
+  const awbCode = String(data.awb_code || "").trim();
+  if (![200, 201].includes(response.status) || !awbCode) {
+    throw new Error("Shiprocket could not assign a courier to this shipment.");
+  }
   return {
     ok: true,
-    sandbox: isSandbox(),
-    shipment_id: Number(shipment_id || 4829101),
+    sandbox: false,
+    shipment_id: Number(data.shipment_id || shipment_id),
     awb_code: awbCode,
     speed_tier: tier.id,
-    courier_name: tier.provider,
-    eta: tier.eta,
-    routing_code: speed_tier === "zepto_flash" ? "HYPERLOCAL-DARK-STORE-01" : "BLR/HUB-04-EAST",
-    label_ready: true
+    courier_name: data.courier_name || data.courier_company_name || "",
+    courier_company_id: data.courier_company_id || 0,
+    assigned_at: data.assigned_date_time?.date || new Date().toISOString()
   };
 }
 
@@ -307,22 +463,28 @@ async function assignAwb({ shipment_id, courier_id, speed_tier = "zepto_flash" }
  */
 function generatePrintableLabelHtml({ order, store = {}, shipment_id, awb_code, courier_name, speed_tier }) {
   const tier = DELIVERY_TIERS[speed_tier] || DELIVERY_TIERS.zepto_flash;
-  const storeName = store.name || order.store_name || order.store?.name || "MallMaze Partner Store";
-  const storeAddress = store.address || store.address_line || order.store_address || "Plot 14, Main Road";
-  const storeCity = store.city || order.store_city || "Hyderabad";
-  const storeState = store.state || order.store_state || "Telangana";
-  const storePincode = store.pincode || store.postal_code || order.store_pincode || "500035";
-  const storePhone = store.phone || order.store_phone || "8309427763";
-  const customerName = order.customer_name || order.delivery?.name || (order.customer ? order.customer.name : "Valued Customer");
-  const address = order.delivery?.address || "MG Road, Suite 4B";
-  const city = order.delivery?.city || "Bengaluru";
-  const pincode = order.delivery?.pincode || "560001";
-  const phone = order.customer_phone || order.delivery?.phone || "9876543210";
-  const awb = awb_code || `SR${shipment_id || "99821"}`;
-  const courier = courier_name || tier.provider;
-  const orderId = order.id || "ORD-LIVE-101";
-  const total = order.total_inr || (order.totals?.totalPaise ? Math.round(order.totals.totalPaise / 100) : 499);
-  const items = order.items && order.items.length ? order.items : [{ name: "MallMaze Retail Order", qty: 1 }];
+  const storeName = escapeHtml(store.name || order.store_name || "Store");
+  const storeAddress = escapeHtml(store.address_line || store.address || "");
+  const storeCity = escapeHtml(store.city || "");
+  const storeState = escapeHtml(store.state || "");
+  const storePincode = escapeHtml(store.postal_code || store.pincode || "");
+  const storePhone = escapeHtml(store.phone || "");
+  const customerName = escapeHtml(order.customer_name || order.delivery?.name || "");
+  const address = escapeHtml(order.delivery?.address || "");
+  const city = escapeHtml(order.delivery?.city || "");
+  const pincode = escapeHtml(order.delivery?.pincode || "");
+  const phone = escapeHtml(order.customer_phone || order.delivery?.phone || "");
+  const awb = escapeHtml(awb_code || shipment_id || "");
+  const courier = escapeHtml(String(courier_name || tier.provider).toUpperCase());
+  const orderId = escapeHtml(order.id || "");
+  const total = Number(order.totals?.totalPaise || 0) > 0
+    ? Math.round(Number(order.totals.totalPaise) / 100)
+    : Number(order.total_inr || 0);
+  const items = Array.isArray(order.items) ? order.items : [];
+  const paymentMethod = String(order.payment_method || "").toLowerCase();
+  const paymentLabel = paymentMethod === "cod"
+    ? "CASH ON DELIVERY"
+    : String(order.payment_status || "").toLowerCase() === "paid" ? "PREPAID" : "PAYMENT NOT CONFIRMED";
 
   const isFlash = tier.id === "zepto_flash";
 
@@ -478,7 +640,7 @@ function generatePrintableLabelHtml({ order, store = {}, shipment_id, awb_code, 
 
   <div class="label-box">
     <div class="flash-banner">
-      ${isFlash ? '⚡ ZEPTO SPEED: 5–15 MIN FLASH DELIVERY' : tier.name.toUpperCase()}
+      ${isFlash ? '⚡ ZEPTO SPEED: 5–15 MIN FLASH DELIVERY' : escapeHtml(tier.name.toUpperCase())}
     </div>
 
     <div class="header-row">
@@ -518,7 +680,7 @@ function generatePrintableLabelHtml({ order, store = {}, shipment_id, awb_code, 
 
     <div class="courier-info">
       <span>COURIER: ${courier.toUpperCase()}</span>
-      <span>PREPAID (₹${total})</span>
+       <span>${escapeHtml(paymentLabel)} (₹${total})</span>
     </div>
 
     <div style="text-align:center; padding:6px; background:#0f172a; color:#f8fafc; font-size:10px; font-weight:800; border-radius:4px; margin-bottom:8px;">
@@ -551,7 +713,7 @@ function generatePrintableLabelHtml({ order, store = {}, shipment_id, awb_code, 
         <span>DATE: ${new Date().toLocaleDateString("en-IN")}</span>
       </div>
       <ul class="items-list">
-        ${items.map(it => `<li>${it.title || it.name || "Item"} (Qty: ${it.qty || it.quantity || 1})</li>`).join("")}
+        ${items.map(it => `<li>${escapeHtml(it.title || it.name || "Item")} (Qty: ${escapeHtml(it.qty || it.quantity || 1)})</li>`).join("")}
       </ul>
       <div style="display:flex; justify-content:space-between; margin-top:4px; font-weight:700;">
         <span>Weight: 0.50 KG</span>
@@ -772,6 +934,9 @@ module.exports = {
   checkServiceability,
   createOrder,
   assignAwb,
+  requestPickup,
+  generateManifest,
+  generateLabel,
   generatePrintableLabelHtml,
   trackShipment
 };

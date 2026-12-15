@@ -1716,8 +1716,8 @@ async function startRazorpayCheckoutFromCart() {
 
   const addrKey = 'mm_delivery_address';
   const delivery = (() => { try { return JSON.parse(localStorage.getItem(addrKey) || '{}'); } catch { return {}; } })();
-  if (!delivery?.name || !delivery?.phone || !delivery?.address) {
-    throw new Error('Please save delivery details first.');
+  if (!delivery?.name || !delivery?.phone || !delivery?.address || !delivery?.city || !delivery?.state || !/^\d{6}$/.test(String(delivery?.pincode || ''))) {
+    throw new Error('Please save a complete delivery address, including city, state, and PIN code.');
   }
 
   const savedCoupon = (() => { try { return JSON.parse(localStorage.getItem('mm_coupons') || '{}'); } catch { return {}; } })();
@@ -1725,7 +1725,16 @@ async function startRazorpayCheckoutFromCart() {
     items,
     coupon_code: String(savedCoupon.code || ''),
     city: state.location || '',
-    delivery: { name: delivery.name, phone: delivery.phone, address: delivery.address }
+    delivery: {
+      name: delivery.name,
+      phone: delivery.phone,
+      address: delivery.address,
+      city: delivery.city,
+      state: delivery.state,
+      pincode: delivery.pincode,
+      country: 'India',
+      email: state.user?.email || ''
+    }
   };
   const quote = await window.MM_API.quoteCheckout(checkoutBody);
   const payload = await window.MM_API.createRazorpayOrder(checkoutBody);
@@ -3027,8 +3036,23 @@ function renderCart() {
             <input id="del-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="10-digit mobile number" aria-label="Mobile number" value="${escapeHtml(addr.phone || '').replaceAll('&quot;', '\"')}" required />
             <p id="del-phone-error" class="mm-field-error" hidden>Enter a valid 10-digit mobile number.</p>
             <label class="visually-hidden" for="del-address">Delivery address</label>
-            <textarea id="del-address" autocomplete="street-address" placeholder="Address (House, Street, Area, City, Pincode)" aria-label="Delivery address" rows="3" required>${escapeHtml(addr.address || '')}</textarea>
-            <p id="del-address-error" class="mm-field-error" hidden>Enter your delivery address with a valid 6-digit pincode.</p>
+            <textarea id="del-address" autocomplete="street-address" placeholder="House, street, area, landmark" aria-label="Street address" rows="3" required>${escapeHtml(addr.address || '')}</textarea>
+            <p id="del-address-error" class="mm-field-error" hidden>Enter the house, street, and area for delivery.</p>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="visually-hidden" for="del-city">City</label>
+                <input id="del-city" autocomplete="address-level2" placeholder="City" aria-label="City" value="${escapeHtml(addr.city || '')}" required />
+                <p id="del-city-error" class="mm-field-error" hidden>Enter the delivery city.</p>
+              </div>
+              <div>
+                <label class="visually-hidden" for="del-state">State</label>
+                <input id="del-state" autocomplete="address-level1" placeholder="State" aria-label="State" value="${escapeHtml(addr.state || '')}" required />
+                <p id="del-state-error" class="mm-field-error" hidden>Enter the delivery state.</p>
+              </div>
+            </div>
+            <label class="visually-hidden" for="del-pincode">PIN code</label>
+            <input id="del-pincode" inputmode="numeric" autocomplete="postal-code" maxlength="6" pattern="[1-9][0-9]{5}" placeholder="6-digit PIN code" aria-label="PIN code" value="${escapeHtml(addr.pincode || '')}" required />
+            <p id="del-pincode-error" class="mm-field-error" hidden>Enter a valid 6-digit Indian PIN code.</p>
             <div class="flex gap-2">
               <button type="submit" class="rounded-lg border px-4 py-2 text-sm font-semibold">Save</button>
               <button type="button" id="addr-save-new" class="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white">Save as new</button>
@@ -3087,13 +3111,19 @@ function renderCart() {
     const name = String(el('del-name')?.value || '').trim();
     const phone = String(el('del-phone')?.value || '').trim();
     const address = String(el('del-address')?.value || '').trim();
+    const city = String(el('del-city')?.value || '').trim();
+    const stateName = String(el('del-state')?.value || '').trim();
+    const pincode = String(el('del-pincode')?.value || '').replace(/\D/g, '');
     const phoneDigits = phone.replace(/\D/g, '');
     const validPhone = phoneDigits.length === 10 || (phoneDigits.length === 12 && phoneDigits.startsWith('91'));
-    const validAddress = Boolean(address) && /(?:^|\D)[1-9]\d{5}(?:\D|$)/.test(address);
+    const validAddress = address.length >= 8;
     const errors = [
       ['del-name', !name, 'del-name-error'],
       ['del-phone', !validPhone, 'del-phone-error'],
-      ['del-address', !validAddress, 'del-address-error']
+      ['del-address', !validAddress, 'del-address-error'],
+      ['del-city', city.length < 2, 'del-city-error'],
+      ['del-state', stateName.length < 2, 'del-state-error'],
+      ['del-pincode', !/^[1-9]\d{5}$/.test(pincode), 'del-pincode-error']
     ];
     let firstInvalid = null;
     errors.forEach(([fieldId, invalid, errorId]) => {
@@ -3105,7 +3135,7 @@ function renderCart() {
     });
     if (firstInvalid) { firstInvalid.focus(); return false; }
 
-    const next = { id: String(forceNew ? `addr-${Date.now()}` : (selected?.id || `addr-${Date.now()}`)), name, phone, address, is_default: forceNew ? false : Boolean(selected?.is_default) };
+    const next = { id: String(forceNew ? `addr-${Date.now()}` : (selected?.id || `addr-${Date.now()}`)), name, phone, address, city, state: stateName, pincode, is_default: forceNew ? false : Boolean(selected?.is_default) };
     const book = (() => { try { return JSON.parse(localStorage.getItem(addrBookKey) || '[]'); } catch { return []; } })();
     const index = book.findIndex((entry) => String(entry.id) === String(next.id));
     if (index >= 0) book[index] = { ...book[index], ...next };

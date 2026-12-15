@@ -1040,33 +1040,16 @@
           <span class="total-amount" id="panelTotalAmount">₹1,34,500</span>
         </div>
 
-        <!-- Shiprocket Multi-Speed Delivery Section (Zepto 5-min to Amazon 3-days) -->
+        <!-- Courier booking and current pickup status -->
         <div class="shiprocket-delivery-card" id="shiprocketOrderBox" style="margin-top:14px; padding:14px; background:linear-gradient(135deg, rgba(30,41,59,0.85), rgba(15,23,42,0.95)); border:1px solid rgba(99,102,241,0.35); border-radius:14px; box-shadow:0 6px 20px rgba(0,0,0,0.35);">
-          <!-- Delivery Mode Switch: Shiprocket vs Store Self-Delivery -->
+          <!-- Courier booking; store-managed delivery is not enabled yet. -->
           <div style="display:flex; background:rgba(15,23,42,0.8); border:1px solid rgba(255,255,255,0.1); border-radius:10px; padding:3px; margin-bottom:12px;">
             <button type="button" id="tabModeShiprocket" onclick="switchDeliveryMode('shiprocket')" style="flex:1; padding:7px 8px; border:none; border-radius:8px; font-size:11px; font-weight:800; background:#6366f1; color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px; transition:all 0.2s;">
               <span></span> <span>Shiprocket Fleet</span>
             </button>
-            <button type="button" id="tabModeSelf" onclick="switchDeliveryMode('self')" style="flex:1; padding:7px 8px; border:none; border-radius:8px; font-size:11px; font-weight:800; background:transparent; color:#94a3b8; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px; transition:all 0.2s;">
-              <span></span> <span>Deliver Yourself</span>
+            <button type="button" id="tabModeSelf" disabled title="Store self-delivery is not available yet" style="flex:1; padding:7px 8px; border:none; border-radius:8px; font-size:11px; font-weight:800; background:transparent; color:#64748b; cursor:not-allowed; display:flex; align-items:center; justify-content:center; gap:5px;">
+              <span>Store delivery (coming later)</span>
             </button>
-          </div>
-
-          <!-- Self-Delivery Store Incentive Banner -->
-          <div id="selfDeliveryBanner" style="display:none; background:linear-gradient(135deg, rgba(16,185,129,0.15), rgba(5,150,105,0.25)); border:1px solid #10b981; border-radius:10px; padding:10px; margin-bottom:12px;">
-            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
-              <span style="font-size:11px; font-weight:900; color:#34d399;">💰 STORE CASH BACK</span>
-              <span style="font-size:11px; font-weight:900; background:#10b981; color:#fff; padding:2px 8px; border-radius:10px;">+₹49 Earned</span>
-            </div>
-            <div style="font-size:10px; color:#cbd5e1; line-height:1.35; margin-bottom:8px;">
-              Deliver in your free time or send your shop staff. 100% of customer delivery fee is kept by your store!
-            </div>
-            <div style="display:flex; gap:6px;">
-              <input type="text" id="selfRunnerName" placeholder="Runner Name (e.g. Ramesh / Son / Staff)" value="Store Owner (Self-Delivery)" style="flex:1; padding:6px 10px; font-size:11px; background:#0f172a; border:1px solid rgba(255,255,255,0.2); border-radius:8px; color:#fff;" />
-              <button type="button" onclick="dispatchSelfDelivery()" style="padding:6px 12px; background:#10b981; color:#fff; border:none; border-radius:8px; font-size:11px; font-weight:800; cursor:pointer; white-space:nowrap;">
-                 Start Self-Delivery
-              </button>
-            </div>
           </div>
 
           <!-- Shiprocket Controls (Hidden when Self-Delivery is active) -->
@@ -1079,35 +1062,35 @@
               </div>
               <span id="srSpeedBadge" style="font-size:10px; font-weight:800; padding:3px 8px; border-radius:12px; background:rgba(16,185,129,0.2); color:#34d399; border:1px solid rgba(16,185,129,0.4); display:flex; align-items:center; gap:4px;">
                 <span style="width:6px; height:6px; border-radius:50%; background:#10b981; display:inline-block; box-shadow:0 0 8px #10b981;"></span>
-                <span id="srSpeedBadgeText"> 5-Min Zepto Mode</span>
+                <span id="srSpeedBadgeText">Courier checked at booking</span>
               </span>
             </div>
 
             <!-- Speed Tier Selector Tabs -->
             <div style="font-size:10px; font-weight:700; color:#94a3b8; text-transform:uppercase; margin-bottom:6px; letter-spacing:0.5px;">Select Courier Speed:</div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:10px;" id="srTierSelector">
-              <button type="button" class="sr-tier-btn active" data-tier="zepto_flash" onclick="selectSpeedTier('zepto_flash')" style="padding:7px 8px; background:rgba(16,185,129,0.15); border:1px solid #10b981; color:#f8fafc; border-radius:8px; font-size:11px; font-weight:700; text-align:left; cursor:pointer; transition:all 0.15s ease;">
+              <button type="button" class="sr-tier-btn" data-tier="zepto_flash" onclick="selectSpeedTier('zepto_flash')" style="display:none;padding:7px 8px; background:rgba(16,185,129,0.15); border:1px solid #10b981; color:#f8fafc; border-radius:8px; font-size:11px; font-weight:700; text-align:left; cursor:pointer; transition:all 0.15s ease;">
                 <div style="display:flex; align-items:center; gap:4px; color:#34d399;"><span></span> <span>Zepto Flash</span></div>
                 <div style="font-size:9px; color:#cbd5e1; font-weight:500;">5-15 Mins • ₹29</div>
               </button>
-              <button type="button" class="sr-tier-btn" data-tier="rapid_hyperlocal" onclick="selectSpeedTier('rapid_hyperlocal')" style="padding:7px 8px; background:rgba(30,41,59,0.6); border:1px solid rgba(255,255,255,0.12); color:#cbd5e1; border-radius:8px; font-size:11px; font-weight:700; text-align:left; cursor:pointer; transition:all 0.15s ease;">
+              <button type="button" class="sr-tier-btn" data-tier="rapid_hyperlocal" onclick="selectSpeedTier('rapid_hyperlocal')" style="display:none;padding:7px 8px; background:rgba(30,41,59,0.6); border:1px solid rgba(255,255,255,0.12); color:#cbd5e1; border-radius:8px; font-size:11px; font-weight:700; text-align:left; cursor:pointer; transition:all 0.15s ease;">
                 <div style="display:flex; align-items:center; gap:4px; color:#38bdf8;"><span></span> <span>Rapid Local</span></div>
                 <div style="font-size:9px; color:#94a3b8; font-weight:500;">30-45 Mins • ₹39</div>
               </button>
-              <button type="button" class="sr-tier-btn" data-tier="amazon_prime" onclick="selectSpeedTier('amazon_prime')" style="padding:7px 8px; background:rgba(30,41,59,0.6); border:1px solid rgba(255,255,255,0.12); color:#cbd5e1; border-radius:8px; font-size:11px; font-weight:700; text-align:left; cursor:pointer; transition:all 0.15s ease;">
+              <button type="button" class="sr-tier-btn" data-tier="amazon_prime" onclick="selectSpeedTier('amazon_prime')" style="display:none;padding:7px 8px; background:rgba(30,41,59,0.6); border:1px solid rgba(255,255,255,0.12); color:#cbd5e1; border-radius:8px; font-size:11px; font-weight:700; text-align:left; cursor:pointer; transition:all 0.15s ease;">
                 <div style="display:flex; align-items:center; gap:4px; color:#fbbf24;"><span></span> <span>Next-Day Air</span></div>
                 <div style="font-size:9px; color:#94a3b8; font-weight:500;">Prime 24h • ₹75</div>
               </button>
-              <button type="button" class="sr-tier-btn" data-tier="standard_surface" onclick="selectSpeedTier('standard_surface')" style="padding:7px 8px; background:rgba(30,41,59,0.6); border:1px solid rgba(255,255,255,0.12); color:#cbd5e1; border-radius:8px; font-size:11px; font-weight:700; text-align:left; cursor:pointer; transition:all 0.15s ease;">
+              <button type="button" class="sr-tier-btn active" data-tier="standard_surface" onclick="selectSpeedTier('standard_surface')" style="padding:7px 8px; background:rgba(16,185,129,0.15); border:1px solid #10b981; color:#f8fafc; border-radius:8px; font-size:11px; font-weight:700; text-align:left; cursor:pointer; transition:all 0.15s ease;">
                 <div style="display:flex; align-items:center; gap:4px; color:#e2e8f0;"><span></span> <span>Standard</span></div>
-                <div style="font-size:9px; color:#94a3b8; font-weight:500;">Amazon 2-3d • ₹45</div>
+                <div style="font-size:9px; color:#94a3b8; font-weight:500;">Courier and rates confirmed at booking</div>
               </button>
             </div>
 
             <!-- Dispatch CTA Buttons -->
             <div style="display:flex; gap:8px;">
               <button id="srDispatchBtn" onclick="dispatchWithShiprocket()" style="flex:1; padding:9px 12px; background:linear-gradient(135deg, #10b981, #059669); color:#fff; border:none; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 4px 14px rgba(16,185,129,0.3); transition:all 0.2s ease;">
-                <span></span> <span id="srBtnLabel">Dispatch Flash Rider (5 Mins)</span>
+                <span></span> <span id="srBtnLabel">Check availability and request pickup</span>
               </button>
               <button id="srLabelBtn" onclick="printShiprocketLabel()" style="display:none; padding:9px 12px; background:rgba(30,41,59,0.9); color:#f8fafc; border:1px solid rgba(255,255,255,0.2); border-radius:10px; font-size:12px; font-weight:800; cursor:pointer; align-items:center; gap:4px;" title="Print 4x6 Thermal Shipping Label">
                 <span></span> <span>Print Label</span>
@@ -1118,12 +1101,12 @@
           <!-- Active Dispatch Status & Live Tracking Trigger -->
           <div id="srActiveDispatchBox" style="display:none; margin-top:10px; background:rgba(15,23,42,0.85); border:1px solid rgba(255,255,255,0.1); border-radius:10px; padding:10px;">
             <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
-              <span id="srActiveModeLabel" style="font-size:11px; font-weight:800; color:#38bdf8;"> Store Self-Delivery En Route</span>
-              <span id="srActiveAwbBadge" style="font-size:10px; font-family:monospace; color:#4ade80; font-weight:800;">MM-SELF-892102</span>
+              <span id="srActiveModeLabel" style="font-size:11px; font-weight:800; color:#38bdf8;">Pickup requested</span>
+              <span id="srActiveAwbBadge" style="font-size:10px; font-family:monospace; color:#4ade80; font-weight:800;"></span>
             </div>
             <div style="display:flex; gap:6px;">
               <button type="button" onclick="openLiveTrackingModal()" style="flex:1; padding:8px 10px; background:linear-gradient(135deg, #f59e0b, #d97706); color:#fff; border:none; border-radius:8px; font-size:12px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
-                <span></span> <span>Open Live Swiggy/Zomato GPS Map</span>
+                <span></span> <span>Track with Shiprocket</span>
               </button>
             </div>
           </div>
@@ -1462,16 +1445,17 @@
       const activeBox = document.getElementById("srActiveDispatchBox");
       const activeLabel = document.getElementById("srActiveModeLabel");
       const activeAwb = document.getElementById("srActiveAwbBadge");
-      if (sr.assigned && activeBox) {
+      const labelButton = document.getElementById("srLabelBtn");
+      if (labelButton) labelButton.style.display = sr.awb_code && !sr.sandbox ? "inline-flex" : "none";
+      if ((sr.assigned || sr.awb_code) && activeBox) {
         activeBox.style.display = "block";
-        if (sr.delivery_mode === "self_store") {
-          activeLabel.innerText = " Store Self-Delivery Active (+₹49 Earned)";
-          activeLabel.style.color = "#34d399";
-        } else {
-          activeLabel.innerText = ` ${sr.courier_name || 'Shiprocket'} En Route`;
-          activeLabel.style.color = "#38bdf8";
-        }
-        if (activeAwb) activeAwb.innerText = sr.awb_code || "SR-LIVE";
+        activeLabel.innerText = sr.sandbox
+          ? "Sandbox shipment (no courier dispatched)"
+          : `${sr.status || "Pickup requested"}${sr.courier_name ? ` · ${sr.courier_name}` : ""}`;
+        activeLabel.style.color = sr.sandbox ? "#fbbf24" : "#38bdf8";
+        if (activeAwb) activeAwb.innerText = sr.sandbox ? "Simulation only" : (sr.awb_code || "Awaiting AWB");
+        const trackingButton = activeBox.querySelector("button");
+        if (trackingButton) trackingButton.style.display = sr.sandbox ? "none" : "flex";
       } else if (activeBox) {
         activeBox.style.display = "none";
       }
@@ -1566,34 +1550,41 @@
     // =========================================================================
     // SHIPROCKET & SELF-DELIVERY MULTI-SPEED LOGISTICS LOGIC
     // =========================================================================
-    let currentSpeedTier = "zepto_flash";
-    let currentDeliveryMode = "shiprocket";
-    let liveTrackingMapInstance = null;
-    let liveMarkerInstance = null;
-    let liveRoutePolyline = null;
-    let trackingIntervalTimer = null;
+    let currentSpeedTier = "standard_surface";
+    let shiprocketSandboxMode = null;
 
     function switchDeliveryMode(mode) {
-      currentDeliveryMode = mode;
-      const tabSr = document.getElementById("tabModeShiprocket");
-      const tabSelf = document.getElementById("tabModeSelf");
-      const selfBanner = document.getElementById("selfDeliveryBanner");
+      if (mode === "self") return showToast("Store-managed delivery is not available yet.");
       const srControls = document.getElementById("shiprocketControls");
+      if (srControls) srControls.style.display = "block";
+    }
 
-      if (mode === "self") {
-        if (tabSr) { tabSr.style.background = "transparent"; tabSr.style.color = "#94a3b8"; }
-        if (tabSelf) { tabSelf.style.background = "#10b981"; tabSelf.style.color = "#fff"; }
-        if (selfBanner) selfBanner.style.display = "block";
-        if (srControls) srControls.style.display = "none";
-      } else {
-        if (tabSr) { tabSr.style.background = "#6366f1"; tabSr.style.color = "#fff"; }
-        if (tabSelf) { tabSelf.style.background = "transparent"; tabSelf.style.color = "#94a3b8"; }
-        if (selfBanner) selfBanner.style.display = "none";
-        if (srControls) srControls.style.display = "block";
+    async function loadShiprocketCapabilities() {
+      const tierButtons = [...document.querySelectorAll(".sr-tier-btn")];
+      try {
+        const response = await fetch("/api/shiprocket/status", { credentials: "same-origin" });
+        const result = await response.json();
+        shiprocketSandboxMode = Boolean(result.sandbox);
+        tierButtons.forEach((button) => {
+          const sandboxOnly = button.dataset.tier !== "standard_surface";
+          button.style.display = sandboxOnly && !shiprocketSandboxMode ? "none" : "block";
+        });
+        if (!shiprocketSandboxMode) {
+          selectSpeedTier("standard_surface");
+        } else {
+          selectSpeedTier(currentSpeedTier);
+        }
+      } catch {
+        shiprocketSandboxMode = false;
+        tierButtons.forEach((button) => { button.style.display = button.dataset.tier === "standard_surface" ? "block" : "none"; });
+        selectSpeedTier("standard_surface");
       }
     }
 
     function selectSpeedTier(tier) {
+      if (shiprocketSandboxMode === false && tier !== "standard_surface") {
+        return showToast("Express delivery tiers are available only in sandbox. Live bookings use a courier confirmed by Shiprocket.");
+      }
       currentSpeedTier = tier;
       document.querySelectorAll(".sr-tier-btn").forEach(btn => {
         if (btn.getAttribute("data-tier") === tier) {
@@ -1609,260 +1600,77 @@
 
       const badgeText = document.getElementById("srSpeedBadgeText");
       const btnLabel = document.getElementById("srBtnLabel");
-      const tierMap = {
-        zepto_flash: { label: " 5-Min Zepto Mode", btn: "Dispatch Flash Rider (5 Mins)" },
-        rapid_hyperlocal: { label: " Rapid Local (30-45m)", btn: "Dispatch Rapid Courier (30-45m)" },
-        amazon_prime: { label: "✓ˆï¸ Next-Day Air (24h)", btn: "Dispatch Prime Courier (24h)" },
-        standard_surface: { label: " Standard Ground (2-3d)", btn: "Dispatch Standard Courier" }
-      };
-      if (badgeText && tierMap[tier]) badgeText.innerText = tierMap[tier].label;
-      if (btnLabel && tierMap[tier]) btnLabel.innerText = tierMap[tier].btn;
+      if (badgeText) badgeText.innerText = shiprocketSandboxMode ? "Sandbox simulation" : "Courier checked at booking";
+      if (btnLabel) btnLabel.innerText = shiprocketSandboxMode ? "Prepare sandbox shipment" : "Check availability and request pickup";
     }
 
     async function dispatchWithShiprocket() {
       const order = window.currentOrder || ordersData[0];
-      if (!order) return showToast("⚠ No order selected");
-
+      if (!order) return showToast("No order selected.");
       const dispatchBtn = document.getElementById("srDispatchBtn");
       if (dispatchBtn) {
         dispatchBtn.disabled = true;
-        dispatchBtn.innerHTML = "<span>â³</span> <span>Assigning Courier...</span>";
+        dispatchBtn.innerHTML = "<span>Processing...</span>";
       }
-
       try {
-        const resp = await fetch("/api/shiprocket/create-shipment", {
+        const response = await fetch("/api/shiprocket/create-shipment", {
           method: "POST",
+          credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            order_id: String(order.id).replace("#", ""),
-            speed_tier: currentSpeedTier,
-            customer_name: order.customer?.name || "Customer",
-            amount_inr: order.numericTotal || 499
-          })
+          body: JSON.stringify({ order_id: String(order.id).replace("#", ""), speed_tier: currentSpeedTier })
         });
-
-        const data = await resp.json();
-        if (data.ok && data.shiprocket) {
-          order.shiprocket = data.shiprocket;
-          order.status = "Out for Delivery";
-          order.statusType = "delivered";
-
-          renderTable();
-          renderDetailPanel();
-
-          const labelBtn = document.getElementById("srLabelBtn");
-          if (labelBtn) labelBtn.style.display = "inline-flex";
-
-          showToast(` Courier Dispatched! AWB: ${data.shiprocket.awb_code} (${data.shiprocket.courier_name})`);
-        } else {
-          showToast("⚠ " + (data.error || "Dispatch failed"));
-        }
-      } catch (err) {
-        console.error("Dispatch error:", err);
-        // Fallback local dispatch
-        order.shiprocket = {
-          assigned: true,
-          delivery_mode: "shiprocket_courier",
-          courier_name: "Shadowfax Express Quick",
-          awb_code: "ZF-" + Math.floor(10000000 + Math.random() * 90000000),
-          status: "rider_allocated_en_route"
-        };
-        order.status = "Out for Delivery";
-        order.statusType = "delivered";
+        const result = await response.json();
+        if (!response.ok || !result.ok || !result.shiprocket) throw new Error(result.error || "Could not request courier pickup.");
+        order.shiprocket = result.shiprocket;
+        order.status = result.shiprocket.sandbox ? "Sandbox booking" : "Pickup requested";
+        order.statusType = "pending";
         renderTable();
         renderDetailPanel();
-        showToast(" Courier Fleet Dispatched locally!");
+        const labelButton = document.getElementById("srLabelBtn");
+        if (labelButton) labelButton.style.display = result.shiprocket.awb_code && !result.shiprocket.sandbox ? "inline-flex" : "none";
+        showToast(result.shiprocket.sandbox
+          ? "Sandbox shipment prepared; no courier was dispatched."
+          : "Pickup requested. Tracking updates appear after Shiprocket confirms movement.");
+      } catch (error) {
+        console.error("Courier booking error:", error);
+        showToast(error.message || "Could not connect to Shiprocket. No dispatch was recorded.");
       } finally {
         if (dispatchBtn) {
           dispatchBtn.disabled = false;
-          dispatchBtn.innerHTML = "<span></span> <span>" + (document.getElementById("srBtnLabel")?.innerText || "Dispatch Courier") + "</span>";
+          const label = document.getElementById("srBtnLabel")?.innerText || "Check availability and request pickup";
+          dispatchBtn.innerHTML = `<span></span><span>${label}</span>`;
         }
-      }
-    }
-
-    async function dispatchSelfDelivery() {
-      const order = window.currentOrder || ordersData[0];
-      if (!order) return showToast("⚠ No order selected");
-      const runnerName = (document.getElementById("selfRunnerName")?.value || "Store Owner").trim();
-
-      try {
-        const resp = await fetch("/api/delivery/self-assign", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            order_id: String(order.id).replace("#", ""),
-            runner_name: runnerName
-          })
-        });
-        const data = await resp.json();
-        if (data.ok && data.shiprocket) {
-          order.shiprocket = data.shiprocket;
-          order.status = "Out for Delivery";
-          order.statusType = "delivered";
-          renderTable();
-          renderDetailPanel();
-          showToast(` Self-Delivery Started! Store keeps ₹49 delivery fee.`);
-        }
-      } catch (err) {
-        console.warn("Self-delivery fallback:", err);
-        order.shiprocket = {
-          assigned: true,
-          delivery_mode: "self_store",
-          courier_name: runnerName + " (Merchant)",
-          awb_code: "MM-SELF-" + Math.floor(100000 + Math.random() * 900000),
-          status: "out_for_delivery"
-        };
-        order.status = "Out for Delivery";
-        order.statusType = "delivered";
-        renderTable();
-        renderDetailPanel();
-        showToast(" Self-Delivery Active!");
       }
     }
 
     function printShiprocketLabel() {
       const order = window.currentOrder || ordersData[0];
-      const orderId = String(order.id).replace("#", "");
-      const awb = order.shiprocket?.awb_code || "SR892019401";
-      const tier = order.shiprocket?.speed_tier || currentSpeedTier;
-      window.open(`/api/shiprocket/label?order_id=${encodeURIComponent(orderId)}&awb=${encodeURIComponent(awb)}&speed_tier=${encodeURIComponent(tier)}`, '_blank');
+      if (!order?.shiprocket?.awb_code) return showToast("A shipping label is not available yet.");
+      const orderId = String(order.id || "").replace("#", "");
+      window.open(`/api/shiprocket/label?order_id=${encodeURIComponent(orderId)}`, "_blank", "noopener");
     }
 
-    function openLiveTrackingModal() {
-      const modal = document.getElementById("liveTrackingModal");
-      if (!modal) return;
-      modal.style.display = "flex";
-
+    async function openLiveTrackingModal() {
       const order = window.currentOrder || ordersData[0];
-      const isSelf = order.shiprocket?.delivery_mode === "self_store";
-
-      // Update rider UI text
-      const riderName = document.getElementById("modalRiderName");
-      const riderSub = document.getElementById("modalRiderSub");
-      const earningPill = document.getElementById("modalEarningPill");
-      const subhead = document.getElementById("trackModalSubhead");
-
-      if (isSelf) {
-        if (riderName) riderName.innerText = "Store Owner / Staff (Self-Delivery)";
-        if (riderSub) riderSub.innerText = "Direct Doorstep Runner • 100% Cash Retained";
-        if (earningPill) earningPill.style.display = "flex";
-        if (subhead) subhead.innerText = "Store Self-Delivery Route • Real-Time GPS Telemetry";
-      } else {
-        if (riderName) riderName.innerText = order.shiprocket?.rider?.name || "Vikram Sharma (Shiprocket Fleet)";
-        if (riderSub) riderSub.innerText = order.shiprocket?.rider?.vehicle || "Ather 450X EV • 4.9 ★ Rating";
-        if (earningPill) earningPill.style.display = "none";
-        if (subhead) subhead.innerText = "Shiprocket Quick Partner Fleet • Second-by-Second Telemetry";
-      }
-
-      // Initialize Leaflet Map
-      setTimeout(() => {
-        initTrackingMap();
-      }, 200);
-    }
-
-    function closeLiveTrackingModal() {
-      const modal = document.getElementById("liveTrackingModal");
-      if (modal) modal.style.display = "none";
-      if (trackingIntervalTimer) {
-        clearInterval(trackingIntervalTimer);
-        trackingIntervalTimer = null;
+      if (!order) return showToast("No order selected.");
+      try {
+        const orderId = String(order.id || "").replace("#", "");
+        const response = await fetch(`/api/shiprocket/track?order_id=${encodeURIComponent(orderId)}`, { credentials: "same-origin" });
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.error || "Tracking is not available for this order yet.");
+        if (result.sandbox || result.tracking?.sandbox) return showToast("This is a sandbox shipment; there is no real courier or live location.");
+        const root = result.tracking?.data?.tracking_data || result.tracking?.data || {};
+        const firstTrack = Array.isArray(root.shipment_track) ? root.shipment_track[0] : null;
+        const status = root.track_status || firstTrack?.current_status || root.current_status || "Tracking information received";
+        showToast(`Courier status: ${String(status).slice(0, 100)}`);
+      } catch (error) {
+        showToast(error.message || "Could not load shipment tracking.");
       }
     }
-
-    function initTrackingMap() {
-      const mapContainer = document.getElementById("liveTrackingMap");
-      if (!mapContainer || typeof L === "undefined") return;
-
-      if (!liveTrackingMapInstance) {
-        // Center around Bangalore / Store coords
-        liveTrackingMapInstance = L.map("liveTrackingMap", { zoomControl: false }).setView([12.9716, 77.5946], 15);
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          attribution: "Â© OpenStreetMap contributors",
-          maxZoom: 19
-        }).addTo(liveTrackingMapInstance);
-      } else {
-        liveTrackingMapInstance.invalidateSize();
-      }
-
-      // Start Lat/Lng: Store Pickup Location (Shop)
-      // End Lat/Lng: Customer Home Location
-      const shopLatLng = [12.9716, 77.5946];
-      const customerLatLng = [12.9785, 77.6080];
-
-      // Add Shop Marker (Pickup)
-      const shopIcon = L.divIcon({
-        className: 'custom-map-icon',
-        html: '<div style="background:#10b981; color:#fff; width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; border:2px solid #fff; box-shadow:0 2px 8px rgba(0,0,0,0.4);">S</div>',
-        iconSize: [30, 30]
-      });
-      L.marker(shopLatLng, { icon: shopIcon }).addTo(liveTrackingMapInstance).bindPopup("<b>Pickup: Shop Counter</b><br>Packages collected here");
-
-      // Add Customer Marker (Destination)
-      const custIcon = L.divIcon({
-        className: 'custom-map-icon',
-        html: '<div style="background:#ef4444; color:#fff; width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; border:2px solid #fff; box-shadow:0 2px 8px rgba(0,0,0,0.4);">C</div>',
-        iconSize: [30, 30]
-      });
-      L.marker(customerLatLng, { icon: custIcon }).addTo(liveTrackingMapInstance).bindPopup("<b>Delivery: Customer Doorstep</b>");
-
-      // Animated Rider Marker
-      const riderIcon = L.divIcon({
-        className: 'custom-map-rider',
-        html: '<div style="background:#0284c7; color:#fff; width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:17px; border:2.5px solid #fff; box-shadow:0 0 14px #38bdf8; animation:bounce 1s infinite alternate;"></div>',
-        iconSize: [34, 34]
-      });
-
-      if (liveMarkerInstance) {
-        liveTrackingMapInstance.removeLayer(liveMarkerInstance);
-      }
-      liveMarkerInstance = L.marker(shopLatLng, { icon: riderIcon }).addTo(liveTrackingMapInstance);
-
-      // Simulate live street movement
-      let stepIndex = 0;
-      const totalSteps = 60;
-      if (trackingIntervalTimer) clearInterval(trackingIntervalTimer);
-
-      trackingIntervalTimer = setInterval(() => {
-        stepIndex++;
-        const fraction = (stepIndex % totalSteps) / totalSteps;
-        const curLat = shopLatLng[0] + (customerLatLng[0] - shopLatLng[0]) * fraction + Math.sin(fraction * Math.PI * 3) * 0.0006;
-        const curLng = shopLatLng[1] + (customerLatLng[1] - shopLatLng[1]) * fraction + Math.cos(fraction * Math.PI * 2) * 0.0004;
-
-        if (liveMarkerInstance) {
-          liveMarkerInstance.setLatLng([curLat, curLng]);
-        }
-
-        const distKm = Math.max(0.1, (1.8 * (1 - fraction))).toFixed(2);
-        const secs = Math.max(5, Math.round(280 * (1 - fraction)));
-        const mins = Math.floor(secs / 60);
-        const remSecs = secs % 60;
-
-        const etaEl = document.getElementById("modalEtaCountdown");
-        const distEl = document.getElementById("modalDistRemaining");
-        const speedEl = document.getElementById("modalSpeedLive");
-
-        if (etaEl) etaEl.innerText = `0${mins}:${remSecs < 10 ? '0' : ''}${remSecs} MIN`;
-        if (distEl) distEl.innerText = `${distKm} km away`;
-        if (speedEl) speedEl.innerText = `Speed: ${Math.round(26 + Math.sin(fraction * 10) * 6)} km/h • EV Scooter`;
-      }, 1000);
-    }
-
-    function confirmDeliveryCompleted() {
-      const order = window.currentOrder || ordersData[0];
-      if (confirm(`Mark order ${order.id} as successfully delivered to customer doorstep?`)) {
-        order.status = "Delivered";
-        order.statusType = "delivered";
-        if (order.shiprocket) order.shiprocket.status = "delivered";
-        renderTable();
-        renderDetailPanel();
-        closeLiveTrackingModal();
-        showToast("✓ Order marked as Delivered! Customer notified via SMS & WhatsApp.");
-      }
-    }
-
     window.addEventListener("DOMContentLoaded", () => {
       renderTable();
       renderDetailPanel();
+      loadShiprocketCapabilities();
     });
   </script>
   <!-- Offline Sale Modal -->
@@ -1933,85 +1741,6 @@
       showToast(`✓ Offline sale of ₹${totalSale.toLocaleString('en-IN')} recorded for ${cust}!`);
     }
   </script>
-
-  <!-- =========================================================================
-       LIVE SWIGGY / ZOMATO STYLE SECOND-BY-SECOND GPS RIDER TRACKING MODAL
-       ========================================================================= -->
-  <div id="liveTrackingModal" style="display:none; position:fixed; inset:0; z-index:99999; background:rgba(10,13,20,0.88); backdrop-filter:blur(10px); align-items:center; justify-content:center; padding:16px;">
-    <div style="position:relative; width:100%; max-width:680px; max-height:92vh; background:#0f172a; border:1px solid rgba(255,255,255,0.15); border-radius:20px; box-shadow:0 25px 60px rgba(0,0,0,0.7); overflow:hidden; display:flex; flex-direction:column;">
-      
-      <!-- Modal Top Bar -->
-      <div style="padding:14px 18px; background:rgba(30,41,59,0.9); border-bottom:1px solid rgba(255,255,255,0.1); display:flex; align-items:center; justify-content:space-between;">
-        <div style="display:flex; align-items:center; gap:10px;">
-          <div style="width:10px; height:10px; border-radius:50%; background:#10b981; box-shadow:0 0 10px #10b981; animation:pulse 1.5s infinite;"></div>
-          <div>
-            <div style="font-size:13px; font-weight:800; color:#f8fafc; letter-spacing:0.5px;">LIVE GPS RIDER TRACKING</div>
-            <div id="trackModalSubhead" style="font-size:10px; color:#94a3b8;">Updating second-by-second • Swiggy / Zomato Real-Time Telemetry</div>
-          </div>
-        </div>
-        <button onclick="closeLiveTrackingModal()" style="border:none; background:rgba(255,255,255,0.1); color:#fff; width:30px; height:30px; border-radius:50%; font-size:14px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center;">✓•</button>
-      </div>
-
-      <!-- ETA Banner -->
-      <div style="background:linear-gradient(135deg, #10b981, #059669); padding:10px 18px; color:#fff; display:flex; align-items:center; justify-content:space-between;">
-        <div>
-          <div style="font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.5px; opacity:0.9;">DOORSTEP ARRIVAL IN</div>
-          <div id="modalEtaCountdown" style="font-size:24px; font-weight:900; font-family:monospace; line-height:1.1;">03:48 MIN</div>
-        </div>
-        <div style="text-align:right;">
-          <div id="modalDistRemaining" style="font-size:13px; font-weight:800;">1.2 km away</div>
-          <div id="modalSpeedLive" style="font-size:10px; opacity:0.9;">Speed: 28 km/h • EV Scooter</div>
-        </div>
-      </div>
-
-      <!-- Leaflet Interactive Map Container -->
-      <div style="position:relative; width:100%; height:280px; background:#1e293b;">
-        <div id="liveTrackingMap" style="width:100%; height:100%;"></div>
-        
-        <!-- Overlay Badges on Map -->
-        <div style="position:absolute; top:12px; left:12px; z-index:1000; background:rgba(15,23,42,0.9); backdrop-filter:blur(6px); border:1px solid rgba(255,255,255,0.15); border-radius:10px; padding:6px 12px; display:flex; align-items:center; gap:8px;">
-          <span style="font-size:14px;"></span>
-          <span id="mapRiderPill" style="font-size:11px; font-weight:800; color:#38bdf8;">Rider moving on 100ft Indiranagar Road</span>
-        </div>
-
-        <div style="position:absolute; bottom:12px; right:12px; z-index:1000; background:rgba(15,23,42,0.9); border:1px solid rgba(255,255,255,0.15); border-radius:10px; padding:6px 12px; color:#fbbf24; font-size:11px; font-weight:800;">
-          <span>OTP for Delivery: </span><span id="modalHandoffOtp" style="color:#4ade80; font-family:monospace; font-size:14px; font-weight:900;">4892</span>
-        </div>
-      </div>
-
-      <!-- Rider Profile & Action Bar -->
-      <div style="padding:14px 18px; background:#0f172a; border-top:1px solid rgba(255,255,255,0.1);">
-        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
-          <div style="display:flex; align-items:center; gap:10px;">
-            <div style="width:40px; height:40px; border-radius:50%; background:#10b981; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:16px;">
-              
-            </div>
-            <div>
-              <div id="modalRiderName" style="font-size:14px; font-weight:800; color:#f8fafc;">Ramesh Kumar (Store Owner / Self-Delivery)</div>
-              <div id="modalRiderSub" style="font-size:11px; color:#94a3b8;">Ather 450X EV • 4.9 ★ Rating</div>
-            </div>
-          </div>
-          <div style="display:flex; gap:8px;">
-            <a id="modalCallBtn" href="tel:+919820144102" style="padding:8px 12px; background:#10b981; color:#fff; border-radius:8px; font-size:11px; font-weight:800; text-decoration:none; display:flex; align-items:center; gap:4px;">
-              <span></span> <span>Call</span>
-            </a>
-            <a id="modalWaBtn" href="https://wa.me/919820144102" target="_blank" style="padding:8px 12px; background:#25d366; color:#fff; border-radius:8px; font-size:11px; font-weight:800; text-decoration:none; display:flex; align-items:center; gap:4px;">
-              <span></span> <span>WhatsApp</span>
-            </a>
-          </div>
-        </div>
-
-        <div style="display:flex; align-items:center; justify-content:space-between; padding-top:10px; border-top:1px solid rgba(255,255,255,0.08);">
-          <div id="modalEarningPill" style="font-size:11px; font-weight:800; color:#34d399; display:flex; align-items:center; gap:4px;">
-            <span>💰</span> <span>Store Earned: +₹49.00 Delivery Cash</span>
-          </div>
-          <button type="button" onclick="confirmDeliveryCompleted()" style="padding:8px 16px; background:linear-gradient(135deg, #3b82f6, #2563eb); color:#fff; border:none; border-radius:8px; font-size:12px; font-weight:800; cursor:pointer;">
-            ✓ Mark Delivered
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
 
   <script>
     (() => {
