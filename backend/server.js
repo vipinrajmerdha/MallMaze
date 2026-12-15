@@ -2732,36 +2732,47 @@ const routes = {
     if (gate.error) return send(res, gate.status, { error: gate.error });
     const auth = gate.user;
     const body = await readBody(req);
-    const draftId = String(body.draft_id || "");
-    if (!/^store-[a-zA-Z0-9-]{8,80}$/.test(draftId)) return send(res, 400, { error: "Request a fresh bank verification code before submitting the store." });
-    const bankErrors = validateBankDetails(extractBankFromBody(body));
-    if (bankErrors.length) return send(res, 400, { error: bankErrors.join(". ") });
-    if (body.bank_terms_accepted !== true || body.razorpay_terms_accepted !== true) {
-      return send(res, 400, { error: "Confirm authority to use this bank account and acceptance of Razorpay Route terms before submitting." });
-    }
-    const bankFingerprint = payoutBankInputFingerprint(draftId, body);
-    const verified = verifyPayoutOtp(db, body.challenge_id, body.security_code, auth, draftId, "payout_bank_change", bankFingerprint);
-    if (!verified.ok) {
-      await writeDb(db);
-      return send(res, 400, { error: verified.error });
-    }
-    await writeDb(db);
+    const name = String(body.name || "").trim();
+    const category = String(body.category || "").trim();
+    const city = String(body.city || "").trim();
+    const state = String(body.state || "").trim();
+    const address = String(body.address || body.address_line || "").trim();
+    const postalCode = String(body.postal_code || "").trim();
+    const ownerName = String(body.owner_name || "").trim();
+    const phone = normalizePhoneValue(body.phone);
+    if (!name || name.length > 100) return send(res, 400, { error: "Enter a store name of 1–100 characters." });
+    if (!category || category.length > 80) return send(res, 400, { error: "Choose a store category." });
+    if (!city || city.length > 100 || !state || state.length > 100) return send(res, 400, { error: "Enter the store city and state." });
+    if (address.length < 10 || address.length > 300) return send(res, 400, { error: "Enter a complete store address (10–300 characters)." });
+    if (!/^[1-9][0-9]{5}$/.test(postalCode)) return send(res, 400, { error: "Enter a valid 6-digit PIN code." });
+    if (!ownerName || ownerName.length > 80) return send(res, 400, { error: "Enter the store owner name." });
+    if (!/^\+[1-9]\d{7,14}$/.test(phone)) return send(res, 400, { error: "Enter a valid owner phone number with country code." });
+
+    // Keep onboarding limited to store profile data. Payout bank details are
+    // collected later through the owner-only, OTP-protected payout flow.
     const store = normalizeStorePayload({
-      ...body,
-      id: draftId,
+      id: `store-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
+      name,
+      category,
+      city,
+      state,
+      address,
+      address_line: address,
+      postal_code: postalCode,
+      owner_name: ownerName,
+      phone,
+      verification_doc: String(body.verification_doc || "").trim().slice(0, 100),
       verification_status: "pending",
-      status: "pending"
+      status: "pending",
+      bank_verification_status: "pending",
+      payout_status: "pending",
+      payout_provider_status: "pending",
+      payout_mock: false
     });
     store.registration_source = "home_register_store";
     store.owner_user_id = auth?.sub || auth?.id || "";
-    store.owner_email = String(body.owner_email || body.email || auth?.email || "").trim().toLowerCase();
-    store.owner_phone = String(body.owner_phone || body.phone || auth?.phone || "").trim();
-    if (!store.name || store.name === "Local Store") return send(res, 400, { error: "Store name is required" });
-    try {
-      await provisionStoreBankAccount(store, body, auth);
-    } catch (error) {
-      return send(res, 400, { error: error.message || "Bank details are required for automated payouts" });
-    }
+    store.owner_email = String(auth?.email || "").trim().toLowerCase();
+    store.owner_phone = phone;
     const uid = auth?.sub || auth?.id || "";
     const owner = (db.users || []).find((u) => u.id === uid);
     if (owner && owner.role !== "admin") owner.role = "shop";
@@ -2769,10 +2780,8 @@ const routes = {
     await writeDb(db);
     send(res, 200, {
       ok: true,
-      message: store.payout_status === "active"
-        ? "Razorpay verified the payout bank account. The store is submitted for review; online checkout starts after store approval."
-        : "Store submitted. Razorpay bank verification is pending; online checkout stays disabled until both bank verification and store approval are complete.",
-      store: publicStore({ ...store, products: (db.products || []).filter((p) => p.store_id === store.id) }, { includeBank: true })
+      message: "Store profile submitted for review. You can open the POS now; online payouts stay paused until the owner completes bank verification and the store is approved.",
+      store: publicStore({ ...store, products: (db.products || []).filter((p) => p.store_id === store.id) })
     });
   },
   "POST /api/autoshelf/stores": async (req, res) => {
