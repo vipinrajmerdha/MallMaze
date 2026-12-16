@@ -3277,7 +3277,18 @@ function renderCart() {
         el('cart-quote-coupon').textContent = `− ${money(Number(totals.couponDiscountPaise || 0) / 100)}`;
         el('cart-quote-coupon-row').hidden = Number(totals.couponDiscountPaise || 0) <= 0;
         el('cart-quote-total').textContent = money(Number(totals.totalPaise || 0) / 100);
-        if (quoteStatus) quoteStatus.textContent = 'Exact total from current store prices. MallMaze will recheck it before payment.';
+        if (quote.checkout_ready === false) {
+          if (quoteStatus) quoteStatus.textContent = quote.checkout_error || 'Online checkout is unavailable until store payouts are set up.';
+          if (quoteButton) { quoteButton.disabled = true; quoteButton.textContent = 'Checkout unavailable'; }
+          return;
+        }
+        if (quoteStatus) {
+          quoteStatus.textContent = quote.test_mode
+            ? (quote.test_mode_no_transfers
+              ? 'Test Mode: payment is simulated. Store and delivery transfers are skipped until payout setup is complete.'
+              : 'Test Mode: payment is simulated; no real funds or fulfillment are started.')
+            : 'Exact total from current store prices. MallMaze will recheck it before payment.';
+        }
         if (quoteButton) { quoteButton.disabled = false; quoteButton.textContent = `Proceed to payment · ${money(Number(totals.totalPaise || 0) / 100)}`; }
       } catch (error) {
         if (container.dataset.cartQuoteToken !== quoteToken) return;

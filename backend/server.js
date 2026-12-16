@@ -1837,6 +1837,40 @@ function mergeById(...lists) {
   return Array.from(map.values());
 }
 
+function checkoutStoreRegistry(db, remote) {
+  const remoteData = remote?.data;
+  const useRemote = Boolean(remoteData && ((remoteData.stores || []).length || (remoteData.products || []).length));
+  const mock = useRemote ? { stores: [] } : readJson(MOCK_DATA_FILE, { stores: [] });
+  const stores = mergeById(mock.stores, remoteData?.stores, db.stores);
+  return filterPublicCatalog(stores, [], { verifiedOnly: true }).stores;
+}
+
+function validateCheckoutStoreIds(storeIds, stores) {
+  const knownIds = new Set((stores || []).map((store) => String(store.id || "")));
+  const missing = [...new Set((storeIds || []).map(String).filter(Boolean))].filter((id) => !knownIds.has(id));
+  return missing.length
+    ? { ok: false, error: `Unknown store in cart: ${missing.join(", ")}` }
+    : { ok: true };
+}
+
+function checkoutPayoutReadiness(db, storeIds, storeRegistry = []) {
+  const registeredIds = new Set((db.stores || []).map((store) => String(store.id || "")));
+  const catalogById = new Map((storeRegistry || []).map((store) => [String(store.id || ""), store]));
+  const missingSetup = [...new Set((storeIds || []).map(String).filter(Boolean))].filter((id) => !registeredIds.has(id));
+  if (missingSetup.length) {
+    const names = missingSetup.map((id) => catalogById.get(id)?.name || id);
+    return {
+      ok: false,
+      error: `Store payout setup is incomplete for ${names.join(", ")}. Complete the store's MallMaze payout setup before accepting live payments.`
+    };
+  }
+  return assertStoresPayoutReady(db, storeIds);
+}
+
+function isRazorpayTestMode() {
+  return /^rzp_test_/i.test(String(env.razorpayKeyId || "").trim());
+}
+
 function filterPublicCatalog(stores, products, options = {}) {
   const city = String(options.city || "").trim().toLowerCase();
   const verifiedOnly = options.verifiedOnly !== false;
@@ -3936,8 +3970,11 @@ const routes = {
     }
     if (!totals.totalPaise) return send(res, 400, { error: "Cart is empty." });
     const splits = computeStoreSplits(totals.lineItems, env.storeCommissionBps);
-    const payoutReady = assertStoresPayoutReady(db, splits.map((split) => split.store_id));
-    if (!payoutReady.ok) return send(res, 400, { error: payoutReady.error });
+    const storeIds = splits.map((split) => split.store_id);
+    const remote = await readSupabaseCatalog();
+    const storeRegistry = checkoutStoreRegistry(db, remote);
+    const storeCheck = validateCheckoutStoreIds(storeIds, storeRegistry);
+    if (!storeCheck.ok) return send(res, 400, { error: storeCheck.error });
     const commissionPaise = splits.reduce((sum, split) => sum + Number(split.commission_paise || 0), 0);
     if (totals.couponDiscountPaise > commissionPaise + totals.platformFeePaise) {
       return send(res, 400, { error: "This coupon exceeds the promotion amount MallMaze can fund for this cart." });
@@ -3945,10 +3982,20 @@ const routes = {
     const deliveryPartner = totals.deliveryFeePaise > 0
       ? (db.delivery_partners || []).find((partner) => partner.is_default === true && partner.payout_status === "active" && partner.bank_verification_status === "verified" && partner.payout_account_ref && !partner.payout_mock)
       : null;
-    if (totals.deliveryFeePaise > 0 && !deliveryPartner) {
-      return send(res, 400, { error: "Online delivery checkout is temporarily unavailable until MallMaze has a verified delivery partner payout account. Please choose store pickup or try again later." });
-    }
-    send(res, 200, { ok: true, totals, items: totals.lineItems });
+    const payoutReadiness = checkoutPayoutReadiness(db, storeIds, storeRegistry);
+    const payoutError = payoutReadiness.ok && totals.deliveryFeePaise > 0 && !deliveryPartner
+      ? "Online delivery checkout is temporarily unavailable until MallMaze has a verified delivery partner payout account. Please choose store pickup or try again later."
+      : payoutReadiness.error || "";
+    const testModeNoTransfers = isRazorpayTestMode() && Boolean(payoutError);
+    send(res, 200, {
+      ok: true,
+      totals,
+      items: totals.lineItems,
+      checkout_ready: !payoutError || isRazorpayTestMode(),
+      checkout_error: !isRazorpayTestMode() ? payoutError : "",
+      test_mode: isRazorpayTestMode(),
+      test_mode_no_transfers: testModeNoTransfers
+    });
   },
   "POST /api/payments/razorpay/order": async (req, res) => {
     const db = await readDb();
@@ -3972,28 +4019,35 @@ const routes = {
     if (!totals.totalPaise) return send(res, 400, { error: "Cart is empty" });
     const splits = computeStoreSplits(totals.lineItems, env.storeCommissionBps);
     if (!splits.length) return send(res, 400, { error: "Each cart item must belong to a store for automated payouts" });
+    const storeIds = splits.map((split) => split.store_id);
+    const remote = await readSupabaseCatalog();
+    const storeRegistry = checkoutStoreRegistry(db, remote);
+    const storeCheck = validateCheckoutStoreIds(storeIds, storeRegistry);
+    if (!storeCheck.ok) return send(res, 400, { error: storeCheck.error });
     const commissionPaise = splits.reduce((sum, split) => sum + Number(split.commission_paise || 0), 0);
     if (totals.couponDiscountPaise > commissionPaise + totals.platformFeePaise) {
       return send(res, 400, { error: "This coupon exceeds the promotion amount MallMaze can fund for this cart." });
     }
-    const payoutReady = assertStoresPayoutReady(db, splits.map((s) => s.store_id));
-    if (!payoutReady.ok) return send(res, 400, { error: payoutReady.error });
-    const storeById = new Map((db.stores || []).map((s) => [String(s.id), s]));
     const deliveryPartner = totals.deliveryFeePaise > 0
       ? (db.delivery_partners || []).find((partner) => partner.is_default === true && partner.payout_status === "active" && partner.bank_verification_status === "verified" && partner.payout_account_ref && !partner.payout_mock)
       : null;
-    if (totals.deliveryFeePaise > 0 && !deliveryPartner) {
-      return send(res, 400, { error: "Online delivery checkout is temporarily unavailable until MallMaze has a verified delivery partner payout account. Please choose store pickup or try again later." });
-    }
+    const payoutReadiness = checkoutPayoutReadiness(db, storeIds, storeRegistry);
+    const payoutError = payoutReadiness.ok && totals.deliveryFeePaise > 0 && !deliveryPartner
+      ? "Online delivery checkout is temporarily unavailable until MallMaze has a verified delivery partner payout account. Please choose store pickup or try again later."
+      : payoutReadiness.error || "";
+    const testMode = isRazorpayTestMode();
+    if (payoutError && !testMode) return send(res, 400, { error: payoutError });
+    const testModeNoTransfers = testMode && Boolean(payoutError);
+    const storeById = new Map((db.stores || []).map((store) => [String(store.id), store]));
     const holdHours = Number(env.payoutHoldHours || 0);
     const holdUntil = holdHours > 0 ? Math.floor(Date.now() / 1000) + holdHours * 3600 : 0;
-    const storeTransfers = buildOrderTransfers(splits, storeById, holdUntil).map((t) => ({
+    const storeTransfers = (testModeNoTransfers ? [] : buildOrderTransfers(splits, storeById, holdUntil)).map((t) => ({
       ...t,
       notes: { ...t.notes, recipient_type: "store", order_id: "", app_customer_id: auth.sub }
     }));
     const appOrderId = `ORD-${Date.now()}`;
     const receipt = appOrderId.slice(0, 40);
-    const deliveryTransfer = buildDeliveryPartnerTransfer(deliveryPartner, totals.deliveryFeePaise, holdUntil);
+    const deliveryTransfer = testModeNoTransfers ? null : buildDeliveryPartnerTransfer(deliveryPartner, totals.deliveryFeePaise, holdUntil);
     const transfers = [...storeTransfers, ...(deliveryTransfer ? [deliveryTransfer] : [])].map((transfer) => ({
       ...transfer,
       notes: { ...transfer.notes, order_id: appOrderId, app_customer_id: auth.sub }
@@ -4011,9 +4065,10 @@ const routes = {
       mallmaze_retained_before_tax_paise: commissionPaise + totals.platformFeePaise,
       mallmaze_retained_after_promo_paise: commissionPaise + totals.platformFeePaise - totals.couponDiscountPaise,
       total_transfer_paise: transferTotalPaise,
+      payout_mode: testModeNoTransfers ? "test_no_transfers" : (testMode ? "razorpay_route_test" : "razorpay_route"),
       unreconciled_paise: totals.totalPaise - transferTotalPaise - commissionPaise - totals.platformFeePaise - totals.taxPaise + totals.couponDiscountPaise
     };
-    if (allocation.unreconciled_paise !== 0) return send(res, 400, { error: "Order totals do not balance with the payout allocation. Please contact support." });
+    if (!testModeNoTransfers && allocation.unreconciled_paise !== 0) return send(res, 400, { error: "Order totals do not balance with the payout allocation. Please contact support." });
     let razorpayOrder;
     try {
       razorpayOrder = await createRazorpayOrder({
@@ -4040,6 +4095,8 @@ const routes = {
       payout_splits: splits,
       payout_transfers: transfers,
       payout_allocation: allocation,
+      payout_mode: allocation.payout_mode,
+      payment_environment: testMode ? "test" : "live",
       delivery_partner_id: deliveryPartner?.id || "",
       delivery: orderType === "reserve" ? null : (body.delivery || null),
       pickup: body.pickup || null,
@@ -4063,7 +4120,8 @@ const routes = {
         razorpay_order_id: order.razorpay_order_id,
         amount: totals.totalPaise,
         currency: "INR",
-        totals
+        totals,
+        payout_mode: order.payout_mode
       },
       delivery: deliveryJob
     });

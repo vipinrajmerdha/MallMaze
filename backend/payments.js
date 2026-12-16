@@ -46,13 +46,14 @@ function markOrderPaid(order, db, paymentId) {
   order.payment_status = paymentId?.startsWith("pay_mock_") ? "mock_paid" : "paid";
   order.razorpay_payment_id = paymentId || order.razorpay_payment_id || "";
   order.paid_at = new Date().toISOString();
-  decrementStock(db, order.items || order.totals?.lineItems || []);
+  const testPayment = String(order.payment_environment || "").toLowerCase() === "test";
+  if (!testPayment) decrementStock(db, order.items || order.totals?.lineItems || []);
   let delivery = null;
-  if (orderType !== "reserve" && !(db.delivery_jobs || []).some((j) => j.order_id === order.id)) {
+  if (!testPayment && orderType !== "reserve" && !(db.delivery_jobs || []).some((j) => j.order_id === order.id)) {
     delivery = deliveryPlanForOrder(order);
     db.delivery_jobs = [delivery, ...(db.delivery_jobs || [])];
   }
-  if (Array.isArray(order.payout_splits) && order.payout_splits.length) {
+  if (order.payout_mode !== "test_no_transfers" && Array.isArray(order.payout_splits) && order.payout_splits.length) {
     recordStorePayouts(db, order, order.payout_splits, {
       mock: paymentId?.startsWith("pay_mock_"),
       transfers: order.payout_transfers || []
