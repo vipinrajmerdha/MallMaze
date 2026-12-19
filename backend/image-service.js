@@ -239,6 +239,377 @@ class RemoveBgProvider extends ImageProcessingProvider {
   }
 }
 
+const PROVIDER_RESPONSE_LIMIT = 18 * 1024 * 1024
+
+function providerRequestError(statusCode, providerName) {
+  const error = new Error(`${providerName} image request failed`)
+  error.status = statusCode === 429 ? 429 : 502
+  return error
+}
+
+function postJsonHttps(url, headers, payload, timeoutMs = 60000) {
+  const body = Buffer.from(JSON.stringify(payload))
+  return new Promise((resolve, reject) => {
+    const req = https.request(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Length": body.length,
+        Accept: "application/json",
+        ...headers
+      },
+      timeout: timeoutMs
+    }, (res) => {
+      const chunks = []
+      let bytes = 0
+      res.on("data", (chunk) => {
+        bytes += chunk.length
+        if (bytes > PROVIDER_RESPONSE_LIMIT) {
+          req.destroy(new Error("Image provider response is too large"))
+          return
+        }
+        chunks.push(chunk)
+      })
+      res.on("end", () => {
+        const response = Buffer.concat(chunks)
+        let data = null
+        try { data = JSON.parse(response.toString("utf8")) } catch {}
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          reject(providerRequestError(res.statusCode, "Image provider"))
+          return
+        }
+        if (!data || typeof data !== "object") {
+          reject(new Error("Image provider returned an invalid response"))
+          return
+        }
+        resolve(data)
+      })
+    })
+    req.on("error", reject)
+    req.on("timeout", () => {
+      req.destroy(new Error("Image provider request timed out. The original photo is unchanged."))
+    })
+    req.end(body)
+  })
+}
+
+function postMultipartHttps(url, apiKey, imageBuffer, mime, operations, timeoutMs = 60000) {
+  const boundary = "----MallMazeImageProvider" + crypto.randomBytes(12).toString("hex")
+  const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg"
+  const data = JSON.stringify(operations)
+  const body = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="product.${ext}"\r\nContent-Type: ${mime}\r\n\r\n`),
+    imageBuffer,
+    Buffer.from(`\r\n--${boundary}\r\nContent-Disposition: form-data; name="data"\r\nContent-Type: application/json\r\n\r\n${data}\r\n--${boundary}--\r\n`)
+  ])
+  return new Promise((resolve, reject) => {
+    const req = https.request(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": `multipart/form-data; boundary=${boundary}`,
+        "Content-Length": body.length,
+        Accept: "application/json"
+      },
+      timeout: timeoutMs
+    }, (res) => {
+      const chunks = []
+      let bytes = 0
+      res.on("data", (chunk) => {
+        bytes += chunk.length
+        if (bytes > PROVIDER_RESPONSE_LIMIT) {
+          req.destroy(new Error("Image provider response is too large"))
+          return
+        }
+        chunks.push(chunk)
+      })
+      res.on("end", () => {
+        let data = null
+        try { data = JSON.parse(Buffer.concat(chunks).toString("utf8")) } catch {}
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          reject(providerRequestError(res.statusCode, "Claid"))
+          return
+        }
+        if (!data || typeof data !== "object") {
+          reject(new Error("Claid returned an invalid image response"))
+          return
+        }
+        resolve(data)
+      })
+    })
+    req.on("error", reject)
+    req.on("timeout", () => req.destroy(new Error("Claid image request timed out. The original photo is unchanged.")))
+    req.end(body)
+  })
+}
+
+function isAllowedProviderHost(hostname, allowedDomains) {
+  const host = String(hostname || "").toLowerCase()
+  return allowedDomains.some((domain) => host === domain || host.endsWith(`.${domain}`))
+}
+
+function downloadProviderImage(imageUrl, allowedDomains, redirects = 0) {
+  let parsed
+  try { parsed = new URL(imageUrl) } catch { return Promise.reject(new Error("Image provider returned an invalid image URL")) }
+  if (parsed.protocol !== "https:" || !isAllowedProviderHost(parsed.hostname, allowedDomains) || redirects > 3) {
+    return Promise.reject(new Error("Image provider returned an unsafe image URL"))
+  }
+  return new Promise((resolve, reject) => {
+    const req = https.get(parsed, { headers: { Accept: "image/png,image/jpeg,image/webp" }, timeout: 30000 }, (res) => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode)) {
+        const location = res.headers.location
+        res.resume()
+        if (!location) return reject(new Error("Image provider returned an invalid redirect"))
+        const nextUrl = new URL(location, parsed).toString()
+        return resolve(downloadProviderImage(nextUrl, allowedDomains, redirects + 1))
+      }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        res.resume()
+        return reject(new Error("Could not download the enhanced image"))
+      }
+      const chunks = []
+      let bytes = 0
+      res.on("data", (chunk) => {
+        bytes += chunk.length
+        if (bytes > 10 * 1024 * 1024) {
+          req.destroy(new Error("Enhanced image exceeds the 10MB output limit"))
+          return
+        }
+        chunks.push(chunk)
+      })
+      res.on("end", () => {
+        const buffer = Buffer.concat(chunks)
+        try {
+          const image = validateImageBuffer(buffer, 10 * 1024 * 1024)
+          resolve({ buffer, mime: image.mime, ext: image.ext })
+        } catch (error) {
+          reject(new Error("Image provider returned an unsupported image"))
+        }
+      })
+    })
+    req.on("error", reject)
+    req.on("timeout", () => req.destroy(new Error("Enhanced image download timed out")))
+  })
+}
+
+function parseProviderDataUrl(value) {
+  const match = String(value || "").match(/^data:(image\/(?:png|jpeg|webp));base64,([a-z0-9+/=\r\n]+)$/i)
+  if (!match) return null
+  try {
+    const buffer = Buffer.from(match[2], "base64")
+    const image = validateImageBuffer(buffer, 10 * 1024 * 1024)
+    return { buffer, mime: image.mime, ext: image.ext }
+  } catch {
+    return null
+  }
+}
+
+function extractClaidOutputUrl(response) {
+  const root = response?.data || response
+  const output = Array.isArray(root?.output) ? root.output[0] : root?.output
+  const imageUrl = output?.tmp_url || output?.url || root?.tmp_url
+  if (!imageUrl) throw new Error("Claid did not return an enhanced image")
+  return String(imageUrl)
+}
+
+function productScene(style, scenePrompt = "") {
+  const solidBackgrounds = {
+    white: "#FFFFFF",
+    warm: "#F4EBDD",
+    dark: "#202633",
+    lavender: "#F1EDFA"
+  }
+  const prompts = {
+    lifestyle: "a clean, softly lit neutral product photography studio with warm stone surface and subtle depth",
+    home: "a pale oak table in a calm modern home, soft window daylight, neutral decor far behind the product",
+    beauty: "a pale travertine vanity, soft diffused daylight, muted cream and beige bathroom details in the distance",
+    fashion: "a minimal warm fashion studio with a soft beige backdrop and subtle fabric texture",
+    jewelry: "a refined warm ivory display surface with soft controlled highlights and no extra jewelry",
+    tech: "a clean light grey desk with a cool soft studio daylight and minimal modern workspace details",
+    food: "a warm stone counter with soft natural light and subtle ingredient accents far behind the product"
+  }
+  const color = solidBackgrounds[String(style)] || ""
+  if (color) return { color, prompt: "" }
+  if (style === "custom") {
+    const custom = String(scenePrompt || "").replace(/[<>\r\n]/g, " ").replace(/\s+/g, " ").trim().slice(0, 180)
+    if (custom.length < 8) {
+      const error = new Error("Describe a background scene using at least 8 characters")
+      error.status = 400
+      throw error
+    }
+    return { color: "", prompt: custom }
+  }
+  return { color: "", prompt: prompts[String(style)] || prompts.lifestyle }
+}
+
+function pixelcutPrompt(style, scenePrompt = "") {
+  const scene = productScene(style, scenePrompt)
+  const description = scene.color
+    ? `a seamless solid background in exact color ${scene.color}, clean studio lighting`
+    : scene.prompt
+  return `Create a realistic ecommerce product photo. Keep the supplied product as the exact foreground object: preserve its silhouette, materials, colors, packaging, text, labels, logos, and details. Change only the surrounding background to ${description}. Keep the whole product visible, centered, and unobstructed. Do not add objects, duplicate products, text, badges, or watermarks.`
+}
+
+class PixelcutProvider extends ImageProcessingProvider {
+  constructor(apiKey) {
+    super()
+    this.apiKey = apiKey
+  }
+
+  async call(endpoint, buffer, mime, payload) {
+    if (!this.apiKey) {
+      const error = new Error("Pixelcut is not configured")
+      error.code = "PIXELCUT_NOT_CONFIGURED"
+      error.status = 503
+      throw error
+    }
+    const imageData = `data:${mime};base64,${buffer.toString("base64")}`
+    const response = await postJsonHttps(`https://api.developer.pixelcut.ai/v1/${endpoint}`, {
+      "X-API-KEY": this.apiKey
+    }, { ...payload, image: imageData })
+    const directImage = parseProviderDataUrl(response.data)
+    if (directImage) return { ...directImage, status: "ready" }
+    if (response.result_url) {
+      const output = await downloadProviderImage(response.result_url, ["pixelcut.app"])
+      return { ...output, status: "ready" }
+    }
+    throw new Error("Pixelcut did not return an enhanced image")
+  }
+
+  async removeBackground(buffer, opts = {}) {
+    const image = validateImageBuffer(buffer)
+    const result = await this.call("remove-background", buffer, image.mime, {
+      format: "png",
+      crop: false,
+      margin: "10%",
+      shadow: { enabled: true, opacity: 0.3 }
+    })
+    return { ...result, provider: "pixelcut-background-removal" }
+  }
+
+  async enhanceImage(buffer, opts = {}) {
+    const image = validateImageBuffer(buffer)
+    const style = String(opts.style || "white")
+    const generated = await this.call("generate-background", buffer, image.mime, {
+      image_transform: { scale: 1, x_center: 0.5, y_center: 0.5 },
+      prompt: pixelcutPrompt(style, opts.scenePrompt),
+      negative_prompt: "changed product, changed label, changed logo, incorrect text, altered color, warped shape, cropped product, duplicate product, extra object, watermark"
+    })
+    const upscaleMode = String(opts.upscaleMode || "")
+    if (!upscaleMode) {
+      return { ...generated, status: "ready", provider: "pixelcut-ai-studio", upscaled: false }
+    }
+    const inputDimensions = getImageDimensions(generated.buffer)
+    const scale = upscaleMode === "ai.slow" ? 4 : 2
+    if (!inputDimensions?.width || !inputDimensions?.height || inputDimensions.width * scale > 6000 || inputDimensions.height * scale > 6000) {
+      const error = new Error("Pixelcut upscale supports an output no larger than 6000 x 6000 pixels")
+      error.status = 400
+      throw error
+    }
+    const upscaled = await this.call("upscale", generated.buffer, generated.mime, { scale })
+    return { ...upscaled, status: "ready", provider: "pixelcut-ai-studio", upscaled: true }
+  }
+}
+
+class ClaidProvider extends ImageProcessingProvider {
+  constructor(apiKey) {
+    super()
+    this.apiKey = apiKey
+  }
+
+  async edit(buffer, mime, operations) {
+    if (!this.apiKey) {
+      const error = new Error("Claid is not configured")
+      error.code = "CLAID_NOT_CONFIGURED"
+      error.status = 503
+      throw error
+    }
+    const response = await postMultipartHttps("https://api.claid.ai/v1/image/edit/upload", this.apiKey, buffer, mime, operations)
+    const resultUrl = extractClaidOutputUrl(response)
+    return { ...(await downloadProviderImage(resultUrl, ["dl.claid.ai", "storage.googleapis.com"])), tmpUrl: resultUrl }
+  }
+
+  async createScene(imageUrl, scene, output = {}) {
+    const response = await postJsonHttps("https://api.claid.ai/v1/scene/create", {
+      Authorization: `Bearer ${this.apiKey}`
+    }, {
+      object: { image_url: imageUrl, placement_type: "original", scale: 0.8, position: { x: 0.5, y: 0.5 } },
+      scene: { ...scene },
+      output: { number_of_images: 1, format: "webp", ...output }
+    })
+    return downloadProviderImage(extractClaidOutputUrl(response), ["dl.claid.ai", "storage.googleapis.com"])
+  }
+
+  async removeBackground(buffer, opts = {}) {
+    const image = validateImageBuffer(buffer)
+    const result = await this.edit(stripGpsExif(buffer), image.mime, {
+      operations: {
+        background: { remove: { category: "products" }, color: "transparent" }
+      },
+      output: { format: { type: "png", quality: 92 } }
+    })
+    return { ...result, status: "ready", provider: "claid-background-removal" }
+  }
+
+  async enhanceImage(buffer, opts = {}) {
+    const image = validateImageBuffer(buffer)
+    const background = productScene(String(opts.style || "white"), opts.scenePrompt)
+    const upscaleMode = String(opts.upscaleMode || "")
+    const inputDimensions = getImageDimensions(buffer)
+    const scaleFactor = upscaleMode === "ai.slow" ? 4 : upscaleMode ? 2 : 1
+    if (scaleFactor > 1 && (!inputDimensions?.width || !inputDimensions?.height || inputDimensions.width * scaleFactor > 6000 || inputDimensions.height * scaleFactor > 6000)) {
+      const error = new Error("Claid upscale supports an output no larger than 6000 x 6000 pixels")
+      error.status = 400
+      throw error
+    }
+
+    const operations = {
+      background: { remove: { category: "products" }, color: "transparent" },
+      adjustments: { hdr: 20, sharpness: 10 },
+      ...(scaleFactor > 1 ? {
+        restorations: { upscale: upscaleMode === "ai.slow" ? "smart_enhance" : "smart_resize" },
+        resizing: { width: `${scaleFactor * 100}%`, height: `${scaleFactor * 100}%`, fit: "bounds" }
+      } : {})
+    }
+    let finalImage
+    if (background.prompt || opts.shadow !== "none") {
+      const cutout = await this.edit(stripGpsExif(buffer), image.mime, {
+        operations,
+        output: { format: { type: "png", quality: 92 } }
+      })
+      if (background.prompt) {
+      const outputFormat = opts.framing === "portrait" ? "4:5" : "1:1"
+        finalImage = await this.createScene(cutout.tmpUrl, {
+        model: "v2",
+        view: opts.subjectPose === "flatlay" ? "top" : "front",
+        prompt: `${background.prompt}. Product photography background only. Preserve the exact product design, colors, labels, and logo. Keep the entire product visible and do not add text, duplicate products, or props touching the product.`,
+        negative_prompt: "text, watermark, duplicate product, altered packaging, changed label, changed logo, cropped product",
+        aspect_ratio: outputFormat,
+        preference: "optimal"
+      })
+      } else {
+        finalImage = await this.createScene(cutout.tmpUrl, {
+        effect: "shadows",
+        view: opts.subjectPose === "flatlay" ? "top" : "front",
+        color: background.color || "#FFFFFF"
+      })
+      }
+    } else {
+      finalImage = await this.edit(stripGpsExif(buffer), image.mime, {
+        operations: { ...operations, background: { remove: { category: "products" }, color: background.color || "#FFFFFF" } },
+        output: { format: { type: "webp", quality: 90 } }
+      })
+    }
+
+    return {
+      ...finalImage,
+      status: "ready",
+      provider: "claid-ai-studio",
+      upscaled: scaleFactor > 1
+    }
+  }
+}
+
 /**
  * Photoroom AI Image Editing provider for product-safe studio photos.
  * Sandbox keys are supported and return watermarked results.
@@ -419,12 +790,26 @@ class ImageService {
     this.backgroundRemovalConfigured = Boolean(apiKey)
     const photoRoomApiKey = process.env.PHOTOROOM_API_KEY || ""
     this.photoRoomProvider = photoRoomApiKey ? new PhotoRoomProvider(photoRoomApiKey) : null
+    const claidApiKey = process.env.CLAID_API_KEY || ""
+    this.claidProvider = claidApiKey ? new ClaidProvider(claidApiKey) : null
+    const pixelcutApiKey = process.env.PIXELCUT_API_KEY || ""
+    this.pixelcutProvider = pixelcutApiKey ? new PixelcutProvider(pixelcutApiKey) : null
+  }
+
+  availableProviders() {
+    return {
+      photoroom: Boolean(this.photoRoomProvider),
+      claid: Boolean(this.claidProvider),
+      pixelcut: Boolean(this.pixelcutProvider),
+      removebg: this.backgroundRemovalConfigured
+    }
   }
 
   async processProductImage(buffer, {
     removeBg = false,
     enhance = false,
     aiStudio = false,
+    provider = "photoroom",
     style = "white",
     scenePrompt = "",
     lighting = "natural",
@@ -448,13 +833,31 @@ class ImageService {
 
     // 3. Optional Background Removal
     if (removeBg) {
-      if (!this.backgroundRemovalConfigured) {
+      let bgResult
+      if (provider === "pixelcut") {
+        if (!this.pixelcutProvider) {
+          const error = new Error("Pixelcut is not configured")
+          error.code = "PIXELCUT_NOT_CONFIGURED"
+          error.status = 503
+          throw error
+        }
+        bgResult = await this.pixelcutProvider.removeBackground(processedBuf, { backdrop, mime: validated.mime })
+      } else if (provider === "claid") {
+        if (!this.claidProvider) {
+          const error = new Error("Claid is not configured")
+          error.code = "CLAID_NOT_CONFIGURED"
+          error.status = 503
+          throw error
+        }
+        bgResult = await this.claidProvider.removeBackground(processedBuf, { backdrop, mime: validated.mime })
+      } else if (!this.backgroundRemovalConfigured) {
         const error = new Error("AI background removal is not configured on this server")
         error.code = "IMAGE_AI_NOT_CONFIGURED"
         error.status = 503
         throw error
+      } else {
+        bgResult = await this.bgProvider.removeBackground(processedBuf, { backdrop, mime: validated.mime })
       }
-      const bgResult = await this.bgProvider.removeBackground(processedBuf, { backdrop, mime: validated.mime })
       processedBuf = bgResult.buffer
       processedMime = bgResult.mime
       processedExt = bgResult.ext
@@ -464,14 +867,26 @@ class ImageService {
     // Keep the product as the reference subject while editing its background,
     // color-safe lighting, AI shadow, and optional detail upscale in one call.
     let sandbox = false
+    let didUpscale = false
     if (aiStudio) {
-      if (!this.photoRoomProvider) {
+      let selectedProvider = String(provider || "photoroom")
+      if (!new Set(["photoroom", "claid", "pixelcut"]).has(selectedProvider)) {
+        const error = new Error("Choose a supported product photo provider")
+        error.status = 400
+        throw error
+      }
+      let providerInstance = selectedProvider === "claid" ? this.claidProvider
+        : selectedProvider === "pixelcut" ? this.pixelcutProvider
+          : this.photoRoomProvider
+      if (!providerInstance) {
         const error = new Error("AI product photo enhancement is not configured")
-        error.code = "PHOTOROOM_NOT_CONFIGURED"
+        error.code = selectedProvider === "claid" ? "CLAID_NOT_CONFIGURED"
+          : selectedProvider === "pixelcut" ? "PIXELCUT_NOT_CONFIGURED"
+            : "PHOTOROOM_NOT_CONFIGURED"
         error.status = 503
         throw error
       }
-      const studioResult = await this.photoRoomProvider.enhanceImage(processedBuf, {
+      const studioResult = await providerInstance.enhanceImage(processedBuf, {
         mime: processedMime,
         style,
         scenePrompt,
@@ -489,6 +904,7 @@ class ImageService {
       processedExt = studioResult.ext
       providerName = studioResult.provider
       sandbox = studioResult.sandbox
+      didUpscale = Boolean(studioResult.upscaled)
     }
 
     // 4. Optional Enhancement
@@ -504,7 +920,7 @@ class ImageService {
       bytes: processedBuf.length,
       provider: providerName,
       sandbox,
-      upscaled: Boolean(aiStudio && upscaleMode),
+      upscaled: didUpscale,
       status: "ready"
     }
   }
@@ -519,5 +935,7 @@ module.exports = {
   stripGpsExif,
   LocalProcessor,
   RemoveBgProvider,
-  PhotoRoomProvider
+  PhotoRoomProvider,
+  ClaidProvider,
+  PixelcutProvider
 }

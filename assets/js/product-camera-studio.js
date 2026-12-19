@@ -68,6 +68,7 @@
       this.enhanceApplied = false;
       this.bgRemoved = false;
       this.objectUrls = new Set();
+      this.imageProviderAvailability = null;
 
       this.initModalDom();
       if (this.options.containerId) {
@@ -186,13 +187,14 @@
                 <div id="pcsQualityWarning" class="pcs-quality-warning" style="display:none;"></div>
 
                 <!-- Product photo adjustments -->
-                <p class="pcs-studio-note">AI Studio sends this photo to Photoroom. The optional 4x upscaler is a preview feature for small images and runs in the same request. Sandbox results are free but watermarked; production API use may be billed.</p>
+                <p class="pcs-studio-note">Your photo is sent to the selected provider only when you request a preview. Provider requests may use paid credits; review the result before saving.</p>
                 <section class="pcs-ai-studio-card" aria-label="AI Product Studio">
                   <div class="pcs-ai-studio-heading">
                     <div class="pcs-ai-studio-copy"><strong>${ICONS.sparkles} AI Product Studio</strong><span>Build a polished listing image while keeping the product as the subject.</span></div>
                     <span class="pcs-ai-request-badge">One preview per click</span>
                   </div>
                   <div class="pcs-ai-studio-controls">
+                    <label class="pcs-ai-style-label" for="pcsAiProvider"><span>Enhancement provider</span><select id="pcsAiProvider"><option value="photoroom">Photoroom · Product Studio</option><option value="claid">Claid · Catalog Enhance</option><option value="pixelcut">Pixelcut · Product Scenes</option></select></label>
                     <label class="pcs-ai-style-label pcs-ai-scene-choice" for="pcsAiPhotoStyle"><span>Background / scene</span><select id="pcsAiPhotoStyle"><option value="white">Marketplace white</option><option value="warm">Warm cream</option><option value="dark">Dark slate</option><option value="lavender">Soft lavender</option><option value="home">Home & living</option><option value="beauty">Beauty & skincare</option><option value="fashion">Fashion studio</option><option value="jewelry">Jewelry studio</option><option value="tech">Tech desk</option><option value="food">Food tabletop</option><option value="custom">Describe a scene</option></select></label>
                     <label class="pcs-ai-style-label" for="pcsAiLighting"><span>Product lighting</span><select id="pcsAiLighting"><option value="natural">Keep product colors</option><option value="studio">Brighter studio relight</option></select></label>
                     <label class="pcs-ai-style-label" for="pcsAiShadow"><span>Shadow on solid backgrounds</span><select id="pcsAiShadow"><option value="natural">Natural</option><option value="soft">Soft and subtle</option><option value="crisp">Crisp</option><option value="none">No added shadow</option></select></label>
@@ -210,6 +212,7 @@
                   </details>
                   <label class="pcs-ai-scene-prompt" id="pcsAiCustomSceneWrap" for="pcsAiCustomScene" hidden><span>Describe only the background</span><input id="pcsAiCustomScene" type="text" maxlength="180" autocomplete="off" placeholder="Example: pale stone surface beside a sunlit window" /><small>Keep the product clear; the AI changes the scene around it.</small></label>
                   <p class="pcs-ai-studio-hint" id="pcsAiStudioHint" aria-live="polite">AI scene backgrounds include their own natural shadows. Compare the result with your original before publishing.</p>
+                  <p class="pcs-ai-studio-hint" id="pcsAiProviderStatus" aria-live="polite">Checking configured image providers…</p>
                   <button type="button" class="pcs-btn-ai-studio" id="pcsBtnAiStudio">Generate one AI preview</button>
                 </section>
                 <div class="pcs-tool-row">
@@ -318,6 +321,8 @@
       if (btnToolRemoveBg) btnToolRemoveBg.onclick = () => this.applyCleanBackground();
       if (btnToolCenter) btnToolCenter.onclick = () => this.applyAutoCenter();
       if (btnAiStudio) btnAiStudio.onclick = () => this.applyAiStudio();
+      const aiProviderSelect = document.getElementById('pcsAiProvider');
+      if (aiProviderSelect) aiProviderSelect.onchange = () => this.syncAiStudioControls();
       const aiStyleSelect = document.getElementById('pcsAiPhotoStyle');
       if (aiStyleSelect) aiStyleSelect.onchange = () => this.syncAiStudioControls();
       const aiLightingSelect = document.getElementById('pcsAiLighting');
@@ -327,6 +332,7 @@
         if (control) control.onchange = () => this.syncAiStudioControls();
       });
       this.syncAiStudioControls();
+      this.loadAiProviderAvailability();
       if (compareSlider && compareBefore) compareSlider.oninput = () => {
         const remainder = 100 - Number(compareSlider.value || 50);
         compareBefore.style.clipPath = `inset(0 ${remainder}% 0 0)`;
@@ -728,7 +734,45 @@
       this.renderProcessedCanvas();
     }
 
+    async loadAiProviderAvailability() {
+      const status = document.getElementById('pcsAiProviderStatus');
+      const select = document.getElementById('pcsAiProvider');
+      if (!select || !window.MM_API?.imageProviders) {
+        if (status) status.textContent = 'Provider status is unavailable. Add provider keys in the Render service environment.';
+        return;
+      }
+      try {
+        const result = await window.MM_API.imageProviders();
+        const providers = result?.providers || {};
+        this.imageProviderAvailability = providers;
+        const names = {
+          photoroom: 'Photoroom · Product Studio',
+          claid: 'Claid · Catalog Enhance',
+          pixelcut: 'Pixelcut · Product Scenes'
+        };
+        Array.from(select.options).forEach((option) => {
+          const ready = Boolean(providers[option.value]);
+          option.disabled = !ready;
+          option.textContent = ready ? names[option.value] : `${names[option.value]} · API key needed`;
+        });
+        if (select.selectedOptions[0]?.disabled) {
+          const available = Array.from(select.options).find((option) => !option.disabled);
+          if (available) select.value = available.value;
+        }
+        const activeNames = Object.keys(names).filter((name) => providers[name]);
+        if (status) {
+          status.textContent = activeNames.length
+            ? `Ready: ${activeNames.map((name) => names[name].split(' · ')[0]).join(', ')}. API calls can incur provider charges.`
+            : 'No AI photo API key is configured. Add PHOTOROOM_API_KEY, CLAID_API_KEY, or PIXELCUT_API_KEY in Render.';
+        }
+        this.syncAiStudioControls();
+      } catch {
+        if (status) status.textContent = 'Could not check provider setup. The original photo stays unchanged until you request an enhancement.';
+      }
+    }
+
     syncAiStudioControls() {
+      const provider = document.getElementById('pcsAiProvider')?.value || 'photoroom';
       const style = document.getElementById('pcsAiPhotoStyle')?.value || 'white';
       const isScene = ['home', 'beauty', 'fashion', 'jewelry', 'tech', 'food', 'custom'].includes(style);
       const customScene = document.getElementById('pcsAiCustomSceneWrap');
@@ -740,40 +784,66 @@
       const width = Number(this.capturedDimensions?.width || 0);
       const height = Number(this.capturedDimensions?.height || 0);
       const pixelCount = width * height;
-      const fastAllowed = width > 0 && height > 0 && width <= 1000 && height <= 1000 && pixelCount <= 1000000;
-      const slowAllowed = width > 0 && height > 0 && width <= 512 && height <= 512 && pixelCount <= 262144;
+      let fastAllowed = width > 0 && height > 0 && width <= 1000 && height <= 1000 && pixelCount <= 1000000;
+      let slowAllowed = width > 0 && height > 0 && width <= 512 && height <= 512 && pixelCount <= 262144;
+      const fastScaleOption = upscale?.querySelector('option[value="fast"]');
+      const slowScaleOption = upscale?.querySelector('option[value="slow"]');
+      if (provider === 'pixelcut') {
+        fastAllowed = width >= 64 && height >= 64;
+        slowAllowed = fastAllowed;
+        if (fastScaleOption) fastScaleOption.textContent = 'AI upscale 2x';
+        if (slowScaleOption) slowScaleOption.textContent = 'AI upscale 4x';
+      } else if (provider === 'claid') {
+        fastAllowed = width > 0 && height > 0 && width <= 3000 && height <= 3000;
+        slowAllowed = width > 0 && height > 0 && width <= 1500 && height <= 1500;
+        if (fastScaleOption) fastScaleOption.textContent = 'AI upscale 2x · Smart Resize';
+        if (slowScaleOption) slowScaleOption.textContent = 'AI upscale 4x · Smart Enhance';
+      } else {
+        if (fastScaleOption) fastScaleOption.textContent = 'AI upscale 4x - fast (max 1000px)';
+        if (slowScaleOption) slowScaleOption.textContent = 'AI upscale 4x - quality (max 512px)';
+      }
       const hint = document.getElementById('pcsAiStudioHint');
       if (customScene) customScene.hidden = style !== 'custom';
-      if (shadow) shadow.disabled = isScene;
+      if (shadow) shadow.disabled = isScene || provider === 'pixelcut';
       const noShadow = shadow?.value === 'none';
-      if (shadowDetails) shadowDetails.classList.toggle('pcs-disabled-control', isScene || noShadow);
-      shadowControls.forEach((control) => { control.disabled = isScene || noShadow; });
+      if (shadowDetails) shadowDetails.classList.toggle('pcs-disabled-control', isScene || noShadow || provider === 'pixelcut');
+      shadowControls.forEach((control) => { control.disabled = isScene || noShadow || provider === 'pixelcut'; });
       if (upscale) {
-        const fastOption = upscale.querySelector('option[value="fast"]');
-        const slowOption = upscale.querySelector('option[value="slow"]');
+        const fastOption = fastScaleOption;
+        const slowOption = slowScaleOption;
         if (fastOption) fastOption.disabled = !fastAllowed;
         if (slowOption) slowOption.disabled = !slowAllowed;
         if ((upscale.value === 'fast' && !fastAllowed) || (upscale.value === 'slow' && !slowAllowed)) upscale.value = 'off';
       }
       const upscaleEnabled = ['fast', 'slow'].includes(upscale?.value);
       const framing = document.getElementById('pcsAiFraming');
-      if (framing) framing.disabled = upscaleEnabled;
+      if (provider === 'pixelcut' && framing?.value !== 'square') framing.value = 'square';
+      if (framing) framing.disabled = upscaleEnabled || provider === 'pixelcut';
       if (hint) {
         const lighting = document.getElementById('pcsAiLighting')?.value || 'natural';
-        const lightingNote = lighting === 'studio' ? ' Studio relighting can shift product colors; verify the exact shade.' : '';
+        const lightingNote = provider === 'claid'
+          ? ' Claid applies a light color and sharpness pass; inspect exact product color.'
+          : lighting === 'studio' && provider === 'photoroom'
+            ? ' Studio relighting can shift product colors; verify the exact shade.'
+            : '';
         const upscaleNote = upscaleEnabled
-          ? ' 4x AI upscaling reconstructs detail and keeps the source shape; inspect labels and logos before publishing.'
+          ? ` ${provider === 'pixelcut' ? (upscale.value === 'slow' ? '4x' : '2x') : provider === 'claid' ? (upscale.value === 'slow' ? '4x' : '2x') : '4x'} AI upscaling reconstructs detail; inspect labels and logos before publishing.`
           : !fastAllowed
-            ? ` 4x AI upscale is limited to source images up to 1000 x 1000 pixels; this image is ${width} x ${height}.`
+            ? ` AI upscale is unavailable for this image size (${width} x ${height}).`
             : !slowAllowed
-              ? ' AI quality upscale is limited to source images up to 512 x 512 pixels.'
+              ? ' The selected provider limits high-quality upscaling for this source image.'
               : '';
+        const providerNote = provider === 'claid'
+          ? ' Claid lifestyle scenes use a cutout followed by scene generation and may consume credits for both steps.'
+          : provider === 'pixelcut'
+            ? ' Pixelcut scene generation returns a square image; it includes its own lighting and shadow.'
+            : '';
         const baseHint = style === 'custom'
           ? 'Describe only the background. The product is isolated and kept as the foreground subject.' + lightingNote
           : isScene
             ? 'AI scene backgrounds include their own natural shadows. Compare the result with your original before publishing.' + lightingNote
             : 'Choose a shadow and framing for a clean catalog image. Product colors stay protected by default.' + lightingNote;
-        hint.textContent = baseHint + upscaleNote;
+        hint.textContent = baseHint + providerNote + upscaleNote;
       }
     }
 
@@ -787,6 +857,7 @@
       }
 
       const style = document.getElementById('pcsAiPhotoStyle')?.value || 'white';
+      const provider = document.getElementById('pcsAiProvider')?.value || 'photoroom';
       const scenePrompt = document.getElementById('pcsAiCustomScene')?.value?.trim() || '';
       const upscale = document.getElementById('pcsAiUpscale')?.value || 'off';
       const inputWidth = Number(this.capturedDimensions?.width || 0);
@@ -808,6 +879,7 @@
           store_id: this.options.storeId,
           data_url: this.capturedRawDataUrl,
           action: 'ai_studio',
+          provider,
           style,
           scene_prompt: scenePrompt,
           lighting: document.getElementById('pcsAiLighting')?.value || 'natural',
@@ -819,7 +891,7 @@
           scale: document.getElementById('pcsAiScale')?.value || 'balanced',
           upscale
         });
-        if (!result?.data_url || result.provider !== 'photoroom-ai-studio') {
+        if (!result?.data_url || !['photoroom-ai-studio', 'claid-ai-studio', 'pixelcut-ai-studio'].includes(result.provider)) {
           throw new Error('AI Product Studio did not return an enhanced image. Your original is unchanged.');
         }
         this.aiStudioDataUrl = result.data_url;
@@ -836,8 +908,9 @@
           probe.onerror = () => resolve(null);
           probe.src = result.data_url;
         });
+        const fallbackUpscaleFactor = provider === 'photoroom' ? 4 : upscale === 'slow' ? 4 : 2;
         this.currentDimensions = enhancedSize || (result.upscaled
-          ? { width: inputWidth * 4, height: inputHeight * 4 }
+          ? { width: inputWidth * fallbackUpscaleFactor, height: inputHeight * fallbackUpscaleFactor }
           : document.getElementById('pcsAiFraming')?.value === 'portrait'
             ? { width: 1200, height: 1500 }
             : { width: 1200, height: 1200 });
@@ -846,11 +919,11 @@
         if (beforeImg) beforeImg.src = this.capturedRawDataUrl;
         button?.classList.add('pcs-active');
         const compareBadge = document.querySelector('.pcs-compare-badge-right');
-        if (compareBadge) compareBadge.textContent = 'AI studio';
+        if (compareBadge) compareBadge.textContent = provider === 'claid' ? 'Claid AI' : provider === 'pixelcut' ? 'Pixelcut AI' : 'Photoroom AI';
         this.syncAiStudioControls();
         this.toast(result.sandbox
           ? `${result.upscaled ? '4x AI photo ready' : 'AI photo ready'}. Sandbox output has a watermark; compare it before publishing.`
-          : `${result.upscaled ? '4x AI photo ready' : 'AI photo ready'}. Check the product details before publishing.`);
+          : `${result.upscaled ? 'AI upscaled photo ready' : 'AI photo ready'} with ${provider === 'claid' ? 'Claid' : provider === 'pixelcut' ? 'Pixelcut' : 'Photoroom'}. Check the product details before publishing.`);
       } catch (error) {
         this.toast(error.message || 'AI photo enhancement failed. Your original is unchanged.');
       } finally {
@@ -888,12 +961,14 @@
       }
       this.toast('Removing the background. This can take a few seconds.');
       try {
+        const provider = document.getElementById('pcsAiProvider')?.value || 'photoroom';
         const result = await window.MM_API.processProductImage({
           store_id: this.options.storeId,
           data_url: this.capturedRawDataUrl,
-          remove_bg: true
+          remove_bg: true,
+          provider
         });
-        if (!result?.data_url || result.provider !== 'remove-bg') {
+        if (!result?.data_url || !['remove-bg', 'pixelcut-background-removal', 'claid-background-removal'].includes(result.provider)) {
           throw new Error('The configured image provider did not return a processed photo.');
         }
         this.backgroundRemovedDataUrl = result.data_url;

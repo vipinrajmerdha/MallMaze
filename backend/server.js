@@ -2280,6 +2280,9 @@ function formatDistLabel(distKm) {
 }
 
 const routes = {
+  "GET /api/images/providers": async (_req, res) => {
+    send(res, 200, { ok: true, providers: defaultImageService.availableProviders() });
+  },
   "GET /api/stores/nearby": async (_req, res, parsed) => {
     const db = await readDb();
     const q = parsed.searchParams;
@@ -4872,6 +4875,7 @@ const routes = {
       const processed = action === "ai_studio"
         ? await defaultImageService.processProductImage(parsed.buffer, {
             aiStudio: true,
+            provider: String(body.provider || "photoroom"),
             style: String(body.style || "white"),
             scenePrompt: String(body.scene_prompt || ""),
             lighting: String(body.lighting || "natural"),
@@ -4885,6 +4889,7 @@ const routes = {
           })
         : await defaultImageService.processProductImage(parsed.buffer, {
             removeBg: true,
+            provider: String(body.provider || "photoroom"),
             backdrop: "transparent"
           });
       const processedDataUrl = `data:${processed.mime};base64,${processed.buffer.toString("base64")}`;
@@ -4900,6 +4905,12 @@ const routes = {
     } catch (error) {
       if (error.code === "PHOTOROOM_NOT_CONFIGURED") {
         return send(res, error.status || 503, { error: "AI Product Studio is not connected. Add PHOTOROOM_API_KEY in the Render service environment." });
+      }
+      if (error.code === "CLAID_NOT_CONFIGURED") {
+        return send(res, error.status || 503, { error: "Claid is not connected. Add CLAID_API_KEY in the Render service environment." });
+      }
+      if (error.code === "PIXELCUT_NOT_CONFIGURED") {
+        return send(res, error.status || 503, { error: "Pixelcut is not connected. Add PIXELCUT_API_KEY in the Render service environment." });
       }
       if (error.code === "IMAGE_AI_NOT_CONFIGURED") {
         return send(res, error.status || 503, { error: "AI background removal is not configured. Add BACKGROUND_REMOVAL_API_KEY in the Render service environment." });
