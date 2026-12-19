@@ -31,6 +31,156 @@
     refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>'
   };
 
+  // Open model/runtime are loaded only when a store owner asks for a cutout.
+  // Inference stays in the browser; source photos are never uploaded to an AI API.
+  const PHOTO_AI_RUNTIME_VERSION = '1.23.2';
+  const PHOTO_AI_RUNTIME_URL = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${PHOTO_AI_RUNTIME_VERSION}/dist/ort.min.js`;
+  const PHOTO_AI_WASM_URL = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${PHOTO_AI_RUNTIME_VERSION}/dist/`;
+  const PHOTO_AI_MODEL_URL = 'https://huggingface.co/nfa04/u2netp-onnx/resolve/8e72726f035efc3d1918c96b020d536f2b69ba0c/u2netp.onnx';
+  const PHOTO_AI_MODEL_SHA256 = '309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8';
+  let photoAiRuntimePromise = null;
+  let photoAiSessionPromise = null;
+
+  function loadPhotoAiRuntime() {
+    if (window.ort) return Promise.resolve(window.ort);
+    if (photoAiRuntimePromise) return photoAiRuntimePromise;
+    photoAiRuntimePromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = PHOTO_AI_RUNTIME_URL;
+      script.async = true;
+      script.onload = () => window.ort
+        ? resolve(window.ort)
+        : reject(new Error('The open image runtime did not start. Check your connection and try again.'));
+      script.onerror = () => reject(new Error('Could not load the free image runtime. Check your connection and try again.'));
+      document.head.appendChild(script);
+    }).catch((error) => {
+      photoAiRuntimePromise = null;
+      throw error;
+    });
+    return photoAiRuntimePromise;
+  }
+
+  function loadPhotoAiSession(onProgress) {
+    if (photoAiSessionPromise) return photoAiSessionPromise;
+    photoAiSessionPromise = (async () => {
+      onProgress?.('Loading the free on-device image model…');
+      const ort = await loadPhotoAiRuntime();
+      ort.env.wasm.wasmPaths = PHOTO_AI_WASM_URL;
+      ort.env.wasm.numThreads = 1;
+      const cachedResponse = await fetch(PHOTO_AI_MODEL_URL, { cache: 'force-cache' });
+      if (!cachedResponse.ok) throw new Error('The free image model could not be downloaded. Try again when you are online.');
+      const model = await cachedResponse.arrayBuffer();
+      if (model.byteLength !== 4574861) throw new Error('The downloaded model has an unexpected size. No image was changed.');
+      if (!window.crypto?.subtle) throw new Error('Secure browser image processing is unavailable on this connection. Open MallMaze over HTTPS and try again.');
+      const digest = new Uint8Array(await window.crypto.subtle.digest('SHA-256', model));
+      const modelHash = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+      if (modelHash !== PHOTO_AI_MODEL_SHA256) throw new Error('The downloaded model did not pass its safety check. No image was changed.');
+      onProgress?.('Preparing the product cutout model…');
+      return ort.InferenceSession.create(model, {
+        executionProviders: ['wasm'],
+        graphOptimizationLevel: 'all'
+      });
+    })().catch((error) => {
+      photoAiSessionPromise = null;
+      throw error;
+    });
+    return photoAiSessionPromise;
+  }
+
+  function loadImage(dataUrl) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('This photo could not be opened. Choose a JPG, PNG, or WebP image.'));
+      image.src = dataUrl;
+    });
+  }
+
+  async function removePhotoBackgroundOnDevice(dataUrl, onProgress) {
+    const ort = await loadPhotoAiRuntime();
+    const session = await loadPhotoAiSession(onProgress);
+    const image = await loadImage(dataUrl);
+    const inputSize = 320;
+    const inputCanvas = document.createElement('canvas');
+    inputCanvas.width = inputSize;
+    inputCanvas.height = inputSize;
+    const inputContext = inputCanvas.getContext('2d', { willReadFrequently: true });
+    inputContext.drawImage(image, 0, 0, inputSize, inputSize);
+    const pixels = inputContext.getImageData(0, 0, inputSize, inputSize).data;
+    const tensorData = new Float32Array(3 * inputSize * inputSize);
+    const means = [0.485, 0.456, 0.406];
+    const deviations = [0.229, 0.224, 0.225];
+    const planeSize = inputSize * inputSize;
+    for (let i = 0; i < planeSize; i += 1) {
+      tensorData[i] = (pixels[i * 4] / 255 - means[0]) / deviations[0];
+      tensorData[planeSize + i] = (pixels[i * 4 + 1] / 255 - means[1]) / deviations[1];
+      tensorData[planeSize * 2 + i] = (pixels[i * 4 + 2] / 255 - means[2]) / deviations[2];
+    }
+
+    onProgress?.('Finding the product edges on this device…');
+    const inputName = session.inputNames[0];
+    const outputName = session.outputNames[0];
+    const result = await session.run({
+      [inputName]: new ort.Tensor('float32', tensorData, [1, 3, inputSize, inputSize])
+    });
+    const prediction = result[outputName]?.data;
+    if (!prediction || prediction.length !== planeSize) {
+      throw new Error('The model returned an unsupported mask. Your original photo is unchanged.');
+    }
+
+    let min = Infinity;
+    let max = -Infinity;
+    for (let i = 0; i < prediction.length; i += 1) {
+      if (prediction[i] < min) min = prediction[i];
+      if (prediction[i] > max) max = prediction[i];
+    }
+    const span = max - min;
+    if (!Number.isFinite(span) || span < 1e-7) {
+      throw new Error('The product edges were too unclear to isolate. Try a photo with stronger contrast.');
+    }
+
+    const maskCanvas = document.createElement('canvas');
+    maskCanvas.width = inputSize;
+    maskCanvas.height = inputSize;
+    const maskContext = maskCanvas.getContext('2d');
+    const maskPixels = maskContext.createImageData(inputSize, inputSize);
+    for (let i = 0; i < planeSize; i += 1) {
+      const value = Math.round(Math.max(0, Math.min(1, (prediction[i] - min) / span)) * 255);
+      const offset = i * 4;
+      maskPixels.data[offset] = 255;
+      maskPixels.data[offset + 1] = 255;
+      maskPixels.data[offset + 2] = 255;
+      maskPixels.data[offset + 3] = value;
+    }
+    maskContext.putImageData(maskPixels, 0, 0);
+
+    // Bound output canvas size so large camera images do not exhaust mobile memory.
+    const scale = Math.min(1, 2000 / Math.max(image.naturalWidth, image.naturalHeight));
+    const width = Math.max(1, Math.round(image.naturalWidth * scale));
+    const height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const output = document.createElement('canvas');
+    output.width = width;
+    output.height = height;
+    const context = output.getContext('2d', { willReadFrequently: true });
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(image, 0, 0, width, height);
+    const alphaCanvas = document.createElement('canvas');
+    alphaCanvas.width = width;
+    alphaCanvas.height = height;
+    const alphaContext = alphaCanvas.getContext('2d');
+    alphaContext.imageSmoothingEnabled = true;
+    alphaContext.imageSmoothingQuality = 'high';
+    alphaContext.filter = 'blur(0.45px)';
+    alphaContext.drawImage(maskCanvas, 0, 0, width, height);
+    alphaContext.filter = 'none';
+    context.globalCompositeOperation = 'destination-in';
+    context.drawImage(alphaCanvas, 0, 0);
+    context.globalCompositeOperation = 'source-over';
+    onProgress?.('Product cutout ready. Building your studio preview…');
+    return { dataUrl: output.toDataURL('image/png'), width, height };
+  }
+
   class ProductCameraStudio {
     constructor(options = {}) {
       this.options = Object.assign({
@@ -187,33 +337,19 @@
                 <div id="pcsQualityWarning" class="pcs-quality-warning" style="display:none;"></div>
 
                 <!-- Product photo adjustments -->
-                <p class="pcs-studio-note">Your photo is sent to the selected provider only when you request a preview. Provider requests may use paid credits; review the result before saving.</p>
+                <p class="pcs-studio-note">Free and on-device: AI processing stays in this browser. The photo is uploaded to MallMaze only when you choose Use Photo; no paid image API or credits are used.</p>
                 <section class="pcs-ai-studio-card" aria-label="AI Product Studio">
                   <div class="pcs-ai-studio-heading">
-                    <div class="pcs-ai-studio-copy"><strong>${ICONS.sparkles} AI Product Studio</strong><span>Build a polished listing image while keeping the product as the subject.</span></div>
-                    <span class="pcs-ai-request-badge">One preview per click</span>
+                    <div class="pcs-ai-studio-copy"><strong>${ICONS.sparkles} Free Product Photo Studio</strong><span>Cut out the product, set a catalog backdrop, and keep the product’s real pixels and colors.</span></div>
+                    <span class="pcs-ai-request-badge">Runs on this device</span>
                   </div>
                   <div class="pcs-ai-studio-controls">
-                    <label class="pcs-ai-style-label" for="pcsAiProvider"><span>Enhancement provider</span><select id="pcsAiProvider"><option value="photoroom">Photoroom · Product Studio</option><option value="claid">Claid · Catalog Enhance</option><option value="pixelcut">Pixelcut · Product Scenes</option></select></label>
-                    <label class="pcs-ai-style-label pcs-ai-scene-choice" for="pcsAiPhotoStyle"><span>Background / scene</span><select id="pcsAiPhotoStyle"><option value="white">Marketplace white</option><option value="warm">Warm cream</option><option value="dark">Dark slate</option><option value="lavender">Soft lavender</option><option value="home">Home & living</option><option value="beauty">Beauty & skincare</option><option value="fashion">Fashion studio</option><option value="jewelry">Jewelry studio</option><option value="tech">Tech desk</option><option value="food">Food tabletop</option><option value="custom">Describe a scene</option></select></label>
-                    <label class="pcs-ai-style-label" for="pcsAiLighting"><span>Product lighting</span><select id="pcsAiLighting"><option value="natural">Keep product colors</option><option value="studio">Brighter studio relight</option></select></label>
-                    <label class="pcs-ai-style-label" for="pcsAiShadow"><span>Shadow on solid backgrounds</span><select id="pcsAiShadow"><option value="natural">Natural</option><option value="soft">Soft and subtle</option><option value="crisp">Crisp</option><option value="none">No added shadow</option></select></label>
-                    <label class="pcs-ai-style-label" for="pcsAiFraming"><span>Image shape</span><select id="pcsAiFraming"><option value="square">Square listing</option><option value="portrait">Portrait 4:5</option></select></label>
                     <label class="pcs-ai-style-label" for="pcsAiScale"><span>Product size in frame</span><select id="pcsAiScale"><option value="tight">Large product</option><option value="balanced" selected>Balanced</option><option value="airy">More breathing room</option></select></label>
-                    <label class="pcs-ai-style-label" for="pcsAiUpscale"><span>Low-resolution detail</span><select id="pcsAiUpscale"><option value="off">Standard quality</option><option value="fast">AI upscale 4x - fast (max 1000px)</option><option value="slow">AI upscale 4x - quality (max 512px)</option></select></label>
+                    <label class="pcs-ai-style-label" for="pcsAiShadow"><span>Shadow on solid backgrounds</span><select id="pcsAiShadow"><option value="natural">Natural</option><option value="soft">Soft and subtle</option><option value="crisp">Crisp</option><option value="none">No added shadow</option></select></label>
                   </div>
-                  <details class="pcs-ai-shadow-details">
-                    <summary>Advanced shadow setup</summary>
-                    <div class="pcs-ai-studio-controls pcs-ai-shadow-controls">
-                      <label class="pcs-ai-style-label" for="pcsAiShadowSpread"><span>Shadow length</span><select id="pcsAiShadowSpread"><option value="short">Short</option><option value="medium">Medium</option><option value="long">Long</option></select></label>
-                      <label class="pcs-ai-style-label" for="pcsAiSubjectPose"><span>Product placement</span><select id="pcsAiSubjectPose"><option value="upright">Standing</option><option value="flatlay">Flat lay</option></select></label>
-                      <label class="pcs-ai-style-label" for="pcsAiShadowDirection"><span>Light direction</span><select id="pcsAiShadowDirection"><option value="behind">Behind product</option><option value="behindLeft">Back left</option><option value="behindRight">Back right</option><option value="left">Left side</option><option value="right">Right side</option></select></label>
-                    </div>
-                  </details>
-                  <label class="pcs-ai-scene-prompt" id="pcsAiCustomSceneWrap" for="pcsAiCustomScene" hidden><span>Describe only the background</span><input id="pcsAiCustomScene" type="text" maxlength="180" autocomplete="off" placeholder="Example: pale stone surface beside a sunlit window" /><small>Keep the product clear; the AI changes the scene around it.</small></label>
-                  <p class="pcs-ai-studio-hint" id="pcsAiStudioHint" aria-live="polite">AI scene backgrounds include their own natural shadows. Compare the result with your original before publishing.</p>
-                  <p class="pcs-ai-studio-hint" id="pcsAiProviderStatus" aria-live="polite">Checking configured image providers…</p>
-                  <button type="button" class="pcs-btn-ai-studio" id="pcsBtnAiStudio">Generate one AI preview</button>
+                  <p class="pcs-ai-studio-hint" id="pcsAiStudioHint" aria-live="polite">Choose a backdrop below. The free AI cutout runs on your device; the original photo is uploaded to MallMaze only when you save it.</p>
+                  <p class="pcs-ai-studio-hint" id="pcsAiProviderStatus" aria-live="polite">Open-source U²-NetP (Apache 2.0) · ONNX Runtime Web (MIT). First use needs an internet connection to download the model and runtime.</p>
+                  <button type="button" class="pcs-btn-ai-studio" id="pcsBtnAiStudio">Create free studio preview</button>
                 </section>
                 <div class="pcs-tool-row">
                   <button type="button" class="pcs-tool-pill-btn" id="pcsBtnToolEnhance">
@@ -250,8 +386,9 @@
                   <span style="font-size:11.5px; color:#94a3b8; font-weight:600; margin-right:4px;">Backdrop:</span>
                   <div class="pcs-palette-chip pcs-selected" data-theme="white" style="background:#ffffff;" title="Pure Studio White"></div>
                   <div class="pcs-palette-chip" data-theme="dark" style="background:#1e293b;" title="Dark Onyx"></div>
-                  <div class="pcs-palette-chip" data-theme="sand" style="background:#f8fafc;" title="Warm Sand"></div>
+                  <div class="pcs-palette-chip" data-theme="sand" style="background:#fef3c7;" title="Warm Sand"></div>
                   <div class="pcs-palette-chip" data-theme="blue" style="background:#f1f5f9;" title="Glacier Ice"></div>
+                  <div class="pcs-palette-chip" data-theme="lavender" style="background:#ede9fe;" title="Soft Lavender"></div>
                   <div class="pcs-palette-chip" data-theme="transparent" style="background:repeating-conic-gradient(#cbd5e1 0% 25%, #ffffff 0% 50%) 50%/10px 10px;" title="Transparent Cutout"></div>
                 </div>
 
@@ -321,18 +458,14 @@
       if (btnToolRemoveBg) btnToolRemoveBg.onclick = () => this.applyCleanBackground();
       if (btnToolCenter) btnToolCenter.onclick = () => this.applyAutoCenter();
       if (btnAiStudio) btnAiStudio.onclick = () => this.applyAiStudio();
-      const aiProviderSelect = document.getElementById('pcsAiProvider');
-      if (aiProviderSelect) aiProviderSelect.onchange = () => this.syncAiStudioControls();
-      const aiStyleSelect = document.getElementById('pcsAiPhotoStyle');
-      if (aiStyleSelect) aiStyleSelect.onchange = () => this.syncAiStudioControls();
-      const aiLightingSelect = document.getElementById('pcsAiLighting');
-      if (aiLightingSelect) aiLightingSelect.onchange = () => this.syncAiStudioControls();
-      ['pcsAiShadow', 'pcsAiUpscale', 'pcsAiShadowSpread', 'pcsAiSubjectPose', 'pcsAiShadowDirection'].forEach((id) => {
+      ['pcsAiShadow', 'pcsAiScale'].forEach((id) => {
         const control = document.getElementById(id);
-        if (control) control.onchange = () => this.syncAiStudioControls();
+        if (control) control.onchange = () => {
+          this.syncAiStudioControls();
+          if (this.bgRemoved) this.renderProcessedCanvas();
+        };
       });
       this.syncAiStudioControls();
-      this.loadAiProviderAvailability();
       if (compareSlider && compareBefore) compareSlider.oninput = () => {
         const remainder = 100 - Number(compareSlider.value || 50);
         compareBefore.style.clipPath = `inset(0 ${remainder}% 0 0)`;
@@ -608,8 +741,8 @@
       if (!reviewStage || !mainImg || !box) return;
 
       this.aiStudioDataUrl = null;
-      const upscaleSelect = document.getElementById('pcsAiUpscale');
-      if (upscaleSelect) upscaleSelect.value = 'off';
+      this.backgroundRemovedDataUrl = null;
+      this.bgRemoved = false;
 
       mainImg.src = this.currentEnhancedDataUrl;
       if (beforeImg) beforeImg.src = this.originalPhotoDataUrl || this.capturedRawDataUrl || this.currentEnhancedDataUrl;
@@ -629,6 +762,10 @@
       const btnEnhance = document.getElementById('pcsBtnToolEnhance');
       const btnAiStudio = document.getElementById('pcsBtnAiStudio');
       const btnRemoveBg = document.getElementById('pcsBtnToolRemoveBg');
+      const scaleSelect = document.getElementById('pcsAiScale');
+      const shadowSelect = document.getElementById('pcsAiShadow');
+      if (scaleSelect) scaleSelect.value = 'balanced';
+      if (shadowSelect) shadowSelect.value = 'natural';
       this.adjustments = { brightness: 100, contrast: 100, saturation: 100 };
       this.autoAdjustmentsApplied = false;
       this.enhanceApplied = false;
@@ -734,204 +871,59 @@
       this.renderProcessedCanvas();
     }
 
-    async loadAiProviderAvailability() {
-      const status = document.getElementById('pcsAiProviderStatus');
-      const select = document.getElementById('pcsAiProvider');
-      if (!select || !window.MM_API?.imageProviders) {
-        if (status) status.textContent = 'Provider status is unavailable. Add provider keys in the Render service environment.';
-        return;
-      }
-      try {
-        const result = await window.MM_API.imageProviders();
-        const providers = result?.providers || {};
-        this.imageProviderAvailability = providers;
-        const names = {
-          photoroom: 'Photoroom · Product Studio',
-          claid: 'Claid · Catalog Enhance',
-          pixelcut: 'Pixelcut · Product Scenes'
-        };
-        Array.from(select.options).forEach((option) => {
-          const ready = Boolean(providers[option.value]);
-          option.disabled = !ready;
-          option.textContent = ready ? names[option.value] : `${names[option.value]} · API key needed`;
-        });
-        if (select.selectedOptions[0]?.disabled) {
-          const available = Array.from(select.options).find((option) => !option.disabled);
-          if (available) select.value = available.value;
-        }
-        const activeNames = Object.keys(names).filter((name) => providers[name]);
-        if (status) {
-          status.textContent = activeNames.length
-            ? `Ready: ${activeNames.map((name) => names[name].split(' · ')[0]).join(', ')}. API calls can incur provider charges.`
-            : 'No AI photo API key is configured. Add PHOTOROOM_API_KEY, CLAID_API_KEY, or PIXELCUT_API_KEY in Render.';
-        }
-        this.syncAiStudioControls();
-      } catch {
-        if (status) status.textContent = 'Could not check provider setup. The original photo stays unchanged until you request an enhancement.';
-      }
-    }
-
     syncAiStudioControls() {
-      const provider = document.getElementById('pcsAiProvider')?.value || 'photoroom';
-      const style = document.getElementById('pcsAiPhotoStyle')?.value || 'white';
-      const isScene = ['home', 'beauty', 'fashion', 'jewelry', 'tech', 'food', 'custom'].includes(style);
-      const customScene = document.getElementById('pcsAiCustomSceneWrap');
       const shadow = document.getElementById('pcsAiShadow');
-      const shadowDetails = document.querySelector('.pcs-ai-shadow-details');
-      const shadowControls = ['pcsAiShadowSpread', 'pcsAiSubjectPose', 'pcsAiShadowDirection']
-        .map((id) => document.getElementById(id)).filter(Boolean);
-      const upscale = document.getElementById('pcsAiUpscale');
-      const width = Number(this.capturedDimensions?.width || 0);
-      const height = Number(this.capturedDimensions?.height || 0);
-      const pixelCount = width * height;
-      let fastAllowed = width > 0 && height > 0 && width <= 1000 && height <= 1000 && pixelCount <= 1000000;
-      let slowAllowed = width > 0 && height > 0 && width <= 512 && height <= 512 && pixelCount <= 262144;
-      const fastScaleOption = upscale?.querySelector('option[value="fast"]');
-      const slowScaleOption = upscale?.querySelector('option[value="slow"]');
-      if (provider === 'pixelcut') {
-        fastAllowed = width >= 64 && height >= 64;
-        slowAllowed = fastAllowed;
-        if (fastScaleOption) fastScaleOption.textContent = 'AI upscale 2x';
-        if (slowScaleOption) slowScaleOption.textContent = 'AI upscale 4x';
-      } else if (provider === 'claid') {
-        fastAllowed = width > 0 && height > 0 && width <= 3000 && height <= 3000;
-        slowAllowed = width > 0 && height > 0 && width <= 1500 && height <= 1500;
-        if (fastScaleOption) fastScaleOption.textContent = 'AI upscale 2x · Smart Resize';
-        if (slowScaleOption) slowScaleOption.textContent = 'AI upscale 4x · Smart Enhance';
-      } else {
-        if (fastScaleOption) fastScaleOption.textContent = 'AI upscale 4x - fast (max 1000px)';
-        if (slowScaleOption) slowScaleOption.textContent = 'AI upscale 4x - quality (max 512px)';
-      }
-      const hint = document.getElementById('pcsAiStudioHint');
-      if (customScene) customScene.hidden = style !== 'custom';
-      if (shadow) shadow.disabled = isScene || provider === 'pixelcut';
+      const scale = document.getElementById('pcsAiScale');
       const noShadow = shadow?.value === 'none';
-      if (shadowDetails) shadowDetails.classList.toggle('pcs-disabled-control', isScene || noShadow || provider === 'pixelcut');
-      shadowControls.forEach((control) => { control.disabled = isScene || noShadow || provider === 'pixelcut'; });
-      if (upscale) {
-        const fastOption = fastScaleOption;
-        const slowOption = slowScaleOption;
-        if (fastOption) fastOption.disabled = !fastAllowed;
-        if (slowOption) slowOption.disabled = !slowAllowed;
-        if ((upscale.value === 'fast' && !fastAllowed) || (upscale.value === 'slow' && !slowAllowed)) upscale.value = 'off';
-      }
-      const upscaleEnabled = ['fast', 'slow'].includes(upscale?.value);
-      const framing = document.getElementById('pcsAiFraming');
-      if (provider === 'pixelcut' && framing?.value !== 'square') framing.value = 'square';
-      if (framing) framing.disabled = upscaleEnabled || provider === 'pixelcut';
-      if (hint) {
-        const lighting = document.getElementById('pcsAiLighting')?.value || 'natural';
-        const lightingNote = provider === 'claid'
-          ? ' Claid applies a light color and sharpness pass; inspect exact product color.'
-          : lighting === 'studio' && provider === 'photoroom'
-            ? ' Studio relighting can shift product colors; verify the exact shade.'
-            : '';
-        const upscaleNote = upscaleEnabled
-          ? ` ${provider === 'pixelcut' ? (upscale.value === 'slow' ? '4x' : '2x') : provider === 'claid' ? (upscale.value === 'slow' ? '4x' : '2x') : '4x'} AI upscaling reconstructs detail; inspect labels and logos before publishing.`
-          : !fastAllowed
-            ? ` AI upscale is unavailable for this image size (${width} x ${height}).`
-            : !slowAllowed
-              ? ' The selected provider limits high-quality upscaling for this source image.'
-              : '';
-        const providerNote = provider === 'claid'
-          ? ' Claid lifestyle scenes use a cutout followed by scene generation and may consume credits for both steps.'
-          : provider === 'pixelcut'
-            ? ' Pixelcut scene generation returns a square image; it includes its own lighting and shadow.'
-            : '';
-        const baseHint = style === 'custom'
-          ? 'Describe only the background. The product is isolated and kept as the foreground subject.' + lightingNote
-          : isScene
-            ? 'AI scene backgrounds include their own natural shadows. Compare the result with your original before publishing.' + lightingNote
-            : 'Choose a shadow and framing for a clean catalog image. Product colors stay protected by default.' + lightingNote;
-        hint.textContent = baseHint + providerNote + upscaleNote;
-      }
+      const hint = document.getElementById('pcsAiStudioHint');
+      if (shadow) shadow.disabled = !this.bgRemoved;
+      if (scale) scale.disabled = !this.bgRemoved;
+      if (hint) hint.textContent = this.bgRemoved
+        ? 'Cutout ready. Change the backdrop or product size to update the preview. Review product edges and colors before saving.'
+        : 'Choose a backdrop below, then create a free cutout. AI processing stays on this device; the photo is uploaded to MallMaze only when you save it.';
+      document.querySelector('.pcs-ai-studio-card')?.classList.toggle('pcs-disabled-control', false);
+      document.getElementById('pcsAiShadow')?.classList.toggle('pcs-disabled-control', noShadow);
     }
 
     async applyAiStudio() {
       const button = document.getElementById('pcsBtnAiStudio');
-      const mainImg = document.getElementById('pcsReviewMainImg');
       if (!this.capturedRawDataUrl || this.isProcessingBackground) return;
-      if (!window.MM_API?.processProductImage) {
-        this.toast('AI Product Studio is unavailable while the store service is offline.');
-        return;
-      }
-
-      const style = document.getElementById('pcsAiPhotoStyle')?.value || 'white';
-      const provider = document.getElementById('pcsAiProvider')?.value || 'photoroom';
-      const scenePrompt = document.getElementById('pcsAiCustomScene')?.value?.trim() || '';
-      const upscale = document.getElementById('pcsAiUpscale')?.value || 'off';
-      const inputWidth = Number(this.capturedDimensions?.width || 0);
-      const inputHeight = Number(this.capturedDimensions?.height || 0);
-      if (style === 'custom' && scenePrompt.length < 8) {
-        this.toast('Describe the background in at least 8 characters.');
-        document.getElementById('pcsAiCustomScene')?.focus();
-        return;
-      }
 
       this.isProcessingBackground = true;
       const originalButtonText = button?.textContent;
       if (button) {
         button.disabled = true;
-        button.textContent = 'Creating AI photo…';
+        button.textContent = 'Loading free AI model…';
       }
       try {
-        const result = await window.MM_API.processProductImage({
-          store_id: this.options.storeId,
-          data_url: this.capturedRawDataUrl,
-          action: 'ai_studio',
-          provider,
-          style,
-          scene_prompt: scenePrompt,
-          lighting: document.getElementById('pcsAiLighting')?.value || 'natural',
-          shadow: document.getElementById('pcsAiShadow')?.value || 'natural',
-          shadow_spread: document.getElementById('pcsAiShadowSpread')?.value || 'short',
-          subject_pose: document.getElementById('pcsAiSubjectPose')?.value || 'upright',
-          shadow_direction: document.getElementById('pcsAiShadowDirection')?.value || 'behind',
-          framing: document.getElementById('pcsAiFraming')?.value || 'square',
-          scale: document.getElementById('pcsAiScale')?.value || 'balanced',
-          upscale
+        const cutout = await removePhotoBackgroundOnDevice(this.capturedRawDataUrl, (message) => {
+          if (button) button.textContent = message;
         });
-        if (!result?.data_url || !['photoroom-ai-studio', 'claid-ai-studio', 'pixelcut-ai-studio'].includes(result.provider)) {
-          throw new Error('AI Product Studio did not return an enhanced image. Your original is unchanged.');
-        }
-        this.aiStudioDataUrl = result.data_url;
-        this.backgroundRemovedDataUrl = null;
-        this.bgRemoved = false;
+        this.aiStudioDataUrl = null;
+        this.backgroundRemovedDataUrl = cutout.dataUrl;
+        this.bgRemoved = true;
         this.enhanceApplied = false;
         this.autoAdjustmentsApplied = false;
         this.adjustments = { brightness: 100, contrast: 100, saturation: 100 };
         this.syncAdjustmentControls();
-        this.currentEnhancedDataUrl = result.data_url;
-        const enhancedSize = await new Promise((resolve) => {
-          const probe = new Image();
-          probe.onload = () => resolve({ width: probe.naturalWidth, height: probe.naturalHeight });
-          probe.onerror = () => resolve(null);
-          probe.src = result.data_url;
-        });
-        const fallbackUpscaleFactor = provider === 'photoroom' ? 4 : upscale === 'slow' ? 4 : 2;
-        this.currentDimensions = enhancedSize || (result.upscaled
-          ? { width: inputWidth * fallbackUpscaleFactor, height: inputHeight * fallbackUpscaleFactor }
-          : document.getElementById('pcsAiFraming')?.value === 'portrait'
-            ? { width: 1200, height: 1500 }
-            : { width: 1200, height: 1200 });
-        if (mainImg) mainImg.src = result.data_url;
+        this.currentDimensions = { width: cutout.width, height: cutout.height };
+        await new Promise((resolve) => this.renderProcessedCanvas(true, resolve));
         const beforeImg = document.getElementById('pcsCompareBeforeImg');
         if (beforeImg) beforeImg.src = this.capturedRawDataUrl;
         button?.classList.add('pcs-active');
         const compareBadge = document.querySelector('.pcs-compare-badge-right');
-        if (compareBadge) compareBadge.textContent = provider === 'claid' ? 'Claid AI' : provider === 'pixelcut' ? 'Pixelcut AI' : 'Photoroom AI';
+        if (compareBadge) compareBadge.textContent = 'Free AI cutout';
         this.syncAiStudioControls();
-        this.toast(result.sandbox
-          ? `${result.upscaled ? '4x AI photo ready' : 'AI photo ready'}. Sandbox output has a watermark; compare it before publishing.`
-          : `${result.upscaled ? 'AI upscaled photo ready' : 'AI photo ready'} with ${provider === 'claid' ? 'Claid' : provider === 'pixelcut' ? 'Pixelcut' : 'Photoroom'}. Check the product details before publishing.`);
+        this.toast('Free AI cutout ready. Your photo was processed on this device with no API charge.');
       } catch (error) {
-        this.toast(error.message || 'AI photo enhancement failed. Your original is unchanged.');
+        this.toast(error.message || 'Free AI cutout failed. Your original photo is unchanged.');
       } finally {
         this.isProcessingBackground = false;
         if (button) {
           button.disabled = false;
-          button.textContent = originalButtonText || 'Create AI photo';
+          button.textContent = originalButtonText || 'Create free studio preview';
         }
+        this.syncAiStudioControls();
       }
     }
 
@@ -948,36 +940,25 @@
         return;
       }
 
-      if (!window.MM_API?.processProductImage) {
-        this.toast('Image processing service is unavailable. Try again when the store service is online.');
-        return;
-      }
-
       this.isProcessingBackground = true;
       const originalButtonHtml = btnRemoveBg?.innerHTML;
       if (btnRemoveBg) {
         btnRemoveBg.disabled = true;
-        btnRemoveBg.textContent = 'Removing background…';
+        btnRemoveBg.textContent = 'Preparing free cutout…';
       }
-      this.toast('Removing the background. This can take a few seconds.');
+      this.toast('Preparing the free AI cutout on this device.');
       try {
-        const provider = document.getElementById('pcsAiProvider')?.value || 'photoroom';
-        const result = await window.MM_API.processProductImage({
-          store_id: this.options.storeId,
-          data_url: this.capturedRawDataUrl,
-          remove_bg: true,
-          provider
+        const result = await removePhotoBackgroundOnDevice(this.capturedRawDataUrl, (message) => {
+          if (btnRemoveBg) btnRemoveBg.textContent = message;
         });
-        if (!result?.data_url || !['remove-bg', 'pixelcut-background-removal', 'claid-background-removal'].includes(result.provider)) {
-          throw new Error('The configured image provider did not return a processed photo.');
-        }
-        this.backgroundRemovedDataUrl = result.data_url;
+        this.backgroundRemovedDataUrl = result.dataUrl;
         this.bgRemoved = true;
+        this.currentDimensions = { width: result.width, height: result.height };
         if (btnRemoveBg) btnRemoveBg.classList.add('pcs-active');
-        this.renderProcessedCanvas();
-        this.toast('Background removed. Compare the preview before using it.');
+        await new Promise((resolve) => this.renderProcessedCanvas(true, resolve));
+        this.toast('Background removed on your device. Compare the preview before using it.');
       } catch (error) {
-        this.toast(error.message || 'Background removal failed. Your original photo is unchanged.');
+        this.toast(error.message || 'Free AI cutout failed. Your original photo is unchanged.');
       } finally {
         this.isProcessingBackground = false;
         if (btnRemoveBg) {
@@ -1001,15 +982,19 @@
       else if (theme === 'dark') box.style.background = '#1e293b';
       else if (theme === 'sand') box.style.background = '#fef3c7';
       else if (theme === 'blue') box.style.background = '#e0f2fe';
+      else if (theme === 'lavender') box.style.background = '#ede9fe';
       else if (theme === 'transparent') box.style.background = 'repeating-conic-gradient(#cbd5e1 0% 25%, #ffffff 0% 50%) 50%/10px 10px';
 
       this.renderProcessedCanvas();
     }
 
-    renderProcessedCanvas(forceCenter = false) {
+    renderProcessedCanvas(forceCenter = false, onRendered) {
       const mainImg = document.getElementById('pcsReviewMainImg');
       const baseSrc = this.backgroundRemovedDataUrl || this.aiStudioDataUrl || this.capturedRawDataUrl;
-      if (!baseSrc || !mainImg) return;
+      if (!baseSrc || !mainImg) {
+        onRendered?.();
+        return;
+      }
 
       const img = new Image();
       img.onload = () => {
@@ -1033,16 +1018,32 @@
         } else if (this.activeBgTheme === 'blue') {
           ctx.fillStyle = '#e0f2fe';
           ctx.fillRect(0, 0, size, size);
+        } else if (this.activeBgTheme === 'lavender') {
+          ctx.fillStyle = '#ede9fe';
+          ctx.fillRect(0, 0, size, size);
         }
         // Transparent: no background filled
 
-        // Auto-Center & Fit with 85% occupancy padding
-        const maxProductSize = size * 0.88;
+        // Fit and center the product on a consistent square listing canvas.
+        const productScale = document.getElementById('pcsAiScale')?.value || 'balanced';
+        const occupancy = productScale === 'tight' ? 0.94 : productScale === 'airy' ? 0.74 : 0.86;
+        const maxProductSize = size * occupancy;
         const scale = Math.min(maxProductSize / img.width, maxProductSize / img.height);
         const drawW = Math.round(img.width * scale);
         const drawH = Math.round(img.height * scale);
         const drawX = Math.round((size - drawW) / 2);
         const drawY = Math.round((size - drawH) / 2);
+
+        const shadowStyle = document.getElementById('pcsAiShadow')?.value || 'natural';
+        if (this.bgRemoved && this.activeBgTheme !== 'transparent' && shadowStyle !== 'none') {
+          ctx.shadowColor = shadowStyle === 'crisp' ? 'rgba(15, 23, 42, 0.24)' : 'rgba(15, 23, 42, 0.18)';
+          ctx.shadowBlur = size * (shadowStyle === 'soft' ? 0.035 : shadowStyle === 'crisp' ? 0.008 : 0.02);
+          ctx.shadowOffsetY = size * 0.012;
+          ctx.drawImage(img, drawX, drawY, drawW, drawH);
+          ctx.shadowColor = 'transparent';
+          ctx.shadowBlur = 0;
+          ctx.shadowOffsetY = 0;
+        }
 
         ctx.filter = `brightness(${this.adjustments.brightness / 100}) contrast(${this.adjustments.contrast / 100}) saturate(${this.adjustments.saturation / 100})`;
 
@@ -1052,6 +1053,7 @@
         const mime = this.activeBgTheme === 'transparent' ? 'image/png' : 'image/webp';
         const processedUrl = canvas.toDataURL(mime, 0.88);
         this.currentEnhancedDataUrl = processedUrl;
+        this.currentDimensions = { width: size, height: size };
         mainImg.src = processedUrl;
         const beforeWrap = document.getElementById('pcsCompareBeforeWrapper');
         const compareSlider = document.getElementById('pcsCompareSlider');
@@ -1060,7 +1062,9 @@
           beforeWrap.style.clipPath = `inset(0 ${100 - position}% 0 0)`;
           beforeWrap.style.setProperty('--pcs-compare-position', `${position}%`);
         }
+        onRendered?.();
       };
+      img.onerror = () => onRendered?.();
       img.src = baseSrc;
     }
 
