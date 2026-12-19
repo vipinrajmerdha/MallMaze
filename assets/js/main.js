@@ -1958,39 +1958,17 @@ function renderIndex(data) {
   }
   const storeListHtml = visibleStores.length ? visibleStores.slice(0, 8).map((store) => {
     const itemCount = visibleProducts.filter((product) => String(product.storeId || product.store_id || '') === String(store.id)).length;
+    const countLabel = itemCount || Number(store.productCount || 0);
+    const metaParts = [store.category || 'Local Merchant', store.address || store.floor || ''].filter(Boolean);
+    if (countLabel > 0) metaParts.push(`${countLabel} items`);
     return `
-      <a href="store.html?id=${encodeURIComponent(String(store.id))}" class="group block overflow-hidden rounded-2xl border border-border bg-card shadow-card transition-all hover:shadow-card-hover hover:-translate-y-1">
-        <div class="relative aspect-square overflow-hidden bg-muted">
-          <div class="mm-badges">
-            <span class="mm-badge gold">${escapeHtml(store.verificationStatus || 'Verified Store')}</span>
-          </div>
-          <img src="${escapeHtml(store.image || 'assets/media/hero-mall.jpg')}" alt="${escapeHtml(store.name)}" class="h-full w-full object-cover" width="420" height="420" loading="lazy" decoding="async" />
-          <div class="absolute bottom-0 left-0 right-0 translate-y-full transition-transform duration-300 group-hover:translate-y-0">
-            <div class="flex w-full items-center justify-center gap-2 bg-gradient-gold py-2.5 text-xs font-bold text-primary-foreground">Open Storefront →</div>
-          </div>
-        </div>
-        <div class="p-3.5">
-          <p class="mb-0.5 truncate text-[11px] font-medium text-muted-foreground">${escapeHtml(store.category || 'Local Merchant')} &middot; ${escapeHtml(store.address || store.floor || 'Local Mall')}</p>
-          <h3 class="mb-1.5 line-clamp-2 text-sm font-bold leading-tight">${escapeHtml(store.name)}</h3>
-          <div class="flex items-center justify-between gap-2">
-            <div class="mb-2"><span class="text-lg font-extrabold text-slate-900">${itemCount || Number(store.productCount || 0)} items</span></div>
-            <div class="text-right text-xs font-semibold text-slate-600">
-              <span>${escapeHtml(store.verificationStatus || 'Local seller')}</span>
-            </div>
-          </div>
-          <div class="sm-trust-line">
-            <span>Direct Storefront</span>
-            <span>Fast Delivery</span>
-          </div>
-        </div>
+      <a class="mm-mall-card" href="store.html?id=${encodeURIComponent(String(store.id))}">
+        <div class="mm-mall-image"><img src="${escapeHtml(store.image || 'assets/media/hero-mall.jpg')}" alt="${escapeHtml(store.name)}" loading="lazy" decoding="async" /></div>
+        <div class="mm-mall-info"><h3>${escapeHtml(store.name)}</h3><p>${escapeHtml(metaParts.join(' · '))}</p><span>Open storefront <span aria-hidden="true">→</span></span></div>
       </a>
     `;
   }).join('') : `
-      <div class="mm-home-empty">
-        <strong>New local stores are joining</strong>
-        <p>Explore the store directory to find more sellers in your area.</p>
-        <a href="autoshelf.html?view=stores">Browse all stores <span aria-hidden="true">→</span></a>
-      </div>
+      <p class="mm-malls-empty">New local stores are joining. <a href="autoshelf.html?view=stores" style="color:#a16207;font-weight:700;">Browse all stores →</a></p>
     `;
   ['smartmall-stores-list', 'mallmaze-stores-list'].forEach((id) => {
     if (el(id)) {
