@@ -3424,7 +3424,11 @@ function renderLogin() {
   let keepSignedIn = true;
 
   const requestedPage = String(params.get('next') || '').split(/[?#]/, 1)[0].split('/').pop().toLowerCase();
-  const requiresShopPortal = ['dashboard.html', 'store-dashboard.html'].includes(requestedPage);
+  const requiresShopPortal = [
+    'dashboard.html', 'store-dashboard.html', 'pos-orders.html', 'payments.html',
+    'inventory.html', 'customers.html', 'reports.html', 'profit-loss.html',
+    'expenses.html', 'statistics.html'
+  ].includes(requestedPage);
   let requiresAdminPortal = loginRole === 'admin' || requestedPage === 'admin-dashboard.html';
   const hasPortalAccess = (user) => {
     const role = String(user?.role || '').toLowerCase();
@@ -3936,11 +3940,6 @@ function renderLogin() {
             <button type="button" id="show-signup-btn" class="mm-auth-link-btn">Create an account</button>
           </div>
 
-          <div id="google-signin-wrap" class="mt-4" hidden>
-            <div class="mm-auth-divider"><span>or</span></div>
-            <div id="google-signin-button" class="flex justify-center min-h-10"></div>
-          </div>
-
           <p class="mm-auth-legal">
             By continuing, you agree to MallMaze’s <a href="support.html">Conditions of Use</a> and <a href="support.html">Privacy Notice</a>.
           </p>
@@ -4001,6 +4000,11 @@ function renderLogin() {
             <button type="button" id="show-login-btn" class="mm-auth-link-btn">Sign in</button>
           </div>
         </form>
+
+        <div id="google-signin-wrap" class="mt-4" hidden>
+          <div class="mm-auth-divider"><span>or</span></div>
+          <div id="google-signin-button" class="flex justify-center min-h-10"></div>
+        </div>
 
         <!-- STEP 2: VERIFY OTP OR PASSWORD -->
         <form id="otp-verify-form" method="POST" action="/api/auth/otp/verify" novalidate hidden aria-labelledby="auth-verify-heading">
@@ -4206,9 +4210,12 @@ function renderLogin() {
   const googleSignInButton = el('google-signin-button');
   let googleClientId = '';
   let googleNonce = '';
+  let authConfigState = { email_otp_enabled: false, sms_otp_enabled: false, google_enabled: false };
 
   const syncGoogleSignInVisibility = () => {
-    if (googleSignInWrap) googleSignInWrap.hidden = !googleClientId;
+    if (!googleSignInWrap) return;
+    const isStep1Visible = Boolean(verifyForm?.hidden ?? true);
+    googleSignInWrap.hidden = !googleClientId || !isStep1Visible;
   };
   const syncSignupVisibility = () => {
     if (showSignupBtn) showSignupBtn.hidden = requiresAdminPortal;
@@ -4237,47 +4244,72 @@ function renderLogin() {
   syncPortalSelection();
   syncSignupVisibility();
   const initializeGoogleSignIn = async () => {
+    const gsiState = window.__mmGsiState || (window.__mmGsiState = {
+      clientId: '',
+      nonce: '',
+      initializedKey: '',
+      callback: null
+    });
     try {
       const authConfig = await window.MM_API?.authConfig?.();
+      authConfigState = {
+        email_otp_enabled: Boolean(authConfig?.email_otp_enabled),
+        sms_otp_enabled: Boolean(authConfig?.sms_otp_enabled),
+        google_enabled: Boolean(authConfig?.google_enabled)
+      };
       googleClientId = String(authConfig?.google_client_id || '').trim();
       if (googleClientId) {
-        const nonceChallenge = await window.MM_API?.googleNonce?.();
-        googleNonce = String(nonceChallenge?.nonce || '');
+        if (gsiState.clientId === googleClientId && gsiState.nonce.length >= 22) {
+          googleNonce = gsiState.nonce;
+        } else {
+          const nonceChallenge = await window.MM_API?.googleNonce?.();
+          googleNonce = String(nonceChallenge?.nonce || '');
+          gsiState.clientId = googleClientId;
+          gsiState.nonce = googleNonce;
+        }
       }
     } catch {
       if (googleSignInWrap) googleSignInWrap.hidden = true;
       return;
     }
     if (!googleClientId || googleNonce.length < 22 || !googleSignInWrap || !googleSignInButton) return;
+    gsiState.callback = async (response) => {
+      if (!response?.credential) {
+        showServerError('Google did not return a sign-in credential. Please try again.');
+        return;
+      }
+      showServerError('');
+      try {
+        const authPayload = await window.MM_API.loginWithGoogle({
+          credential: response.credential,
+          nonce: googleNonce,
+          portal: loginRole,
+          remember: keepSignedIn
+        });
+        completeSignIn(authPayload);
+      } catch (error) {
+        gsiState.nonce = '';
+        gsiState.initializedKey = '';
+        showServerError(error.message || 'Google sign-in failed. Please try again.');
+      }
+    };
     let retries = 0;
     const renderGoogleButton = () => {
       if (!window.google?.accounts?.id) {
         if (retries++ < 40) setTimeout(renderGoogleButton, 150);
         return;
       }
-      window.google.accounts.id.initialize({
-        client_id: googleClientId,
-        nonce: googleNonce,
-        auto_select: false,
-        callback: async (response) => {
-          if (!response?.credential) {
-            showServerError('Google did not return a sign-in credential. Please try again.');
-            return;
-          }
-          showServerError('');
-          try {
-            const authPayload = await window.MM_API.loginWithGoogle({
-              credential: response.credential,
-              nonce: googleNonce,
-              portal: loginRole,
-              remember: keepSignedIn
-            });
-            completeSignIn(authPayload);
-          } catch (error) {
-            showServerError(error.message || 'Google sign-in failed. Please try again.');
-          }
-        }
-      });
+      const nextInitKey = `${googleClientId}:${googleNonce}`;
+      if (gsiState.initializedKey !== nextInitKey) {
+        window.google.accounts.id.initialize({
+          client_id: googleClientId,
+          nonce: googleNonce,
+          auto_select: false,
+          callback: (response) => gsiState.callback?.(response)
+        });
+        gsiState.initializedKey = nextInitKey;
+      }
+      googleSignInButton.replaceChildren();
       window.google.accounts.id.renderButton(googleSignInButton, {
         theme: 'outline',
         size: 'large',
@@ -4642,6 +4674,7 @@ function renderLogin() {
     if (resetPwInput) resetPwInput.value = '';
     if (verifyForm) verifyForm.hidden = true;
     if (reqForm) reqForm.hidden = false;
+    syncGoogleSignInVisibility();
     stepPill1?.setAttribute('aria-current', 'step');
     stepPill1?.classList.remove('is-done');
     stepPill2?.removeAttribute('aria-current');
@@ -4657,6 +4690,7 @@ function renderLogin() {
 
     if (reqForm) reqForm.hidden = true;
     if (verifyForm) verifyForm.hidden = false;
+    syncGoogleSignInVisibility();
     stepPill1?.removeAttribute('aria-current');
     stepPill1?.classList.add('is-done');
     stepPill2?.setAttribute('aria-current', 'step');
@@ -4723,6 +4757,7 @@ function renderLogin() {
     existingUserName = '';
     if (reqForm) reqForm.hidden = true;
     if (verifyForm) verifyForm.hidden = false;
+    syncGoogleSignInVisibility();
     if (nameWrap) nameWrap.hidden = true;
     if (nameInput) nameInput.required = false;
     if (usernameInput) usernameInput.required = false;
@@ -4761,6 +4796,7 @@ function renderLogin() {
     signupForm.hidden = true;
     verifyForm.hidden = true;
     reqForm.hidden = false;
+    syncGoogleSignInVisibility();
     stepPill1?.setAttribute('aria-current', 'step');
     idInput?.focus();
   });
@@ -4842,7 +4878,7 @@ function renderLogin() {
       return;
     }
 
-    if (parsed.channel === 'username' || (parsed.channel === 'email' && !requiresAdminPortal)) {
+    if (parsed.channel === 'username' || (parsed.channel === 'email' && !requiresAdminPortal && !authConfigState.email_otp_enabled)) {
       showPasswordFallback(parsed, '');
       return;
     }
@@ -4862,10 +4898,15 @@ function renderLogin() {
       toast(`OTP sent to ${parsed.display}`, { type: 'ok', title: 'Code Dispatched' });
       goStep2(response, parsed, 'otp');
     } catch (err) {
-      if (/OTP delivery is not configured/i.test(String(err?.message || '')) && !isLocalDevHost && !requiresAdminPortal) {
-        showPasswordFallback(parsed);
+      const errMsg = String(err?.message || '');
+      if (/OTP delivery is not configured/i.test(errMsg) && !isLocalDevHost && !requiresAdminPortal) {
+        if (parsed.channel === 'email') {
+          showPasswordFallback(parsed, '');
+        } else {
+          showServerError('SMS OTP delivery is not configured on the server yet. Configure an SMS provider on Render, or sign in with your email, username, or Continue with Google.');
+        }
       } else {
-        showServerError(err.message || 'Unable to send OTP right now. Please try again.');
+        showServerError(errMsg || 'Unable to send OTP right now. Please try again.');
       }
     } finally {
       if (sendBtn) sendBtn.disabled = false;
@@ -9480,13 +9521,15 @@ async function init() {
 
   // Verify active JWT session with backend BEFORE rendering auth-sensitive pages
   const file = location.pathname.split('/').pop() || 'index.html';
+  let loginViewMounted = false;
   const clearExpiredClientSession = () => {
+    const hadSessionState = Boolean(state.user || window.MM_API?.token?.());
     window.MM_API?.setToken?.('');
     try { sessionStorage.removeItem('mm_session_only'); } catch { }
     state.user = null;
     persist();
     renderNavbar();
-    if (file === 'login.html') renderLogin();
+    if (file === 'login.html' && loginViewMounted && hadSessionState) renderLogin();
   };
   window.addEventListener('mm:auth-expired', clearExpiredClientSession);
 
@@ -9499,12 +9542,15 @@ async function init() {
 
   try {
     if ((window.MM_API?.token?.() || usesHttpOnlyCookie) && window.MM_API?.hasApi?.()) {
-      const verifyPromise = window.MM_API.me()
+      const checkSession = window.MM_API.session ? window.MM_API.session() : window.MM_API.me();
+      const verifyPromise = checkSession
         .then((res) => {
           if (res?.user) {
             state.user = res.user;
             persist();
             renderNavbar();
+          } else if (res && res.authenticated === false) {
+            clearExpiredClientSession();
           }
         })
         .catch((err) => {
@@ -9559,7 +9605,7 @@ async function init() {
   }
   else if (file === 'cart.html') renderCart();
   else if (file === 'checkout-success.html') renderCheckoutSuccess();
-  else if (file === 'login.html') renderLogin();
+  else if (file === 'login.html') { loginViewMounted = true; renderLogin(); }
   else if (file === 'wishlist.html') renderWishlist();
   else if (file === 'orders.html' && new URLSearchParams(location.search).get('view') === 'customer') renderOrders();
   else if (file === 'order.html' && new URLSearchParams(location.search).get('view') === 'customer') await renderOrderDetailPage();

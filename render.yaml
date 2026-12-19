@@ -3,7 +3,7 @@
 
 services:
   - type: web
-    name: mallmaze-5xfi
+    name: mallmaze-h0nr
     runtime: node
     plan: free
     branch: main
@@ -17,7 +17,7 @@ services:
       - key: NODE_VERSION
         value: "22.14.0"
       - key: APP_ORIGIN
-        value: https://mallmaze-5xfi.onrender.com
+        value: https://mallmaze-h0nr.onrender.com
       - key: JWT_SECRET
         generateValue: true
       - key: OTP_DEV_MODE
@@ -26,9 +26,39 @@ services:
         value: "false"
       - key: ADMIN_EMAILS
         value: vipinrajmerdha@gmail.com
+      - key: ADMIN_PHONES
+        sync: false
       - key: RESEND_API_KEY
         sync: false
+      - key: SENDGRID_API_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_SECURE
+        value: "false"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
       - key: OTP_EMAIL_FROM
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_FROM_NUMBER
+        sync: false
+      - key: TWILIO_VERIFY_SERVICE_SID
+        sync: false
+      - key: FAST2SMS_API_KEY
+        sync: false
+      - key: MSG91_AUTH_KEY
+        sync: false
+      - key: MSG91_TEMPLATE_ID
         sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false

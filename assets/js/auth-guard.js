@@ -67,9 +67,17 @@
       return;
     }
     try {
-      const res = await window.MM_API.me();
+      const res = await (window.MM_API.session ? window.MM_API.session() : window.MM_API.me());
       const user = res?.user || null;
-      if (!user) throw new Error("Login required");
+      if (!user) {
+        window.MM_API?.setToken?.("");
+        showGateOverlay({
+          title: requiredRole === "shop" ? "POS Portal sign-in required" : "Sign-in required",
+          message: `Sign in to access ${requiredRole === "admin" ? "the Admin Console" : requiredRole === "shop" ? "the POS Portal" : "your MallMaze account"}.`,
+          showSwitchAccount: false
+        });
+        return;
+      }
       const selectedStoreWorkspace = ["dashboard.html", "store-dashboard.html"].includes(pageFile)
         && Boolean(new URLSearchParams(location.search).get("store"));
       if (user.role === "admin" && requiredRole === "shop" && ["dashboard.html", "store-dashboard.html"].includes(pageFile) && !selectedStoreWorkspace) {

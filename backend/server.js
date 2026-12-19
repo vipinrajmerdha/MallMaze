@@ -4,6 +4,7 @@ const fs = require("fs");
 const http = require("http");
 const net = require("net");
 const path = require("path");
+const tls = require("tls");
 const { URL } = require("url");
 const { smartSearchClassify, storeAnalytics } = require("./marketplace");
 const { markOrderPaid } = require("./payments");
@@ -84,15 +85,25 @@ const env = {
   allowDemoLogin: !IS_PRODUCTION && String(process.env.ALLOW_DEMO_LOGIN || "false").toLowerCase() === "true",
   adminEmails: String(process.env.ADMIN_EMAILS || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean),
   adminPhonesRaw: String(process.env.ADMIN_PHONES || "").split(",").map((x) => x.trim()).filter(Boolean),
-  otpEmailFrom: process.env.OTP_EMAIL_FROM || "MallMaze <no-reply@mallmaze.in>",
+  otpEmailFrom: process.env.OTP_EMAIL_FROM || "",
   resendApiKey: process.env.RESEND_API_KEY || "",
   googleClientId: String(process.env.GOOGLE_CLIENT_ID || "").trim(),
   sendgridApiKey: process.env.SENDGRID_API_KEY || "",
+  brevoApiKey: String(process.env.BREVO_API_KEY || "").trim(),
+  smtpHost: String(process.env.SMTP_HOST || "").trim(),
+  smtpPort: Number(process.env.SMTP_PORT || 587),
+  smtpUser: String(process.env.SMTP_USER || "").trim(),
+  smtpPass: String(process.env.SMTP_PASS || "").trim(),
+  smtpSecure: String(process.env.SMTP_SECURE || "").toLowerCase() === "true",
   emailOtpWebhookUrl: process.env.EMAIL_OTP_WEBHOOK_URL || "",
   emailOtpWebhookToken: process.env.EMAIL_OTP_WEBHOOK_TOKEN || "",
   twilioAccountSid: process.env.TWILIO_ACCOUNT_SID || "",
   twilioAuthToken: process.env.TWILIO_AUTH_TOKEN || "",
   twilioFromNumber: process.env.TWILIO_FROM_NUMBER || "",
+  twilioVerifyServiceSid: String(process.env.TWILIO_VERIFY_SERVICE_SID || "").trim(),
+  fast2SmsApiKey: String(process.env.FAST2SMS_API_KEY || "").trim(),
+  msg91AuthKey: String(process.env.MSG91_AUTH_KEY || "").trim(),
+  msg91TemplateId: String(process.env.MSG91_TEMPLATE_ID || "").trim(),
   smsOtpWebhookUrl: process.env.SMS_OTP_WEBHOOK_URL || "",
   smsOtpWebhookToken: process.env.SMS_OTP_WEBHOOK_TOKEN || "",
   razorpayKeyId: process.env.RAZORPAY_KEY_ID || "",
@@ -774,7 +785,20 @@ function isTrustedOrigin(req) {
   const origin = String(req?.headers?.origin || "").replace(/\/$/, "");
   if (!origin) return false;
   try {
-    return new URL(origin).origin === new URL(env.appOrigin).origin;
+    const parsedOrigin = new URL(origin);
+    const trustedOrigins = [env.appOrigin, process.env.RENDER_EXTERNAL_URL].filter(Boolean);
+    for (const candidate of trustedOrigins) {
+      try {
+        if (parsedOrigin.origin === new URL(candidate).origin) return true;
+      } catch { /* ignore invalid configured origin */ }
+    }
+    if (IS_RENDER && req?.headers?.host) {
+      const host = String(req.headers.host).trim().toLowerCase();
+      if (/^[a-z0-9.-]+(:\d+)?$/.test(host) && parsedOrigin.origin === `https://${host}`) {
+        return true;
+      }
+    }
+    return false;
   } catch {
     return false;
   }
@@ -1078,6 +1102,27 @@ function verifyOtpHash(challenge, otp) {
   return safeHexEqual(stored, legacyDigest);
 }
 
+async function checkChallengeOtp(challenge, otpStr) {
+  const code = String(otpStr || "").trim();
+  if (challenge?.provider === "twilio_verify" && env.twilioAccountSid && env.twilioAuthToken && env.twilioVerifyServiceSid) {
+    if (!/^\d{4,10}$/.test(code)) return false;
+    const url = `https://verify.twilio.com/v2/Services/${encodeURIComponent(env.twilioVerifyServiceSid)}/VerificationCheck`;
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        authorization: `Basic ${Buffer.from(`${env.twilioAccountSid}:${env.twilioAuthToken}`).toString("base64")}`,
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      body: new URLSearchParams({ To: challenge.value, Code: code })
+    });
+    if (!response.ok) return false;
+    const data = await response.json().catch(() => null);
+    return data?.status === "approved";
+  }
+  const isDevMatch = env.otpDevMode && !env.isProduction && Boolean(challenge?.raw_otp_dev) && code === String(challenge.raw_otp_dev);
+  return isDevMatch || verifyOtpHash(challenge, code);
+}
+
 const PASSWORD_SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 128 * 1024 * 1024 };
 function deriveScrypt(password, salt, keyLength, options) {
   return new Promise((resolve, reject) => {
@@ -1309,7 +1354,169 @@ async function postJson(url, payload, headers = {}) {
   return body;
 }
 
+function effectiveEmailSender() {
+  if (env.otpEmailFrom) return env.otpEmailFrom;
+  if (env.smtpUser && env.smtpUser.includes("@")) return `MallMaze <${env.smtpUser}>`;
+  return "MallMaze <no-reply@mallmaze.in>";
+}
+
+function hasEmailOtpProvider() {
+  return Boolean(
+    env.emailOtpWebhookUrl ||
+    env.resendApiKey ||
+    env.sendgridApiKey ||
+    env.brevoApiKey ||
+    (env.smtpHost && env.smtpUser && env.smtpPass)
+  );
+}
+
+function hasSmsOtpProvider() {
+  return Boolean(
+    env.smsOtpWebhookUrl ||
+    (env.twilioAccountSid && env.twilioAuthToken && (env.twilioVerifyServiceSid || env.twilioFromNumber)) ||
+    env.fast2SmsApiKey ||
+    (env.msg91AuthKey && env.msg91TemplateId)
+  );
+}
+
+async function sendSmtpMail({ host, port, user, pass, secure, from, to, subject, text, html }) {
+  const fromAddr = parseEmailSender(from);
+  const useImplicitTls = Boolean(secure || Number(port) === 465);
+  const targetPort = Number(port) || (useImplicitTls ? 465 : 587);
+  const boundary = `mm-${crypto.randomBytes(12).toString("hex")}`;
+
+  const connectSocket = () => new Promise((resolve, reject) => {
+    const sock = useImplicitTls
+      ? tls.connect({ host, port: targetPort, servername: host }, () => resolve(sock))
+      : net.connect({ host, port: targetPort }, () => resolve(sock));
+    sock.setTimeout(15000, () => sock.destroy(new Error("SMTP connection timed out")));
+    sock.once("error", reject);
+  });
+
+  let sock = await connectSocket();
+  let buffer = "";
+  let currentWaiter = null;
+
+  const attachReader = (targetSocket) => {
+    buffer = "";
+    targetSocket.on("data", (chunk) => {
+      buffer += chunk.toString("utf8");
+      while (currentWaiter) {
+        const lines = buffer.split("\r\n");
+        if (lines.length < 2) break;
+        let complete = false;
+        const collected = [];
+        for (let i = 0; i < lines.length - 1; i += 1) {
+          const line = lines[i];
+          collected.push(line);
+          if (/^\d{3} /.test(line)) {
+            buffer = lines.slice(i + 1).join("\r\n");
+            complete = true;
+            break;
+          }
+        }
+        if (!complete) break;
+        const waiter = currentWaiter;
+        currentWaiter = null;
+        waiter.resolve(collected.join("\n"));
+      }
+    });
+    targetSocket.once("error", (err) => {
+      if (currentWaiter) {
+        const waiter = currentWaiter;
+        currentWaiter = null;
+        waiter.reject(err);
+      }
+    });
+    targetSocket.once("close", () => {
+      if (currentWaiter) {
+        const waiter = currentWaiter;
+        currentWaiter = null;
+        waiter.reject(new Error("SMTP connection closed unexpectedly"));
+      }
+    });
+  };
+
+  const readReply = () => new Promise((resolve, reject) => {
+    currentWaiter = { resolve, reject };
+  });
+
+  const sendCmd = async (cmd, expectedPrefixes) => {
+    const replyPromise = readReply();
+    sock.write(`${cmd}\r\n`);
+    const reply = await replyPromise;
+    const code = reply.slice(0, 3);
+    if (!expectedPrefixes.includes(code)) {
+      throw new Error(`SMTP error on command (${code}): ${reply.slice(0, 140)}`);
+    }
+    return reply;
+  };
+
+  try {
+    attachReader(sock);
+    const greeting = await readReply();
+    if (!greeting.startsWith("220")) throw new Error(`SMTP greeting rejected: ${greeting.slice(0, 120)}`);
+
+    const ehloHost = otpOriginHost() || "localhost";
+    const ehloReply = await sendCmd(`EHLO ${ehloHost}`, ["250"]);
+    if (!useImplicitTls && /STARTTLS/i.test(ehloReply)) {
+      await sendCmd("STARTTLS", ["220"]);
+      sock.removeAllListeners("data");
+      sock = await new Promise((resolve, reject) => {
+        const tlsSock = tls.connect({ socket: sock, servername: host }, () => resolve(tlsSock));
+        tlsSock.setTimeout(15000, () => tlsSock.destroy(new Error("SMTP STARTTLS timed out")));
+        tlsSock.once("error", reject);
+      });
+      attachReader(sock);
+      await sendCmd(`EHLO ${ehloHost}`, ["250"]);
+    }
+
+    await sendCmd("AUTH LOGIN", ["334"]);
+    await sendCmd(Buffer.from(user, "utf8").toString("base64"), ["334"]);
+    await sendCmd(Buffer.from(pass, "utf8").toString("base64"), ["235"]);
+    await sendCmd(`MAIL FROM:<${fromAddr.email}>`, ["250"]);
+    await sendCmd(`RCPT TO:<${to}>`, ["250", "251"]);
+    await sendCmd("DATA", ["354"]);
+
+    const safeFromName = fromAddr.name.replace(/[\r\n"]/g, "");
+    const rawMime = [
+      `From: "${safeFromName}" <${fromAddr.email}>`,
+      `To: <${to}>`,
+      `Subject: ${String(subject || "Your MallMaze OTP").replace(/[\r\n]+/g, " ")}`,
+      "MIME-Version: 1.0",
+      `Content-Type: multipart/alternative; boundary="${boundary}"`,
+      "",
+      `--${boundary}`,
+      "Content-Type: text/plain; charset=UTF-8",
+      "Content-Transfer-Encoding: base64",
+      "",
+      Buffer.from(text, "utf8").toString("base64").replace(/.{1,76}/g, (m) => `${m}\r\n`).trimEnd(),
+      "",
+      `--${boundary}`,
+      "Content-Type: text/html; charset=UTF-8",
+      "Content-Transfer-Encoding: base64",
+      "",
+      Buffer.from(html, "utf8").toString("base64").replace(/.{1,76}/g, (m) => `${m}\r\n`).trimEnd(),
+      "",
+      `--${boundary}--`
+    ]
+      .join("\r\n")
+      .split("\r\n")
+      .map((line) => (line.startsWith(".") ? `.${line}` : line))
+      .join("\r\n");
+
+    const dataReplyPromise = readReply();
+    sock.write(`${rawMime}\r\n.\r\n`);
+    const dataReply = await dataReplyPromise;
+    if (!dataReply.startsWith("250")) throw new Error(`SMTP DATA rejected: ${dataReply.slice(0, 140)}`);
+    await sendCmd("QUIT", ["221"]).catch(() => {});
+  } finally {
+    sock.destroy();
+  }
+}
+
 async function sendEmailOtp(to, otp) {
+  const sender = effectiveEmailSender();
   const payload = { channel: "email", to, otp, text: otpText(otp), subject: "Your MallMaze OTP", expires_in_seconds: 300 };
 
   if (env.emailOtpWebhookUrl) {
@@ -1320,7 +1527,7 @@ async function sendEmailOtp(to, otp) {
 
   if (env.resendApiKey) {
     await postJson("https://api.resend.com/emails", {
-      from: env.otpEmailFrom,
+      from: sender,
       to: [to],
       subject: payload.subject,
       text: payload.text,
@@ -1330,7 +1537,7 @@ async function sendEmailOtp(to, otp) {
   }
 
   if (env.sendgridApiKey) {
-    const from = parseEmailSender(env.otpEmailFrom);
+    const from = parseEmailSender(sender);
     await postJson("https://api.sendgrid.com/v3/mail/send", {
       personalizations: [{ to: [{ email: to }] }],
       from,
@@ -1341,6 +1548,34 @@ async function sendEmailOtp(to, otp) {
       ]
     }, { authorization: `Bearer ${env.sendgridApiKey}` });
     return { delivered: true, provider: "sendgrid" };
+  }
+
+  if (env.brevoApiKey) {
+    const from = parseEmailSender(sender);
+    await postJson("https://api.brevo.com/v3/smtp/email", {
+      sender: from,
+      to: [{ email: to }],
+      subject: payload.subject,
+      textContent: payload.text,
+      htmlContent: otpHtml(otp)
+    }, { "api-key": env.brevoApiKey });
+    return { delivered: true, provider: "brevo" };
+  }
+
+  if (env.smtpHost && env.smtpUser && env.smtpPass) {
+    await sendSmtpMail({
+      host: env.smtpHost,
+      port: env.smtpPort,
+      user: env.smtpUser,
+      pass: env.smtpPass,
+      secure: env.smtpSecure,
+      from: sender,
+      to,
+      subject: payload.subject,
+      text: payload.text,
+      html: otpHtml(otp)
+    });
+    return { delivered: true, provider: "smtp" };
   }
 
   return { delivered: false, provider: "not_configured" };
@@ -1355,6 +1590,20 @@ async function sendSmsOtp(to, otp) {
     return { delivered: true, provider: "sms_webhook" };
   }
 
+  if (env.twilioAccountSid && env.twilioAuthToken && env.twilioVerifyServiceSid) {
+    const response = await fetch(`https://verify.twilio.com/v2/Services/${encodeURIComponent(env.twilioVerifyServiceSid)}/Verifications`, {
+      method: "POST",
+      headers: {
+        authorization: `Basic ${Buffer.from(`${env.twilioAccountSid}:${env.twilioAuthToken}`).toString("base64")}`,
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      body: new URLSearchParams({ To: to, Channel: "sms" })
+    });
+    const body = await response.text().catch(() => "");
+    if (!response.ok) throw new Error(`Twilio Verify failed (${response.status}): ${body.slice(0, 180)}`);
+    return { delivered: true, provider: "twilio_verify" };
+  }
+
   if (env.twilioAccountSid && env.twilioAuthToken && env.twilioFromNumber) {
     const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(env.twilioAccountSid)}/Messages.json`, {
       method: "POST",
@@ -1367,6 +1616,31 @@ async function sendSmsOtp(to, otp) {
     const body = await response.text().catch(() => "");
     if (!response.ok) throw new Error(`Twilio request failed (${response.status}): ${body.slice(0, 180)}`);
     return { delivered: true, provider: "twilio" };
+  }
+
+  if (env.fast2SmsApiKey) {
+    const indianMobile = to.replace(/^\+91/, "");
+    if (!/^[6-9]\d{9}$/.test(indianMobile)) {
+      throw new Error("Fast2SMS supports 10-digit Indian mobile numbers.");
+    }
+    const raw = await postJson("https://www.fast2sms.com/dev/bulkV2", {
+      route: "otp",
+      variables_values: otp,
+      numbers: indianMobile
+    }, { authorization: env.fast2SmsApiKey });
+    let parsed = null;
+    try { parsed = JSON.parse(raw); } catch { /* ignore */ }
+    if (parsed && parsed.return === false) {
+      throw new Error(`Fast2SMS request rejected: ${String(parsed.message || "").slice(0, 140)}`);
+    }
+    return { delivered: true, provider: "fast2sms" };
+  }
+
+  if (env.msg91AuthKey && env.msg91TemplateId) {
+    const mobile = to.replace(/^\+/, "");
+    const url = `https://control.msg91.com/api/v5/otp?template_id=${encodeURIComponent(env.msg91TemplateId)}&mobile=${encodeURIComponent(mobile)}&otp=${encodeURIComponent(otp)}`;
+    await postJson(url, {}, { authkey: env.msg91AuthKey });
+    return { delivered: true, provider: "msg91" };
   }
 
   return { delivered: false, provider: "not_configured" };
@@ -2614,6 +2888,27 @@ const routes = {
     }
     send(res, 200, { ok: true, city: best, supported_cities: cities });
   },
+  "GET /api/auth/session": async (req, res) => {
+    const db = await readDb();
+    const tokenUser = verifyToken(requestAuthHeader(req), db);
+    const activeUser = tokenUser
+      ? ((db.users || []).find((u) => u.id === tokenUser.sub) || tokenUser)
+      : null;
+    if (!activeUser && res._authCookiePresent) {
+      return send(
+        res,
+        200,
+        { ok: true, authenticated: false, user: null, session_id: "" },
+        { "set-cookie": clearAuthCookieHeader() }
+      );
+    }
+    send(res, 200, {
+      ok: true,
+      authenticated: Boolean(activeUser),
+      user: activeUser ? publicUser(activeUser) : null,
+      session_id: tokenUser?.session_id || ""
+    });
+  },
   "GET /api/auth/me": async (req, res) => {
     const db = await readDb();
     const gate = requireAuth(req, db);
@@ -2621,7 +2916,13 @@ const routes = {
     send(res, 200, { ok: true, user: publicUser(gate.user), session_id: gate.user.session_id || "" });
   },
   "GET /api/auth/config": async (_req, res) => {
-    send(res, 200, { google_client_id: env.googleClientId || "", google_enabled: Boolean(env.googleClientId) });
+    send(res, 200, {
+      google_client_id: env.googleClientId || "",
+      google_enabled: Boolean(env.googleClientId),
+      email_otp_enabled: hasEmailOtpProvider() || env.otpDevMode,
+      sms_otp_enabled: hasSmsOtpProvider() || env.otpDevMode,
+      otp_dev_mode: Boolean(env.otpDevMode && !env.isProduction)
+    });
   },
   "POST /api/auth/google/nonce": async (req, res) => {
     if (!env.googleClientId) return send(res, 503, { error: "Google sign-in is not configured yet." });
@@ -3206,7 +3507,8 @@ const routes = {
         channel: identity.channel,
         value: identity.value,
         purpose,
-        otp_hash: `hmac-sha256$${otpDigest(challengeId, otp)}`,
+        provider: delivery?.provider || "",
+        otp_hash: delivery?.provider === "twilio_verify" ? "" : `hmac-sha256$${otpDigest(challengeId, otp)}`,
         raw_otp_dev: env.otpDevMode && !env.isProduction ? otp : undefined,
         expires_at: Date.now() + 5 * 60 * 1000,
         attempts: 0,
@@ -3250,8 +3552,7 @@ const routes = {
       }
       challenge.attempts = Number(challenge.attempts || 0) + 1;
       const otpStr = String(body.otp || "").trim();
-      const isDevMatch = env.otpDevMode && Boolean(challenge.raw_otp_dev) && otpStr === String(challenge.raw_otp_dev);
-      if (!verifyOtpHash(challenge, otpStr) && !isDevMatch) {
+      if (!await checkChallengeOtp(challenge, otpStr)) {
         if (challenge.attempts >= 5) challenge.consumed = true;
         await writeDb(db);
         const remaining = Math.max(0, 5 - challenge.attempts);
@@ -3477,8 +3778,7 @@ const routes = {
       }
       challenge.attempts = Number(challenge.attempts || 0) + 1;
       const otpStr = String(body.otp || "").trim();
-      const isDevMatch = env.otpDevMode && Boolean(challenge.raw_otp_dev) && otpStr === String(challenge.raw_otp_dev);
-      if (!verifyOtpHash(challenge, otpStr) && !isDevMatch) {
+      if (!await checkChallengeOtp(challenge, otpStr)) {
         if (challenge.attempts >= 5) challenge.consumed = true;
         await writeDb(db);
         const remaining = Math.max(0, 5 - challenge.attempts);
@@ -3577,8 +3877,7 @@ const routes = {
         }
         challenge.attempts = Number(challenge.attempts || 0) + 1;
         const otpStr = String(body.otp || "").trim();
-        const isDevMatch = env.otpDevMode && Boolean(challenge.raw_otp_dev) && otpStr === String(challenge.raw_otp_dev);
-        if (!verifyOtpHash(challenge, otpStr) && !isDevMatch) {
+        if (!await checkChallengeOtp(challenge, otpStr)) {
           if (challenge.attempts >= 5) challenge.consumed = true;
           await writeDb(db);
           return send(res, challenge.consumed ? 429 : 400, {

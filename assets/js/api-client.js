@@ -104,6 +104,7 @@
     adminUsers: () => request("/admin/users"),
     adminProducts: (storeId) => request(`/admin/products${storeId ? `?store_id=${encodeURIComponent(storeId)}` : ""}`),
     adminOrders: () => request("/admin/orders"),
+    session: () => request("/auth/session"),
     me: () => request("/auth/me"),
     authConfig: () => request("/auth/config"),
     googleNonce: () => request("/auth/google/nonce", { method: "POST", body: {} }),
