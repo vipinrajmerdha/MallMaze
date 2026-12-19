@@ -48,6 +48,7 @@
       this.activeStream = null;
       this.activeTrack = null;
       this.currentFacingMode = 'environment';
+      this.cameraDeviceId = '';
       this.availableCameras = [];
       this.torchActive = false;
       this.capturedRawDataUrl = null;
@@ -364,6 +365,8 @@
         captureInput.click();
         return;
       }
+      // Laptops generally expose their built-in webcam as a user-facing camera.
+      this.currentFacingMode = 'user';
       this.openCamera();
     }
 
@@ -373,12 +376,14 @@
       const video = document.getElementById('pcsVideoStream');
       if (!video) return;
 
+      const videoConstraints = {
+        width: { ideal: 1920 },
+        height: { ideal: 1080 }
+      };
+      if (this.cameraDeviceId) videoConstraints.deviceId = { exact: this.cameraDeviceId };
+      else videoConstraints.facingMode = { ideal: facingMode };
       const constraints = {
-        video: {
-          facingMode: { ideal: facingMode },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 }
-        },
+        video: videoConstraints,
         audio: false
       };
 
@@ -386,10 +391,11 @@
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
         this.activeStream = stream;
         this.activeTrack = stream.getVideoTracks()[0];
+        this.cameraDeviceId = this.activeTrack?.getSettings?.().deviceId || this.cameraDeviceId;
         this.currentFacingMode = facingMode;
 
         video.srcObject = stream;
-        video.classList.toggle('pcs-mirrored', facingMode === 'user');
+        video.classList.remove('pcs-mirrored');
         await video.play();
 
         // Check Torch capability
@@ -407,9 +413,11 @@
         } else {
           // Fallback without width/height constraints
           try {
+            this.cameraDeviceId = '';
             const fallbackStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
             this.activeStream = fallbackStream;
             this.activeTrack = fallbackStream.getVideoTracks()[0];
+            this.cameraDeviceId = this.activeTrack?.getSettings?.().deviceId || '';
             video.srcObject = fallbackStream;
             await video.play();
           } catch (e2) {
@@ -439,7 +447,17 @@
     }
 
     async switchCamera() {
+      if (!this.availableCameras.length) await this.enumerateCameraDevices();
+      if (this.availableCameras.length > 1) {
+        const activeId = this.activeTrack?.getSettings?.().deviceId || this.cameraDeviceId;
+        const activeIndex = this.availableCameras.findIndex((camera) => camera.deviceId === activeId);
+        const nextCamera = this.availableCameras[(activeIndex + 1) % this.availableCameras.length];
+        this.cameraDeviceId = nextCamera.deviceId;
+        await this.startStream(this.currentFacingMode);
+        return;
+      }
       const nextFacing = this.currentFacingMode === 'environment' ? 'user' : 'environment';
+      this.cameraDeviceId = '';
       await this.startStream(nextFacing);
     }
 
@@ -513,11 +531,6 @@
       const ctx = canvas.getContext('2d');
 
       // Handle front camera mirroring
-      if (this.currentFacingMode === 'user') {
-        ctx.translate(width, 0);
-        ctx.scale(-1, 1);
-      }
-
       ctx.drawImage(video, 0, 0, width, height);
 
       // Convert to standardized Blob & DataURL
