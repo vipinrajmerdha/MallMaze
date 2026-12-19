@@ -80,6 +80,7 @@ body:has(.app-container) {
 }
 .sidebar .nav-label { padding: 12px 10px 5px; color: #9298c5 !important; font-size: 9px; letter-spacing: .13em; }
 .sidebar .nav-group { gap: 5px; }
+.sidebar .nav-item .store-nav-icon { display: inline-flex; width: 17px; height: 17px; flex: 0 0 17px; align-items: center; justify-content: center; }
 .sidebar .nav-item {
   min-height: 43px;
   padding: 8px 10px;

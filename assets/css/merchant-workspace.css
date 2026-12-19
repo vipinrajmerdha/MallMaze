@@ -64,6 +64,7 @@ button { cursor: pointer; }
 .side-link:hover { color: #fff; background: rgba(255,255,255,.075); transform: translateX(2px); }
 .side-link.is-active { color: #fff; background: linear-gradient(100deg, rgba(227,177,35,.24), rgba(227,177,35,.08)); border-color: rgba(255,213,108,.2); box-shadow: inset 3px 0 #f2c34b; }
 .nav-icon { display: grid; width: 28px; height: 28px; flex: 0 0 28px; place-items: center; border-radius: 9px; background: rgba(255,255,255,.1); color: #fff; font-size: 17px; font-weight: 800; }
+.nav-icon svg { display: block; width: 16px; height: 16px; }
 .side-link.is-active .nav-icon { background: #dca816; color: #182238; }
 .nav-icon-indigo { color: #c9c3ff; } .nav-icon-orange { color: #ffc08d; } .nav-icon-blue { color: #9fc7ff; }
 .nav-icon-teal { color: #84e5d4; } .nav-icon-pink { color: #ffacd1; } .nav-icon-green { color: #91e4b5; }
