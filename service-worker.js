@@ -1,4 +1,4 @@
-const CACHE = 'mallmaze-static-v43';
+const CACHE = 'mallmaze-static-v44';
 
 const ASSETS = [
   '/',
@@ -46,8 +46,8 @@ const ASSETS = [
   '/assets/js/runtime-guard.js',
   '/assets/js/config.js',
   '/assets/js/api-client.js?v=product-photo-studio-20261219-2',
-  '/assets/js/product-camera-studio.js?v=product-photo-studio-20261220-1',
-  '/assets/css/product-camera-studio.css?v=product-photo-studio-20261219-3',
+  '/assets/js/product-camera-studio.js?v=product-photo-studio-20261220-2',
+  '/assets/css/product-camera-studio.css?v=product-photo-studio-20261220-2',
   '/assets/js/auth-guard.js?v=store-access-20261214-1',
   '/assets/js/merchant-workspace.js?v=merchant-workspace-20261213-2',
   '/assets/js/merchant-portal-ui.js?v=merchant-pos-20261213-3',

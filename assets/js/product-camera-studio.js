@@ -63,7 +63,7 @@
   function loadPhotoAiSession(onProgress) {
     if (photoAiSessionPromise) return photoAiSessionPromise;
     photoAiSessionPromise = (async () => {
-      onProgress?.('Loading the free on-device image model…');
+      onProgress?.('Loading photo cleanup…');
       const ort = await loadPhotoAiRuntime();
       ort.env.wasm.wasmPaths = PHOTO_AI_WASM_URL;
       ort.env.wasm.numThreads = 1;
@@ -75,7 +75,7 @@
       const digest = new Uint8Array(await window.crypto.subtle.digest('SHA-256', model));
       const modelHash = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
       if (modelHash !== PHOTO_AI_MODEL_SHA256) throw new Error('The downloaded model did not pass its safety check. No image was changed.');
-      onProgress?.('Preparing the product cutout model…');
+      onProgress?.('Getting photo cleanup ready…');
       return ort.InferenceSession.create(model, {
         executionProviders: ['wasm'],
         graphOptimizationLevel: 'all'
@@ -117,7 +117,7 @@
       tensorData[planeSize * 2 + i] = (pixels[i * 4 + 2] / 255 - means[2]) / deviations[2];
     }
 
-    onProgress?.('Finding the product edges on this device…');
+    onProgress?.('Cleaning around the product…');
     const inputName = session.inputNames[0];
     const outputName = session.outputNames[0];
     const result = await session.run({
@@ -177,7 +177,7 @@
     context.globalCompositeOperation = 'destination-in';
     context.drawImage(alphaCanvas, 0, 0);
     context.globalCompositeOperation = 'source-over';
-    onProgress?.('Product cutout ready. Building your studio preview…');
+    onProgress?.('Framing your product photo…');
     return { dataUrl: output.toDataURL('image/png'), width, height };
   }
 
@@ -276,8 +276,9 @@
                   <div class="pcs-frame-corner-bl"></div>
                 </div>
                 <div class="pcs-guide-pill">
-                  Fit product inside frame • Keep centered
+                  Window light · plain background · hold steady
                 </div>
+                <div class="pcs-guide-tip">A phone and window light are enough. Keep the whole product in frame.</div>
               </div>
 
               <!-- Shutter flash effect -->
@@ -309,12 +310,12 @@
 
             <!-- Post-capture photo review stage -->
             <div class="pcs-review-stage" id="pcsReviewStage">
-              <div class="pcs-top-bar" style="position:relative; background:none;">
+              <div class="pcs-top-bar pcs-review-top-bar">
                 <button type="button" class="pcs-icon-btn" id="pcsBtnReviewBack" aria-label="Retake photo">
                   ${ICONS.arrowLeft}
                 </button>
                 <div class="pcs-top-title">
-                  <span>Photo Review & Enhancer</span>
+                  <span>Check your product photo</span>
                 </div>
                 <div style="width:42px;"></div>
               </div>
@@ -336,61 +337,54 @@
               <div class="pcs-review-toolbar">
                 <div id="pcsQualityWarning" class="pcs-quality-warning" style="display:none;"></div>
 
-                <!-- Product photo adjustments -->
-                <p class="pcs-studio-note">Free and on-device: AI processing stays in this browser. The photo is uploaded to MallMaze only when you choose Use Photo; no paid image API or credits are used.</p>
-                <section class="pcs-ai-studio-card" aria-label="AI Product Studio">
-                  <div class="pcs-ai-studio-heading">
-                    <div class="pcs-ai-studio-copy"><strong>${ICONS.sparkles} Free Product Photo Studio</strong><span>Cut out the product, set a catalog backdrop, and keep the product’s real pixels and colors.</span></div>
-                    <span class="pcs-ai-request-badge">Runs on this device</span>
-                  </div>
-                  <div class="pcs-ai-studio-controls">
-                    <label class="pcs-ai-style-label" for="pcsAiScale"><span>Product size in frame</span><select id="pcsAiScale"><option value="tight">Large product</option><option value="balanced" selected>Balanced</option><option value="airy">More breathing room</option></select></label>
-                    <label class="pcs-ai-style-label" for="pcsAiShadow"><span>Shadow on solid backgrounds</span><select id="pcsAiShadow"><option value="natural">Natural</option><option value="soft">Soft and subtle</option><option value="crisp">Crisp</option><option value="none">No added shadow</option></select></label>
-                  </div>
-                  <p class="pcs-ai-studio-hint" id="pcsAiStudioHint" aria-live="polite">Choose a backdrop below. The free AI cutout runs on your device; the original photo is uploaded to MallMaze only when you save it.</p>
-                  <p class="pcs-ai-studio-hint" id="pcsAiProviderStatus" aria-live="polite">Open-source U²-NetP (Apache 2.0) · ONNX Runtime Web (MIT). First use needs an internet connection to download the model and runtime.</p>
-                  <button type="button" class="pcs-btn-ai-studio" id="pcsBtnAiStudio">Create free studio preview</button>
-                </section>
-                <div class="pcs-tool-row">
-                  <button type="button" class="pcs-tool-pill-btn" id="pcsBtnToolEnhance">
-                    ${ICONS.sparkles} Auto light &amp; color
-                  </button>
-                  <button type="button" class="pcs-tool-pill-btn" id="pcsBtnToolRemoveBg">
-                    Remove background
-                  </button>
-                  <button type="button" class="pcs-tool-pill-btn" id="pcsBtnToolCenter">
-                    Square fit
-                  </button>
+                <div class="pcs-shot-suggestion" id="pcsShotSuggestion" aria-live="polite">
+                  <span class="pcs-shot-step">PHOTO 1 · MAIN PHOTO</span>
+                  <strong>Show the whole product</strong>
+                  <span class="pcs-shot-tip">Center it and leave a little space around the edges.</span>
                 </div>
-
-                <details class="pcs-adjustment-panel">
-                  <summary>Fine-tune brightness, contrast, and color</summary>
-                  <div class="pcs-adjustment-grid">
-                    <label class="pcs-adjustment-control" for="pcsBrightness">
-                      <span>Brightness <output id="pcsBrightnessValue">100%</output></span>
-                      <input id="pcsBrightness" data-pcs-adjustment="brightness" type="range" min="80" max="125" value="100" />
-                    </label>
-                    <label class="pcs-adjustment-control" for="pcsContrast">
-                      <span>Contrast <output id="pcsContrastValue">100%</output></span>
-                      <input id="pcsContrast" data-pcs-adjustment="contrast" type="range" min="80" max="125" value="100" />
-                    </label>
-                    <label class="pcs-adjustment-control" for="pcsSaturation">
-                      <span>Color <output id="pcsSaturationValue">100%</output></span>
-                      <input id="pcsSaturation" data-pcs-adjustment="saturation" type="range" min="0" max="140" value="100" />
-                    </label>
+                <section class="pcs-ai-studio-card" aria-label="One-tap product photo cleanup">
+                  <div class="pcs-ai-studio-heading">
+                    <div class="pcs-ai-studio-copy"><strong>${ICONS.sparkles} Make this photo store-ready</strong><span>One tap cleans the background and fits the product into a neat square. No editing skills needed.</span></div>
+                    <span class="pcs-ai-request-badge">ONE-TAP CLEANUP</span>
+                  </div>
+                  <p class="pcs-ai-studio-hint" id="pcsAiStudioHint" aria-live="polite">One tap removes the background and makes a clean square image. Compare it with your original before saving.</p>
+                  <button type="button" class="pcs-btn-ai-studio" id="pcsBtnAiStudio">Make this photo store-ready</button>
+                  <details class="pcs-local-ai-info">
+                    <summary>Free and private photo cleanup</summary>
+                    <p id="pcsAiModelInfo">Open-source U²-NetP and ONNX Runtime clean up the background in your browser. Your photo stays here while you edit and is sent to MallMaze when you save the product. The first use needs internet to download the model and runtime.</p>
+                  </details>
+                </section>
+                <details class="pcs-more-edits">
+                  <summary>More photo edits (optional)</summary>
+                  <div class="pcs-more-edits-body">
+                    <div class="pcs-ai-studio-controls">
+                      <label class="pcs-ai-style-label" for="pcsAiScale"><span>Product size in frame</span><select id="pcsAiScale"><option value="tight">Large product</option><option value="balanced" selected>Balanced</option><option value="airy">More breathing room</option></select></label>
+                      <label class="pcs-ai-style-label" for="pcsAiShadow"><span>Shadow</span><select id="pcsAiShadow"><option value="natural">Natural</option><option value="soft">Soft</option><option value="crisp">Crisp</option><option value="none">None</option></select></label>
+                    </div>
+                    <div class="pcs-backdrop-palette" id="pcsPaletteContainer">
+                      <span class="pcs-palette-label">Background:</span>
+                      <button type="button" class="pcs-palette-chip pcs-selected" data-theme="white" style="background:#ffffff;" aria-label="White background" title="Studio white"></button>
+                      <button type="button" class="pcs-palette-chip" data-theme="dark" style="background:#1e293b;" aria-label="Dark background" title="Dark slate"></button>
+                      <button type="button" class="pcs-palette-chip" data-theme="sand" style="background:#fef3c7;" aria-label="Warm beige background" title="Warm sand"></button>
+                      <button type="button" class="pcs-palette-chip" data-theme="blue" style="background:#f1f5f9;" aria-label="Light blue background" title="Glacier blue"></button>
+                      <button type="button" class="pcs-palette-chip" data-theme="lavender" style="background:#ede9fe;" aria-label="Lavender background" title="Soft lavender"></button>
+                      <button type="button" class="pcs-palette-chip" data-theme="transparent" style="background:repeating-conic-gradient(#cbd5e1 0% 25%, #ffffff 0% 50%) 50%/10px 10px;" aria-label="Transparent background" title="Transparent"></button>
+                    </div>
+                    <div class="pcs-tool-row">
+                      <button type="button" class="pcs-tool-pill-btn" id="pcsBtnToolEnhance">${ICONS.sparkles} Auto light &amp; color</button>
+                      <button type="button" class="pcs-tool-pill-btn" id="pcsBtnToolRemoveBg">Remove background</button>
+                      <button type="button" class="pcs-tool-pill-btn" id="pcsBtnToolCenter">Square fit</button>
+                    </div>
+                    <details class="pcs-adjustment-panel">
+                      <summary>Fine-tune brightness, contrast, and color</summary>
+                      <div class="pcs-adjustment-grid">
+                        <label class="pcs-adjustment-control" for="pcsBrightness"><span>Brightness <output id="pcsBrightnessValue">100%</output></span><input id="pcsBrightness" data-pcs-adjustment="brightness" type="range" min="80" max="125" value="100" /></label>
+                        <label class="pcs-adjustment-control" for="pcsContrast"><span>Contrast <output id="pcsContrastValue">100%</output></span><input id="pcsContrast" data-pcs-adjustment="contrast" type="range" min="80" max="125" value="100" /></label>
+                        <label class="pcs-adjustment-control" for="pcsSaturation"><span>Color <output id="pcsSaturationValue">100%</output></span><input id="pcsSaturation" data-pcs-adjustment="saturation" type="range" min="0" max="140" value="100" /></label>
+                      </div>
+                    </details>
                   </div>
                 </details>
-
-                <!-- Studio backdrop choices -->
-                <div class="pcs-backdrop-palette" id="pcsPaletteContainer">
-                  <span style="font-size:11.5px; color:#94a3b8; font-weight:600; margin-right:4px;">Backdrop:</span>
-                  <div class="pcs-palette-chip pcs-selected" data-theme="white" style="background:#ffffff;" title="Pure Studio White"></div>
-                  <div class="pcs-palette-chip" data-theme="dark" style="background:#1e293b;" title="Dark Onyx"></div>
-                  <div class="pcs-palette-chip" data-theme="sand" style="background:#fef3c7;" title="Warm Sand"></div>
-                  <div class="pcs-palette-chip" data-theme="blue" style="background:#f1f5f9;" title="Glacier Ice"></div>
-                  <div class="pcs-palette-chip" data-theme="lavender" style="background:#ede9fe;" title="Soft Lavender"></div>
-                  <div class="pcs-palette-chip" data-theme="transparent" style="background:repeating-conic-gradient(#cbd5e1 0% 25%, #ffffff 0% 50%) 50%/10px 10px;" title="Transparent Cutout"></div>
-                </div>
 
                 <!-- Final action buttons -->
                 <div class="pcs-action-row">
@@ -766,6 +760,8 @@
       const shadowSelect = document.getElementById('pcsAiShadow');
       if (scaleSelect) scaleSelect.value = 'balanced';
       if (shadowSelect) shadowSelect.value = 'natural';
+      document.querySelector('.pcs-more-edits')?.removeAttribute('open');
+      document.querySelector('.pcs-local-ai-info')?.removeAttribute('open');
       this.adjustments = { brightness: 100, contrast: 100, saturation: 100 };
       this.autoAdjustmentsApplied = false;
       this.enhanceApplied = false;
@@ -781,9 +777,50 @@
 
       // Run automatic image quality inspection
       this.analyzeImageQuality(this.currentEnhancedDataUrl);
+      this.updatePhotoGuidance();
       this.syncAiStudioControls();
 
       reviewStage.classList.add('pcs-active');
+    }
+
+    updatePhotoGuidance() {
+      const card = document.getElementById('pcsShotSuggestion');
+      if (!card) return;
+      const savedCount = this.images.length;
+      const suggestions = [
+        {
+          label: 'MAIN PHOTO',
+          title: 'Show the whole product',
+          tip: 'Center it on a plain background and leave a little space around the edges.'
+        },
+        {
+          label: 'SIDE OR BACK',
+          title: 'Show its shape and what is included',
+          tip: 'Turn the product or packaging so shoppers can see another useful side.'
+        },
+        {
+          label: 'CLOSE-UP',
+          title: 'Show one important detail',
+          tip: 'Capture the material, label, finish, texture, ports, or stitching clearly.'
+        },
+        {
+          label: 'IN USE OR SIZE',
+          title: 'Help shoppers picture its size',
+          tip: 'Show the real product being used or beside a familiar object for scale.'
+        },
+        {
+          label: 'EXTRA VIEW',
+          title: 'Add a useful view shoppers still need',
+          tip: 'Show accessories, packaging, another color, or a detail not covered yet.'
+        }
+      ];
+      const suggestion = suggestions[Math.min(savedCount, suggestions.length - 1)];
+      const label = card.querySelector('.pcs-shot-step');
+      const title = card.querySelector('strong');
+      const tip = card.querySelector('.pcs-shot-tip');
+      if (label) label.textContent = `PHOTO ${savedCount + 1} · ${suggestion.label}`;
+      if (title) title.textContent = suggestion.title;
+      if (tip) tip.textContent = suggestion.tip;
     }
 
     retakePhoto() {
@@ -879,8 +916,8 @@
       if (shadow) shadow.disabled = !this.bgRemoved;
       if (scale) scale.disabled = !this.bgRemoved;
       if (hint) hint.textContent = this.bgRemoved
-        ? 'Cutout ready. Change the backdrop or product size to update the preview. Review product edges and colors before saving.'
-        : 'Choose a backdrop below, then create a free cutout. AI processing stays on this device; the photo is uploaded to MallMaze only when you save it.';
+        ? 'Your clean square is ready. Compare it with the original and retake if any product edges look wrong.'
+        : 'One tap removes the background and makes a clean square image. Compare it with your original before saving.';
       document.querySelector('.pcs-ai-studio-card')?.classList.toggle('pcs-disabled-control', false);
       document.getElementById('pcsAiShadow')?.classList.toggle('pcs-disabled-control', noShadow);
     }
@@ -893,7 +930,7 @@
       const originalButtonText = button?.textContent;
       if (button) {
         button.disabled = true;
-        button.textContent = 'Loading free AI model…';
+        button.textContent = 'Preparing photo cleanup…';
       }
       try {
         const cutout = await removePhotoBackgroundOnDevice(this.capturedRawDataUrl, (message) => {
@@ -912,16 +949,16 @@
         if (beforeImg) beforeImg.src = this.capturedRawDataUrl;
         button?.classList.add('pcs-active');
         const compareBadge = document.querySelector('.pcs-compare-badge-right');
-        if (compareBadge) compareBadge.textContent = 'Free AI cutout';
+        if (compareBadge) compareBadge.textContent = 'Clean preview';
         this.syncAiStudioControls();
-        this.toast('Free AI cutout ready. Your photo was processed on this device with no API charge.');
+        this.toast('Your product photo is cleaned up. Compare it with the original before saving.');
       } catch (error) {
         this.toast(error.message || 'Free AI cutout failed. Your original photo is unchanged.');
       } finally {
         this.isProcessingBackground = false;
         if (button) {
           button.disabled = false;
-          button.textContent = originalButtonText || 'Create free studio preview';
+          button.textContent = originalButtonText || 'Make this photo store-ready';
         }
         this.syncAiStudioControls();
       }
@@ -946,7 +983,7 @@
         btnRemoveBg.disabled = true;
         btnRemoveBg.textContent = 'Preparing free cutout…';
       }
-      this.toast('Preparing the free AI cutout on this device.');
+      this.toast('Cleaning up the background on this device.');
       try {
         const result = await removePhotoBackgroundOnDevice(this.capturedRawDataUrl, (message) => {
           if (btnRemoveBg) btnRemoveBg.textContent = message;
@@ -956,7 +993,7 @@
         this.currentDimensions = { width: result.width, height: result.height };
         if (btnRemoveBg) btnRemoveBg.classList.add('pcs-active');
         await new Promise((resolve) => this.renderProcessedCanvas(true, resolve));
-        this.toast('Background removed on your device. Compare the preview before using it.');
+        this.toast('Background cleaned up. Compare the preview before saving.');
       } catch (error) {
         this.toast(error.message || 'Free AI cutout failed. Your original photo is unchanged.');
       } finally {
