@@ -849,12 +849,12 @@ function renderNavbar() {
 
 
 
-        <form id="sm-nav-search-form" class="sm-nav-search" role="search" action="products.html" method="get">
+        ${file === 'index.html' ? '' : `<form id="sm-nav-search-form" class="sm-nav-search" role="search" action="products.html" method="get">
           <label class="visually-hidden" for="sm-nav-search-input">Search products, brands, or stores</label>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"></circle><path d="m20 20-4.2-4.2"></path></svg>
           <input id="sm-nav-search-input" name="search" type="search" placeholder="Search products, brands, stores" autocomplete="off" />
           <button type="submit">Search</button>
-        </form>
+        </form>`}
 
       <!-- ROW 3: Secondary Desktop Navigation Strip -->
       <div class="sm-subnav-desktop">
