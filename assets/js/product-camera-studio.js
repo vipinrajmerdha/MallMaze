@@ -138,6 +138,7 @@
                   <span>Gallery</span>
                 </button>
                 <input type="file" id="pcsHiddenFileInput" accept="image/jpeg,image/png,image/webp" multiple style="display:none;" />
+                <input type="file" id="pcsCaptureInput" accept="image/*" capture="environment" style="display:none;" />
               </div>
 
               <div class="pcs-dock-slot">
@@ -250,6 +251,7 @@
       const btnTorch = document.getElementById('pcsBtnTorch');
       const btnDockGallery = document.getElementById('pcsBtnDockGallery');
       const hiddenFile = document.getElementById('pcsHiddenFileInput');
+      const captureInput = document.getElementById('pcsCaptureInput');
       const btnReviewBack = document.getElementById('pcsBtnReviewBack');
       const btnRetake = document.getElementById('pcsBtnRetake');
       const btnUsePhoto = document.getElementById('pcsBtnUsePhoto');
@@ -270,6 +272,12 @@
         hiddenFile.onchange = (e) => {
           this.handleDeviceFiles(e.target.files);
           hiddenFile.value = '';
+        };
+      }
+      if (captureInput) {
+        captureInput.onchange = (event) => {
+          this.handleDeviceFiles(event.target.files);
+          captureInput.value = '';
         };
       }
 
@@ -329,9 +337,9 @@
 
     // ---------- CAMERA LIFECYCLE ----------
     async openCamera() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         this.toast('⚠️ Camera access is not supported by your browser. Please upload from gallery.');
-        const fileInput = document.getElementById('pcsHiddenFileInput');
+        const fileInput = document.getElementById('pcsCaptureInput') || document.getElementById('pcsHiddenFileInput');
         if (fileInput) fileInput.click();
         return;
       }
@@ -345,6 +353,18 @@
       if (reviewStage) reviewStage.classList.remove('pcs-active');
 
       await this.startStream(this.currentFacingMode);
+    }
+
+    startPhotoCapture() {
+      const captureInput = document.getElementById('pcsCaptureInput');
+      const touchDevice = Boolean(window.matchMedia?.('(pointer: coarse)')?.matches)
+        || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+      // Native capture is more reliable on phones and returns to photo review.
+      if (captureInput && (touchDevice || !window.isSecureContext || !navigator.mediaDevices?.getUserMedia)) {
+        captureInput.click();
+        return;
+      }
+      this.openCamera();
     }
 
     async startStream(facingMode = 'environment') {
@@ -370,15 +390,19 @@
 
         video.srcObject = stream;
         video.classList.toggle('pcs-mirrored', facingMode === 'user');
+        await video.play();
 
         // Check Torch capability
         this.checkTorchCapability();
         this.enumerateCameraDevices();
       } catch (err) {
         console.warn('[ProductCameraStudio] Camera stream error:', err);
+        this.stopStream();
         if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+          this.closeCamera();
           this.toast('🔒 Camera access is blocked. Please allow permission or upload an image instead.');
         } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+          this.closeCamera();
           this.toast('📷 No camera found on this device. Please upload from device.');
         } else {
           // Fallback without width/height constraints
@@ -387,6 +411,7 @@
             this.activeStream = fallbackStream;
             this.activeTrack = fallbackStream.getVideoTracks()[0];
             video.srcObject = fallbackStream;
+            await video.play();
           } catch (e2) {
             this.toast('❌ Could not start camera. Please upload an image.');
             this.closeCamera();
@@ -1061,9 +1086,9 @@
       const dropzone = document.getElementById(`${containerId}-dropzone`);
       const hiddenFile = document.getElementById('pcsHiddenFileInput');
 
-      if (btnCam) btnCam.onclick = () => this.openCamera();
+      if (btnCam) btnCam.onclick = () => this.startPhotoCapture();
       if (btnUpload && hiddenFile) btnUpload.onclick = () => hiddenFile.click();
-      if (btnAddCard) btnAddCard.onclick = () => this.openCamera();
+      if (btnAddCard) btnAddCard.onclick = () => this.startPhotoCapture();
 
       // Dropzone events
       if (dropzone && hiddenFile) {
