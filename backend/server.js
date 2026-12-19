@@ -4875,9 +4875,13 @@ const routes = {
             style: String(body.style || "white"),
             scenePrompt: String(body.scene_prompt || ""),
             lighting: String(body.lighting || "natural"),
-            shadow: String(body.shadow || "ai.soft"),
+            shadow: String(body.shadow || "natural"),
+            shadowSpread: String(body.shadow_spread || "short"),
+            subjectPose: String(body.subject_pose || "upright"),
+            shadowDirection: String(body.shadow_direction || "behind"),
             framing: String(body.framing || "square"),
-            scale: String(body.scale || "balanced")
+            scale: String(body.scale || "balanced"),
+            upscaleMode: body.upscale === "fast" ? "ai.fast" : body.upscale === "slow" ? "ai.slow" : ""
           })
         : await defaultImageService.processProductImage(parsed.buffer, {
             removeBg: true,
@@ -4890,6 +4894,7 @@ const routes = {
         mime: processed.mime,
         provider: processed.provider,
         sandbox: processed.sandbox,
+        upscaled: processed.upscaled,
         status: processed.status
       });
     } catch (error) {

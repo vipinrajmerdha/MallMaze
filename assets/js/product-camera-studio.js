@@ -59,6 +59,7 @@
       this.currentSource = 'camera';
       this.currentFile = null;
       this.currentDimensions = { width: 1200, height: 1200 };
+      this.capturedDimensions = { width: 1200, height: 1200 };
       this.fileQueue = [];
       this.isProcessingBackground = false;
       this.adjustments = { brightness: 100, contrast: 100, saturation: 100 };
@@ -185,7 +186,7 @@
                 <div id="pcsQualityWarning" class="pcs-quality-warning" style="display:none;"></div>
 
                 <!-- Product photo adjustments -->
-                <p class="pcs-studio-note">AI Studio sends this photo to Photoroom for processing. Compare each result with the original before publishing. Sandbox results are free but watermarked; production API use may be billed per image.</p>
+                <p class="pcs-studio-note">AI Studio sends this photo to Photoroom. The optional 4x upscaler is a preview feature for small images and runs in the same request. Sandbox results are free but watermarked; production API use may be billed.</p>
                 <section class="pcs-ai-studio-card" aria-label="AI Product Studio">
                   <div class="pcs-ai-studio-heading">
                     <div class="pcs-ai-studio-copy"><strong>${ICONS.sparkles} AI Product Studio</strong><span>Build a polished listing image while keeping the product as the subject.</span></div>
@@ -194,10 +195,19 @@
                   <div class="pcs-ai-studio-controls">
                     <label class="pcs-ai-style-label pcs-ai-scene-choice" for="pcsAiPhotoStyle"><span>Background / scene</span><select id="pcsAiPhotoStyle"><option value="white">Marketplace white</option><option value="warm">Warm cream</option><option value="dark">Dark slate</option><option value="lavender">Soft lavender</option><option value="home">Home & living</option><option value="beauty">Beauty & skincare</option><option value="fashion">Fashion studio</option><option value="jewelry">Jewelry studio</option><option value="tech">Tech desk</option><option value="food">Food tabletop</option><option value="custom">Describe a scene</option></select></label>
                     <label class="pcs-ai-style-label" for="pcsAiLighting"><span>Product lighting</span><select id="pcsAiLighting"><option value="natural">Keep product colors</option><option value="studio">Brighter studio relight</option></select></label>
-                    <label class="pcs-ai-style-label" for="pcsAiShadow"><span>Shadow on solid backgrounds</span><select id="pcsAiShadow"><option value="ai.soft">Soft grounded</option><option value="ai.hard">Crisp</option><option value="ai.floating">Floating</option><option value="none">No added shadow</option></select></label>
+                    <label class="pcs-ai-style-label" for="pcsAiShadow"><span>Shadow on solid backgrounds</span><select id="pcsAiShadow"><option value="natural">Natural</option><option value="soft">Soft and subtle</option><option value="crisp">Crisp</option><option value="none">No added shadow</option></select></label>
                     <label class="pcs-ai-style-label" for="pcsAiFraming"><span>Image shape</span><select id="pcsAiFraming"><option value="square">Square listing</option><option value="portrait">Portrait 4:5</option></select></label>
                     <label class="pcs-ai-style-label" for="pcsAiScale"><span>Product size in frame</span><select id="pcsAiScale"><option value="tight">Large product</option><option value="balanced" selected>Balanced</option><option value="airy">More breathing room</option></select></label>
+                    <label class="pcs-ai-style-label" for="pcsAiUpscale"><span>Low-resolution detail</span><select id="pcsAiUpscale"><option value="off">Standard quality</option><option value="fast">AI upscale 4x - fast (max 1000px)</option><option value="slow">AI upscale 4x - quality (max 512px)</option></select></label>
                   </div>
+                  <details class="pcs-ai-shadow-details">
+                    <summary>Advanced shadow setup</summary>
+                    <div class="pcs-ai-studio-controls pcs-ai-shadow-controls">
+                      <label class="pcs-ai-style-label" for="pcsAiShadowSpread"><span>Shadow length</span><select id="pcsAiShadowSpread"><option value="short">Short</option><option value="medium">Medium</option><option value="long">Long</option></select></label>
+                      <label class="pcs-ai-style-label" for="pcsAiSubjectPose"><span>Product placement</span><select id="pcsAiSubjectPose"><option value="upright">Standing</option><option value="flatlay">Flat lay</option></select></label>
+                      <label class="pcs-ai-style-label" for="pcsAiShadowDirection"><span>Light direction</span><select id="pcsAiShadowDirection"><option value="behind">Behind product</option><option value="behindLeft">Back left</option><option value="behindRight">Back right</option><option value="left">Left side</option><option value="right">Right side</option></select></label>
+                    </div>
+                  </details>
                   <label class="pcs-ai-scene-prompt" id="pcsAiCustomSceneWrap" for="pcsAiCustomScene" hidden><span>Describe only the background</span><input id="pcsAiCustomScene" type="text" maxlength="180" autocomplete="off" placeholder="Example: pale stone surface beside a sunlit window" /><small>Keep the product clear; the AI changes the scene around it.</small></label>
                   <p class="pcs-ai-studio-hint" id="pcsAiStudioHint" aria-live="polite">AI scene backgrounds include their own natural shadows. Compare the result with your original before publishing.</p>
                   <button type="button" class="pcs-btn-ai-studio" id="pcsBtnAiStudio">Generate one AI preview</button>
@@ -312,6 +322,10 @@
       if (aiStyleSelect) aiStyleSelect.onchange = () => this.syncAiStudioControls();
       const aiLightingSelect = document.getElementById('pcsAiLighting');
       if (aiLightingSelect) aiLightingSelect.onchange = () => this.syncAiStudioControls();
+      ['pcsAiShadow', 'pcsAiUpscale', 'pcsAiShadowSpread', 'pcsAiSubjectPose', 'pcsAiShadowDirection'].forEach((id) => {
+        const control = document.getElementById(id);
+        if (control) control.onchange = () => this.syncAiStudioControls();
+      });
       this.syncAiStudioControls();
       if (compareSlider && compareBefore) compareSlider.oninput = () => {
         const remainder = 100 - Number(compareSlider.value || 50);
@@ -564,6 +578,7 @@
       this.originalPhotoDataUrl = rawDataUrl;
       this.backgroundRemovedDataUrl = null;
       this.currentDimensions = { width, height };
+      this.capturedDimensions = { width, height };
       this.currentSource = 'camera';
       this.enhanceApplied = false;
       this.bgRemoved = false;
@@ -587,6 +602,8 @@
       if (!reviewStage || !mainImg || !box) return;
 
       this.aiStudioDataUrl = null;
+      const upscaleSelect = document.getElementById('pcsAiUpscale');
+      if (upscaleSelect) upscaleSelect.value = 'off';
 
       mainImg.src = this.currentEnhancedDataUrl;
       if (beforeImg) beforeImg.src = this.originalPhotoDataUrl || this.capturedRawDataUrl || this.currentEnhancedDataUrl;
@@ -621,6 +638,7 @@
 
       // Run automatic image quality inspection
       this.analyzeImageQuality(this.currentEnhancedDataUrl);
+      this.syncAiStudioControls();
 
       reviewStage.classList.add('pcs-active');
     }
@@ -715,17 +733,47 @@
       const isScene = ['home', 'beauty', 'fashion', 'jewelry', 'tech', 'food', 'custom'].includes(style);
       const customScene = document.getElementById('pcsAiCustomSceneWrap');
       const shadow = document.getElementById('pcsAiShadow');
+      const shadowDetails = document.querySelector('.pcs-ai-shadow-details');
+      const shadowControls = ['pcsAiShadowSpread', 'pcsAiSubjectPose', 'pcsAiShadowDirection']
+        .map((id) => document.getElementById(id)).filter(Boolean);
+      const upscale = document.getElementById('pcsAiUpscale');
+      const width = Number(this.capturedDimensions?.width || 0);
+      const height = Number(this.capturedDimensions?.height || 0);
+      const pixelCount = width * height;
+      const fastAllowed = width > 0 && height > 0 && width <= 1000 && height <= 1000 && pixelCount <= 1000000;
+      const slowAllowed = width > 0 && height > 0 && width <= 512 && height <= 512 && pixelCount <= 262144;
       const hint = document.getElementById('pcsAiStudioHint');
       if (customScene) customScene.hidden = style !== 'custom';
       if (shadow) shadow.disabled = isScene;
+      const noShadow = shadow?.value === 'none';
+      if (shadowDetails) shadowDetails.classList.toggle('pcs-disabled-control', isScene || noShadow);
+      shadowControls.forEach((control) => { control.disabled = isScene || noShadow; });
+      if (upscale) {
+        const fastOption = upscale.querySelector('option[value="fast"]');
+        const slowOption = upscale.querySelector('option[value="slow"]');
+        if (fastOption) fastOption.disabled = !fastAllowed;
+        if (slowOption) slowOption.disabled = !slowAllowed;
+        if ((upscale.value === 'fast' && !fastAllowed) || (upscale.value === 'slow' && !slowAllowed)) upscale.value = 'off';
+      }
+      const upscaleEnabled = ['fast', 'slow'].includes(upscale?.value);
+      const framing = document.getElementById('pcsAiFraming');
+      if (framing) framing.disabled = upscaleEnabled;
       if (hint) {
         const lighting = document.getElementById('pcsAiLighting')?.value || 'natural';
         const lightingNote = lighting === 'studio' ? ' Studio relighting can shift product colors; verify the exact shade.' : '';
-        hint.textContent = style === 'custom'
+        const upscaleNote = upscaleEnabled
+          ? ' 4x AI upscaling reconstructs detail and keeps the source shape; inspect labels and logos before publishing.'
+          : !fastAllowed
+            ? ` 4x AI upscale is limited to source images up to 1000 x 1000 pixels; this image is ${width} x ${height}.`
+            : !slowAllowed
+              ? ' AI quality upscale is limited to source images up to 512 x 512 pixels.'
+              : '';
+        const baseHint = style === 'custom'
           ? 'Describe only the background. The product is isolated and kept as the foreground subject.' + lightingNote
           : isScene
             ? 'AI scene backgrounds include their own natural shadows. Compare the result with your original before publishing.' + lightingNote
             : 'Choose a shadow and framing for a clean catalog image. Product colors stay protected by default.' + lightingNote;
+        hint.textContent = baseHint + upscaleNote;
       }
     }
 
@@ -740,6 +788,9 @@
 
       const style = document.getElementById('pcsAiPhotoStyle')?.value || 'white';
       const scenePrompt = document.getElementById('pcsAiCustomScene')?.value?.trim() || '';
+      const upscale = document.getElementById('pcsAiUpscale')?.value || 'off';
+      const inputWidth = Number(this.capturedDimensions?.width || 0);
+      const inputHeight = Number(this.capturedDimensions?.height || 0);
       if (style === 'custom' && scenePrompt.length < 8) {
         this.toast('Describe the background in at least 8 characters.');
         document.getElementById('pcsAiCustomScene')?.focus();
@@ -760,9 +811,13 @@
           style,
           scene_prompt: scenePrompt,
           lighting: document.getElementById('pcsAiLighting')?.value || 'natural',
-          shadow: document.getElementById('pcsAiShadow')?.value || 'ai.soft',
+          shadow: document.getElementById('pcsAiShadow')?.value || 'natural',
+          shadow_spread: document.getElementById('pcsAiShadowSpread')?.value || 'short',
+          subject_pose: document.getElementById('pcsAiSubjectPose')?.value || 'upright',
+          shadow_direction: document.getElementById('pcsAiShadowDirection')?.value || 'behind',
           framing: document.getElementById('pcsAiFraming')?.value || 'square',
-          scale: document.getElementById('pcsAiScale')?.value || 'balanced'
+          scale: document.getElementById('pcsAiScale')?.value || 'balanced',
+          upscale
         });
         if (!result?.data_url || result.provider !== 'photoroom-ai-studio') {
           throw new Error('AI Product Studio did not return an enhanced image. Your original is unchanged.');
@@ -775,18 +830,27 @@
         this.adjustments = { brightness: 100, contrast: 100, saturation: 100 };
         this.syncAdjustmentControls();
         this.currentEnhancedDataUrl = result.data_url;
-        this.currentDimensions = document.getElementById('pcsAiFraming')?.value === 'portrait'
-          ? { width: 1200, height: 1500 }
-          : { width: 1200, height: 1200 };
+        const enhancedSize = await new Promise((resolve) => {
+          const probe = new Image();
+          probe.onload = () => resolve({ width: probe.naturalWidth, height: probe.naturalHeight });
+          probe.onerror = () => resolve(null);
+          probe.src = result.data_url;
+        });
+        this.currentDimensions = enhancedSize || (result.upscaled
+          ? { width: inputWidth * 4, height: inputHeight * 4 }
+          : document.getElementById('pcsAiFraming')?.value === 'portrait'
+            ? { width: 1200, height: 1500 }
+            : { width: 1200, height: 1200 });
         if (mainImg) mainImg.src = result.data_url;
         const beforeImg = document.getElementById('pcsCompareBeforeImg');
         if (beforeImg) beforeImg.src = this.capturedRawDataUrl;
         button?.classList.add('pcs-active');
         const compareBadge = document.querySelector('.pcs-compare-badge-right');
         if (compareBadge) compareBadge.textContent = 'AI studio';
+        this.syncAiStudioControls();
         this.toast(result.sandbox
-          ? 'AI photo ready. Sandbox output has a watermark; compare it before publishing.'
-          : 'AI photo ready. Check the product details before publishing.');
+          ? `${result.upscaled ? '4x AI photo ready' : 'AI photo ready'}. Sandbox output has a watermark; compare it before publishing.`
+          : `${result.upscaled ? '4x AI photo ready' : 'AI photo ready'}. Check the product details before publishing.`);
       } catch (error) {
         this.toast(error.message || 'AI photo enhancement failed. Your original is unchanged.');
       } finally {
@@ -1005,6 +1069,7 @@
         this.currentFile = file;
         this.currentSource = 'file';
         this.currentDimensions = { width: compressed.width, height: compressed.height };
+        this.capturedDimensions = { width: compressed.width, height: compressed.height };
         this.capturedRawDataUrl = compressed.url;
         this.currentEnhancedDataUrl = compressed.url;
         this.originalPhotoDataUrl = compressed.url;

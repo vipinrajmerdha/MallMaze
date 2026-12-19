@@ -589,6 +589,11 @@
 .pcs-ai-style-label option { color: #172033; background: #fff; }
 .pcs-ai-style-label select:focus, .pcs-ai-scene-prompt input:focus { outline: 2px solid rgba(255,225,154,.75); outline-offset: 2px; }
 .pcs-ai-style-label select:disabled { opacity: .5; cursor: not-allowed; }
+.pcs-ai-shadow-details { border: 1px solid rgba(255,255,255,.1); border-radius: 10px; background: rgba(15,23,42,.3); }
+.pcs-ai-shadow-details summary { padding: 8px 10px; color: #d5deea; font-size: 10px; font-weight: 750; cursor: pointer; }
+.pcs-ai-shadow-details .pcs-ai-studio-controls { padding: 0 10px 10px; }
+.pcs-ai-shadow-details.pcs-disabled-control { opacity: .5; }
+.pcs-ai-shadow-details.pcs-disabled-control summary { cursor: not-allowed; }
 .pcs-ai-scene-prompt { display: grid; gap: 5px; color: #ffe19a; font-size: 10px; font-weight: 750; }
 .pcs-ai-scene-prompt[hidden] { display: none !important; }
 .pcs-ai-scene-prompt input { width: 100%; min-height: 40px; padding: 0 11px; border: 1px solid rgba(255,225,154,.32); border-radius: 9px; color: #f8fafc; background: #101b2d; font: inherit; font-size: 12px; }

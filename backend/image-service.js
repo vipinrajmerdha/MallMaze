@@ -50,6 +50,51 @@ function validateImageBuffer(buffer, maxBytes = 10 * 1024 * 1024) {
   }
 }
 
+function getImageDimensions(buffer) {
+  if (!Buffer.isBuffer(buffer)) return null
+  if (buffer.length >= 24 && buffer[0] === 0x89 && buffer.toString("ascii", 1, 4) === "PNG") {
+    return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) }
+  }
+
+  if (buffer.length >= 4 && buffer[0] === 0xFF && buffer[1] === 0xD8) {
+    let offset = 2
+    while (offset + 4 < buffer.length) {
+      if (buffer[offset] !== 0xFF) { offset++; continue }
+      const marker = buffer[offset + 1]
+      if (marker === 0xD8 || marker === 0xD9 || (marker >= 0xD0 && marker <= 0xD7)) { offset += 2; continue }
+      if (marker === 0xDA || offset + 4 >= buffer.length) break
+      const segmentLength = buffer.readUInt16BE(offset + 2)
+      if (segmentLength < 2 || offset + 2 + segmentLength > buffer.length) break
+      const isStartOfFrame = [0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF].includes(marker)
+      if (isStartOfFrame && segmentLength >= 7) {
+        return { height: buffer.readUInt16BE(offset + 5), width: buffer.readUInt16BE(offset + 7) }
+      }
+      offset += 2 + segmentLength
+    }
+    return null
+  }
+
+  if (buffer.length >= 30 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") {
+    const chunk = buffer.toString("ascii", 12, 16)
+    if (chunk === "VP8X") {
+      return {
+        width: 1 + buffer[24] + (buffer[25] << 8) + (buffer[26] << 16),
+        height: 1 + buffer[27] + (buffer[28] << 8) + (buffer[29] << 16)
+      }
+    }
+    if (chunk === "VP8 " && buffer.length >= 30 && buffer[23] === 0x9D && buffer[24] === 0x01 && buffer[25] === 0x2A) {
+      return { width: buffer.readUInt16LE(26) & 0x3FFF, height: buffer.readUInt16LE(28) & 0x3FFF }
+    }
+    if (chunk === "VP8L" && buffer.length >= 25 && buffer[20] === 0x2F) {
+      return {
+        width: 1 + buffer[21] + ((buffer[22] & 0x3F) << 8),
+        height: 1 + ((buffer[22] >> 6) | (buffer[23] << 2) | ((buffer[24] & 0x0F) << 10))
+      }
+    }
+  }
+  return null
+}
+
 /**
  * Strips GPS EXIF tags from JPEG images to ensure seller privacy (Section 70)
  */
@@ -214,6 +259,7 @@ class PhotoRoomProvider extends ImageProcessingProvider {
     }
 
     const validated = validateImageBuffer(buffer)
+    const sourceDimensions = getImageDimensions(buffer)
     const style = String(opts.style || "white")
     const backgrounds = {
       white: { color: "FFFFFF" },
@@ -251,11 +297,33 @@ class PhotoRoomProvider extends ImageProcessingProvider {
           "background.expandPrompt.mode": "ai.auto"
         }
     const lighting = opts.lighting === "studio" ? "ai.auto" : "ai.preserve-hue-and-saturation"
-    const shadowModes = new Set(["ai.soft", "ai.hard", "ai.floating"])
-    const shadow = shadowModes.has(String(opts.shadow || "ai.soft")) ? String(opts.shadow || "ai.soft") : ""
+    const shadowPresets = {
+      natural: { softness: "0.72", intensity: "0.48" },
+      soft: { softness: "0.95", intensity: "0.34" },
+      crisp: { softness: "0.25", intensity: "0.58" }
+    }
+    const selectedShadow = shadowPresets[String(opts.shadow || "natural")] || null
+    const shadowSpreads = new Set(["short", "medium", "long"])
+    const shadowPoses = new Set(["upright", "flatlay"])
+    const shadowDirections = new Set(["behind", "behindLeft", "behindRight", "left", "right"])
+    const shadowSpread = shadowSpreads.has(String(opts.shadowSpread)) ? String(opts.shadowSpread) : "short"
+    const shadowPose = shadowPoses.has(String(opts.subjectPose)) ? String(opts.subjectPose) : "upright"
+    const shadowDirection = shadowDirections.has(String(opts.shadowDirection)) ? String(opts.shadowDirection) : "behind"
     const framing = opts.framing === "portrait" ? "portrait" : "square"
     const paddings = { tight: "0.07", balanced: "0.12", airy: "0.2" }
     const padding = paddings[String(opts.scale || "balanced")] || paddings.balanced
+    const upscaleMode = ["ai.fast", "ai.slow"].includes(String(opts.upscaleMode)) ? String(opts.upscaleMode) : ""
+    if (upscaleMode) {
+      const dimensionLimit = upscaleMode === "ai.slow" ? 512 : 1000
+      const pixelLimit = upscaleMode === "ai.slow" ? 262144 : 1000000
+      const inputWidth = Number(sourceDimensions?.width || 0)
+      const inputHeight = Number(sourceDimensions?.height || 0)
+      if (!inputWidth || !inputHeight || inputWidth > dimensionLimit || inputHeight > dimensionLimit || inputWidth * inputHeight > pixelLimit) {
+        const error = new Error(`AI ${upscaleMode === "ai.slow" ? "quality" : "fast"} upscale requires a source photo no larger than ${dimensionLimit} x ${dimensionLimit} pixels`)
+        error.status = 400
+        throw error
+      }
+    }
     const boundary = "----MallMazePhotoRoom" + crypto.randomBytes(12).toString("hex")
     const ext = validated.ext
     const parts = []
@@ -267,12 +335,21 @@ class PhotoRoomProvider extends ImageProcessingProvider {
     parts.push(stripGpsExif(buffer), Buffer.from("\r\n"))
     addField("removeBackground", "true")
     addField("referenceBox", "originalImage")
-    addField("outputSize", framing === "portrait" ? "1200x1500" : "1200x1200")
+    if (!upscaleMode) addField("outputSize", framing === "portrait" ? "1200x1500" : "1200x1200")
     addField("padding", padding)
     addField("lighting.mode", lighting)
+    if (upscaleMode) addField("upscale.mode", upscaleMode)
     // AI-generated backgrounds already create scene lighting and shadows.
     // Adding a second AI shadow can make that composition look artificial.
-    if (!generatedBackground && style !== "custom" && shadow) addField("shadow.mode", shadow)
+    const hasAiShadow = !generatedBackground && style !== "custom" && selectedShadow
+    if (hasAiShadow) {
+      addField("shadow.mode", "ai.auto-with-overrides")
+      addField("shadow.softnessOverride", selectedShadow.softness)
+      addField("shadow.intensityOverride", selectedShadow.intensity)
+      addField("shadow.spreadOverride", shadowSpread)
+      addField("shadow.directionOverride", shadowDirection)
+      addField("shadow.subjectPoseOverride", shadowPose)
+    }
     addField("export.format", "webp")
     Object.entries(backgroundFields).forEach(([name, value]) => addField(name, value))
     parts.push(Buffer.from(`--${boundary}--\r\n`))
@@ -286,7 +363,8 @@ class PhotoRoomProvider extends ImageProcessingProvider {
           Accept: "image/png, image/jpeg, image/webp",
           "Content-Type": `multipart/form-data; boundary=${boundary}`,
           "Content-Length": body.length,
-          ...(generatedBackground ? { "pr-ai-background-model-version": "background-studio-beta-2025-03-17" } : {})
+          ...(generatedBackground ? { "pr-ai-background-model-version": "background-studio-beta-2025-03-17" } : {}),
+          ...(hasAiShadow ? { "pr-ai-shadows-model-version": "2026-04-15" } : {})
         },
         timeout: 60000
       }, (res) => {
@@ -303,7 +381,8 @@ class PhotoRoomProvider extends ImageProcessingProvider {
                 ext: image.ext,
                 status: "ready",
                 provider: "photoroom-ai-studio",
-                sandbox: this.sandbox
+                sandbox: this.sandbox,
+                upscaled: Boolean(upscaleMode)
               })
             } catch {
               reject(new Error("AI photo provider returned an unsupported image"))
@@ -349,9 +428,13 @@ class ImageService {
     style = "white",
     scenePrompt = "",
     lighting = "natural",
-    shadow = "ai.soft",
+    shadow = "natural",
+    shadowSpread = "short",
+    subjectPose = "upright",
+    shadowDirection = "behind",
     framing = "square",
     scale = "balanced",
+    upscaleMode = "",
     backdrop = "white"
   } = {}) {
     // 1. Validate signature & bounds
@@ -378,8 +461,8 @@ class ImageService {
       providerName = bgResult.provider
     }
 
-    // AI enhancement keeps the product as the reference subject while editing
-    // its background, studio lighting, and shadow in one provider call.
+    // Keep the product as the reference subject while editing its background,
+    // color-safe lighting, AI shadow, and optional detail upscale in one call.
     let sandbox = false
     if (aiStudio) {
       if (!this.photoRoomProvider) {
@@ -394,8 +477,12 @@ class ImageService {
         scenePrompt,
         lighting,
         shadow,
+        shadowSpread,
+        subjectPose,
+        shadowDirection,
         framing,
-        scale
+        scale,
+        upscaleMode
       })
       processedBuf = studioResult.buffer
       processedMime = studioResult.mime
@@ -417,6 +504,7 @@ class ImageService {
       bytes: processedBuf.length,
       provider: providerName,
       sandbox,
+      upscaled: Boolean(aiStudio && upscaleMode),
       status: "ready"
     }
   }
