@@ -216,15 +216,46 @@ class PhotoRoomProvider extends ImageProcessingProvider {
     const validated = validateImageBuffer(buffer)
     const style = String(opts.style || "white")
     const backgrounds = {
-      white: { "background.color": "FFFFFF" },
-      warm: { "background.color": "F4EBDD" },
-      dark: { "background.color": "202633" },
-      lifestyle: {
-        "background.prompt": "A clean, softly lit neutral product photography studio with a warm stone surface and subtle depth",
-        "background.expandPrompt.mode": "ai.never"
-      }
+      white: { color: "FFFFFF" },
+      warm: { color: "F4EBDD" },
+      dark: { color: "202633" },
+      lavender: { color: "F1EDFA" },
+      lifestyle: { prompt: "A clean, softly lit neutral product photography studio with a warm stone surface and subtle depth" },
+      home: { prompt: "A premium ecommerce product photo on a pale oak table in a calm modern home, soft window daylight, subtle neutral decor in the distant background, clear space around the product" },
+      beauty: { prompt: "A premium skincare product photo on a pale travertine vanity, soft diffused daylight, muted cream and beige bathroom details far behind the product, clean uncluttered composition" },
+      fashion: { prompt: "A premium apparel product photo in a minimal warm fashion studio, soft beige backdrop, subtle fabric textures and gentle directional light, clean uncluttered composition" },
+      jewelry: { prompt: "A premium jewelry product photo on a refined warm ivory display surface, soft controlled highlights, subtle elegant studio details in the distant background, no extra jewelry, uncluttered composition" },
+      tech: { prompt: "A premium electronics product photo on a clean light grey desk, cool soft studio daylight, subtle modern workspace details far in the background, minimal uncluttered composition" },
+      food: { prompt: "A premium packaged food product photo on a warm stone counter, soft natural light, a few subtle ingredient accents far behind the product, clean appetizing ecommerce composition" },
+      custom: { prompt: "custom" }
     }
-    const selectedBackground = backgrounds[style] || backgrounds.white
+    const selectedBackground = backgrounds[style]
+    if (!selectedBackground) {
+      const error = new Error("Choose a valid AI background style")
+      error.status = 400
+      throw error
+    }
+    const generatedBackground = Boolean(selectedBackground.prompt) || style === "custom"
+    const scenePrompt = style === "custom"
+      ? String(opts.scenePrompt || "").replace(/[<>\r\n]/g, " ").replace(/\s+/g, " ").trim().slice(0, 180)
+      : selectedBackground.prompt || ""
+    if (style === "custom" && scenePrompt.length < 8) {
+      const error = new Error("Describe a background scene using at least 8 characters")
+      error.status = 400
+      throw error
+    }
+    const backgroundFields = selectedBackground.color
+      ? { "background.color": selectedBackground.color }
+      : {
+          "background.prompt": `A product photography background only: ${scenePrompt}. Keep the existing product unchanged and clearly visible in the foreground. Do not add text, logos, or copies of the product.`,
+          "background.expandPrompt.mode": "ai.auto"
+        }
+    const lighting = opts.lighting === "studio" ? "ai.auto" : "ai.preserve-hue-and-saturation"
+    const shadowModes = new Set(["ai.soft", "ai.hard", "ai.floating"])
+    const shadow = shadowModes.has(String(opts.shadow || "ai.soft")) ? String(opts.shadow || "ai.soft") : ""
+    const framing = opts.framing === "portrait" ? "portrait" : "square"
+    const paddings = { tight: "0.07", balanced: "0.12", airy: "0.2" }
+    const padding = paddings[String(opts.scale || "balanced")] || paddings.balanced
     const boundary = "----MallMazePhotoRoom" + crypto.randomBytes(12).toString("hex")
     const ext = validated.ext
     const parts = []
@@ -236,12 +267,14 @@ class PhotoRoomProvider extends ImageProcessingProvider {
     parts.push(stripGpsExif(buffer), Buffer.from("\r\n"))
     addField("removeBackground", "true")
     addField("referenceBox", "originalImage")
-    addField("outputSize", "1200x1200")
-    addField("padding", "0.12")
-    addField("lighting.mode", "ai.preserve-hue-and-saturation")
-    addField("shadow.mode", "ai.soft")
+    addField("outputSize", framing === "portrait" ? "1200x1500" : "1200x1200")
+    addField("padding", padding)
+    addField("lighting.mode", lighting)
+    // AI-generated backgrounds already create scene lighting and shadows.
+    // Adding a second AI shadow can make that composition look artificial.
+    if (!generatedBackground && style !== "custom" && shadow) addField("shadow.mode", shadow)
     addField("export.format", "webp")
-    Object.entries(selectedBackground).forEach(([name, value]) => addField(name, value))
+    Object.entries(backgroundFields).forEach(([name, value]) => addField(name, value))
     parts.push(Buffer.from(`--${boundary}--\r\n`))
     const body = Buffer.concat(parts)
 
@@ -252,7 +285,8 @@ class PhotoRoomProvider extends ImageProcessingProvider {
           "x-api-key": this.apiKey,
           Accept: "image/png, image/jpeg, image/webp",
           "Content-Type": `multipart/form-data; boundary=${boundary}`,
-          "Content-Length": body.length
+          "Content-Length": body.length,
+          ...(generatedBackground ? { "pr-ai-background-model-version": "background-studio-beta-2025-03-17" } : {})
         },
         timeout: 60000
       }, (res) => {
@@ -308,7 +342,18 @@ class ImageService {
     this.photoRoomProvider = photoRoomApiKey ? new PhotoRoomProvider(photoRoomApiKey) : null
   }
 
-  async processProductImage(buffer, { removeBg = false, enhance = false, aiStudio = false, style = "white", backdrop = "white" } = {}) {
+  async processProductImage(buffer, {
+    removeBg = false,
+    enhance = false,
+    aiStudio = false,
+    style = "white",
+    scenePrompt = "",
+    lighting = "natural",
+    shadow = "ai.soft",
+    framing = "square",
+    scale = "balanced",
+    backdrop = "white"
+  } = {}) {
     // 1. Validate signature & bounds
     const validated = validateImageBuffer(buffer)
 
@@ -343,7 +388,15 @@ class ImageService {
         error.status = 503
         throw error
       }
-      const studioResult = await this.photoRoomProvider.enhanceImage(processedBuf, { mime: processedMime, style })
+      const studioResult = await this.photoRoomProvider.enhanceImage(processedBuf, {
+        mime: processedMime,
+        style,
+        scenePrompt,
+        lighting,
+        shadow,
+        framing,
+        scale
+      })
       processedBuf = studioResult.buffer
       processedMime = studioResult.mime
       processedExt = studioResult.ext

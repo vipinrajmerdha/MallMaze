@@ -187,9 +187,20 @@
                 <!-- Product photo adjustments -->
                 <p class="pcs-studio-note">AI Studio sends this photo to Photoroom for processing. Compare each result with the original before publishing. Sandbox results are free but watermarked; production API use may be billed per image.</p>
                 <section class="pcs-ai-studio-card" aria-label="AI Product Studio">
-                  <div class="pcs-ai-studio-copy"><strong>${ICONS.sparkles} AI Product Studio</strong><span>Clean cutout · product-safe light · soft studio shadow</span></div>
-                  <label class="pcs-ai-style-label" for="pcsAiPhotoStyle"><span>Background</span><select id="pcsAiPhotoStyle"><option value="white">Clean white</option><option value="warm">Warm neutral</option><option value="dark">Dark slate</option><option value="lifestyle">Lifestyle scene</option></select></label>
-                  <button type="button" class="pcs-btn-ai-studio" id="pcsBtnAiStudio">Create AI photo</button>
+                  <div class="pcs-ai-studio-heading">
+                    <div class="pcs-ai-studio-copy"><strong>${ICONS.sparkles} AI Product Studio</strong><span>Build a polished listing image while keeping the product as the subject.</span></div>
+                    <span class="pcs-ai-request-badge">One preview per click</span>
+                  </div>
+                  <div class="pcs-ai-studio-controls">
+                    <label class="pcs-ai-style-label pcs-ai-scene-choice" for="pcsAiPhotoStyle"><span>Background / scene</span><select id="pcsAiPhotoStyle"><option value="white">Marketplace white</option><option value="warm">Warm cream</option><option value="dark">Dark slate</option><option value="lavender">Soft lavender</option><option value="home">Home & living</option><option value="beauty">Beauty & skincare</option><option value="fashion">Fashion studio</option><option value="jewelry">Jewelry studio</option><option value="tech">Tech desk</option><option value="food">Food tabletop</option><option value="custom">Describe a scene</option></select></label>
+                    <label class="pcs-ai-style-label" for="pcsAiLighting"><span>Product lighting</span><select id="pcsAiLighting"><option value="natural">Keep product colors</option><option value="studio">Brighter studio relight</option></select></label>
+                    <label class="pcs-ai-style-label" for="pcsAiShadow"><span>Shadow on solid backgrounds</span><select id="pcsAiShadow"><option value="ai.soft">Soft grounded</option><option value="ai.hard">Crisp</option><option value="ai.floating">Floating</option><option value="none">No added shadow</option></select></label>
+                    <label class="pcs-ai-style-label" for="pcsAiFraming"><span>Image shape</span><select id="pcsAiFraming"><option value="square">Square listing</option><option value="portrait">Portrait 4:5</option></select></label>
+                    <label class="pcs-ai-style-label" for="pcsAiScale"><span>Product size in frame</span><select id="pcsAiScale"><option value="tight">Large product</option><option value="balanced" selected>Balanced</option><option value="airy">More breathing room</option></select></label>
+                  </div>
+                  <label class="pcs-ai-scene-prompt" id="pcsAiCustomSceneWrap" for="pcsAiCustomScene" hidden><span>Describe only the background</span><input id="pcsAiCustomScene" type="text" maxlength="180" autocomplete="off" placeholder="Example: pale stone surface beside a sunlit window" /><small>Keep the product clear; the AI changes the scene around it.</small></label>
+                  <p class="pcs-ai-studio-hint" id="pcsAiStudioHint" aria-live="polite">AI scene backgrounds include their own natural shadows. Compare the result with your original before publishing.</p>
+                  <button type="button" class="pcs-btn-ai-studio" id="pcsBtnAiStudio">Generate one AI preview</button>
                 </section>
                 <div class="pcs-tool-row">
                   <button type="button" class="pcs-tool-pill-btn" id="pcsBtnToolEnhance">
@@ -297,6 +308,11 @@
       if (btnToolRemoveBg) btnToolRemoveBg.onclick = () => this.applyCleanBackground();
       if (btnToolCenter) btnToolCenter.onclick = () => this.applyAutoCenter();
       if (btnAiStudio) btnAiStudio.onclick = () => this.applyAiStudio();
+      const aiStyleSelect = document.getElementById('pcsAiPhotoStyle');
+      if (aiStyleSelect) aiStyleSelect.onchange = () => this.syncAiStudioControls();
+      const aiLightingSelect = document.getElementById('pcsAiLighting');
+      if (aiLightingSelect) aiLightingSelect.onchange = () => this.syncAiStudioControls();
+      this.syncAiStudioControls();
       if (compareSlider && compareBefore) compareSlider.oninput = () => {
         const remainder = 100 - Number(compareSlider.value || 50);
         compareBefore.style.clipPath = `inset(0 ${remainder}% 0 0)`;
@@ -694,12 +710,39 @@
       this.renderProcessedCanvas();
     }
 
+    syncAiStudioControls() {
+      const style = document.getElementById('pcsAiPhotoStyle')?.value || 'white';
+      const isScene = ['home', 'beauty', 'fashion', 'jewelry', 'tech', 'food', 'custom'].includes(style);
+      const customScene = document.getElementById('pcsAiCustomSceneWrap');
+      const shadow = document.getElementById('pcsAiShadow');
+      const hint = document.getElementById('pcsAiStudioHint');
+      if (customScene) customScene.hidden = style !== 'custom';
+      if (shadow) shadow.disabled = isScene;
+      if (hint) {
+        const lighting = document.getElementById('pcsAiLighting')?.value || 'natural';
+        const lightingNote = lighting === 'studio' ? ' Studio relighting can shift product colors; verify the exact shade.' : '';
+        hint.textContent = style === 'custom'
+          ? 'Describe only the background. The product is isolated and kept as the foreground subject.' + lightingNote
+          : isScene
+            ? 'AI scene backgrounds include their own natural shadows. Compare the result with your original before publishing.' + lightingNote
+            : 'Choose a shadow and framing for a clean catalog image. Product colors stay protected by default.' + lightingNote;
+      }
+    }
+
     async applyAiStudio() {
       const button = document.getElementById('pcsBtnAiStudio');
       const mainImg = document.getElementById('pcsReviewMainImg');
       if (!this.capturedRawDataUrl || this.isProcessingBackground) return;
       if (!window.MM_API?.processProductImage) {
         this.toast('AI Product Studio is unavailable while the store service is offline.');
+        return;
+      }
+
+      const style = document.getElementById('pcsAiPhotoStyle')?.value || 'white';
+      const scenePrompt = document.getElementById('pcsAiCustomScene')?.value?.trim() || '';
+      if (style === 'custom' && scenePrompt.length < 8) {
+        this.toast('Describe the background in at least 8 characters.');
+        document.getElementById('pcsAiCustomScene')?.focus();
         return;
       }
 
@@ -714,7 +757,12 @@
           store_id: this.options.storeId,
           data_url: this.capturedRawDataUrl,
           action: 'ai_studio',
-          style: document.getElementById('pcsAiPhotoStyle')?.value || 'white'
+          style,
+          scene_prompt: scenePrompt,
+          lighting: document.getElementById('pcsAiLighting')?.value || 'natural',
+          shadow: document.getElementById('pcsAiShadow')?.value || 'ai.soft',
+          framing: document.getElementById('pcsAiFraming')?.value || 'square',
+          scale: document.getElementById('pcsAiScale')?.value || 'balanced'
         });
         if (!result?.data_url || result.provider !== 'photoroom-ai-studio') {
           throw new Error('AI Product Studio did not return an enhanced image. Your original is unchanged.');
@@ -727,6 +775,9 @@
         this.adjustments = { brightness: 100, contrast: 100, saturation: 100 };
         this.syncAdjustmentControls();
         this.currentEnhancedDataUrl = result.data_url;
+        this.currentDimensions = document.getElementById('pcsAiFraming')?.value === 'portrait'
+          ? { width: 1200, height: 1500 }
+          : { width: 1200, height: 1200 };
         if (mainImg) mainImg.src = result.data_url;
         const beforeImg = document.getElementById('pcsCompareBeforeImg');
         if (beforeImg) beforeImg.src = this.capturedRawDataUrl;

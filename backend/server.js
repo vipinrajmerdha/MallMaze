@@ -4872,7 +4872,12 @@ const routes = {
       const processed = action === "ai_studio"
         ? await defaultImageService.processProductImage(parsed.buffer, {
             aiStudio: true,
-            style: String(body.style || "white")
+            style: String(body.style || "white"),
+            scenePrompt: String(body.scene_prompt || ""),
+            lighting: String(body.lighting || "natural"),
+            shadow: String(body.shadow || "ai.soft"),
+            framing: String(body.framing || "square"),
+            scale: String(body.scale || "balanced")
           })
         : await defaultImageService.processProductImage(parsed.buffer, {
             removeBg: true,
