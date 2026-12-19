@@ -4861,26 +4861,36 @@ const routes = {
     }
     const bodyStoreId = String(body.store_id || body.storeId || storeId).trim();
     if (bodyStoreId !== storeId) return send(res, 400, { error: "store_id does not match the authorized store" });
-    if (!(body.remove_bg || body.removeBg)) return send(res, 400, { error: "Select an image processing action" });
+    const action = String(body.action || ((body.remove_bg || body.removeBg) ? "remove_background" : "")).trim();
+    if (!["remove_background", "ai_studio"].includes(action)) return send(res, 400, { error: "Select an image processing action" });
     const dataUrl = body.data_url || body.dataUrl;
     if (!dataUrl) return send(res, 400, { error: "data_url is required" });
 
     try {
       const parsed = parseDataUrl(dataUrl);
       if (!parsed) return send(res, 400, { error: "Invalid image data" });
-      const processed = await defaultImageService.processProductImage(parsed.buffer, {
-        removeBg: true,
-        backdrop: "transparent"
-      });
+      const processed = action === "ai_studio"
+        ? await defaultImageService.processProductImage(parsed.buffer, {
+            aiStudio: true,
+            style: String(body.style || "white")
+          })
+        : await defaultImageService.processProductImage(parsed.buffer, {
+            removeBg: true,
+            backdrop: "transparent"
+          });
       const processedDataUrl = `data:${processed.mime};base64,${processed.buffer.toString("base64")}`;
       send(res, 200, {
         ok: true,
         data_url: processedDataUrl,
         mime: processed.mime,
         provider: processed.provider,
+        sandbox: processed.sandbox,
         status: processed.status
       });
     } catch (error) {
+      if (error.code === "PHOTOROOM_NOT_CONFIGURED") {
+        return send(res, error.status || 503, { error: "AI Product Studio is not connected. Add PHOTOROOM_API_KEY in the Render service environment." });
+      }
       if (error.code === "IMAGE_AI_NOT_CONFIGURED") {
         return send(res, error.status || 503, { error: "AI background removal is not configured. Add BACKGROUND_REMOVAL_API_KEY in the Render service environment." });
       }

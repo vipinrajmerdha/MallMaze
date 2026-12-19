@@ -55,6 +55,7 @@
       this.currentEnhancedDataUrl = null;
       this.originalPhotoDataUrl = null;
       this.backgroundRemovedDataUrl = null;
+      this.aiStudioDataUrl = null;
       this.currentSource = 'camera';
       this.currentFile = null;
       this.currentDimensions = { width: 1200, height: 1200 };
@@ -184,7 +185,12 @@
                 <div id="pcsQualityWarning" class="pcs-quality-warning" style="display:none;"></div>
 
                 <!-- Product photo adjustments -->
-                <p class="pcs-studio-note">Keep or restore the original before saving. Background removal sends a compressed copy to your configured provider and may return a low-resolution preview.</p>
+                <p class="pcs-studio-note">AI Studio sends this photo to Photoroom for processing. Compare each result with the original before publishing. Sandbox results are free but watermarked; production API use may be billed per image.</p>
+                <section class="pcs-ai-studio-card" aria-label="AI Product Studio">
+                  <div class="pcs-ai-studio-copy"><strong>${ICONS.sparkles} AI Product Studio</strong><span>Clean cutout · product-safe light · soft studio shadow</span></div>
+                  <label class="pcs-ai-style-label" for="pcsAiPhotoStyle"><span>Background</span><select id="pcsAiPhotoStyle"><option value="white">Clean white</option><option value="warm">Warm neutral</option><option value="dark">Dark slate</option><option value="lifestyle">Lifestyle scene</option></select></label>
+                  <button type="button" class="pcs-btn-ai-studio" id="pcsBtnAiStudio">Create AI photo</button>
+                </section>
                 <div class="pcs-tool-row">
                   <button type="button" class="pcs-tool-pill-btn" id="pcsBtnToolEnhance">
                     ${ICONS.sparkles} Auto light &amp; color
@@ -259,6 +265,7 @@
       const btnToolEnhance = document.getElementById('pcsBtnToolEnhance');
       const btnToolRemoveBg = document.getElementById('pcsBtnToolRemoveBg');
       const btnToolCenter = document.getElementById('pcsBtnToolCenter');
+      const btnAiStudio = document.getElementById('pcsBtnAiStudio');
       const compareSlider = document.getElementById('pcsCompareSlider');
       const compareBefore = document.getElementById('pcsCompareBeforeWrapper');
       const adjustmentInputs = document.querySelectorAll('[data-pcs-adjustment]');
@@ -289,6 +296,7 @@
       if (btnToolEnhance) btnToolEnhance.onclick = () => this.applyNaturalEnhance();
       if (btnToolRemoveBg) btnToolRemoveBg.onclick = () => this.applyCleanBackground();
       if (btnToolCenter) btnToolCenter.onclick = () => this.applyAutoCenter();
+      if (btnAiStudio) btnAiStudio.onclick = () => this.applyAiStudio();
       if (compareSlider && compareBefore) compareSlider.oninput = () => {
         const remainder = 100 - Number(compareSlider.value || 50);
         compareBefore.style.clipPath = `inset(0 ${remainder}% 0 0)`;
@@ -562,6 +570,8 @@
 
       if (!reviewStage || !mainImg || !box) return;
 
+      this.aiStudioDataUrl = null;
+
       mainImg.src = this.currentEnhancedDataUrl;
       if (beforeImg) beforeImg.src = this.originalPhotoDataUrl || this.capturedRawDataUrl || this.currentEnhancedDataUrl;
       if (beforeWrap) {
@@ -578,12 +588,16 @@
 
       // Reset tool buttons
       const btnEnhance = document.getElementById('pcsBtnToolEnhance');
+      const btnAiStudio = document.getElementById('pcsBtnAiStudio');
       const btnRemoveBg = document.getElementById('pcsBtnToolRemoveBg');
       this.adjustments = { brightness: 100, contrast: 100, saturation: 100 };
       this.autoAdjustmentsApplied = false;
       this.enhanceApplied = false;
       this.syncAdjustmentControls();
       if (btnEnhance) btnEnhance.classList.remove('pcs-active');
+      if (btnAiStudio) btnAiStudio.classList.remove('pcs-active');
+      const compareBadge = document.querySelector('.pcs-compare-badge-right');
+      if (compareBadge) compareBadge.textContent = 'Preview';
       if (btnRemoveBg) btnRemoveBg.classList.remove('pcs-active');
       document.querySelectorAll('#pcsPaletteContainer .pcs-palette-chip').forEach((chip) => {
         chip.classList.toggle('pcs-selected', chip.dataset.theme === this.activeBgTheme);
@@ -670,7 +684,7 @@
       this.syncAdjustmentControls();
 
       if (!this.enhanceApplied && !this.bgRemoved) {
-        this.currentEnhancedDataUrl = this.capturedRawDataUrl;
+        this.currentEnhancedDataUrl = this.aiStudioDataUrl || this.capturedRawDataUrl;
         mainImg.src = this.currentEnhancedDataUrl;
         const beforeImg = document.getElementById('pcsCompareBeforeImg');
         if (beforeImg) beforeImg.src = this.capturedRawDataUrl;
@@ -678,6 +692,59 @@
       }
 
       this.renderProcessedCanvas();
+    }
+
+    async applyAiStudio() {
+      const button = document.getElementById('pcsBtnAiStudio');
+      const mainImg = document.getElementById('pcsReviewMainImg');
+      if (!this.capturedRawDataUrl || this.isProcessingBackground) return;
+      if (!window.MM_API?.processProductImage) {
+        this.toast('AI Product Studio is unavailable while the store service is offline.');
+        return;
+      }
+
+      this.isProcessingBackground = true;
+      const originalButtonText = button?.textContent;
+      if (button) {
+        button.disabled = true;
+        button.textContent = 'Creating AI photo…';
+      }
+      try {
+        const result = await window.MM_API.processProductImage({
+          store_id: this.options.storeId,
+          data_url: this.capturedRawDataUrl,
+          action: 'ai_studio',
+          style: document.getElementById('pcsAiPhotoStyle')?.value || 'white'
+        });
+        if (!result?.data_url || result.provider !== 'photoroom-ai-studio') {
+          throw new Error('AI Product Studio did not return an enhanced image. Your original is unchanged.');
+        }
+        this.aiStudioDataUrl = result.data_url;
+        this.backgroundRemovedDataUrl = null;
+        this.bgRemoved = false;
+        this.enhanceApplied = false;
+        this.autoAdjustmentsApplied = false;
+        this.adjustments = { brightness: 100, contrast: 100, saturation: 100 };
+        this.syncAdjustmentControls();
+        this.currentEnhancedDataUrl = result.data_url;
+        if (mainImg) mainImg.src = result.data_url;
+        const beforeImg = document.getElementById('pcsCompareBeforeImg');
+        if (beforeImg) beforeImg.src = this.capturedRawDataUrl;
+        button?.classList.add('pcs-active');
+        const compareBadge = document.querySelector('.pcs-compare-badge-right');
+        if (compareBadge) compareBadge.textContent = 'AI studio';
+        this.toast(result.sandbox
+          ? 'AI photo ready. Sandbox output has a watermark; compare it before publishing.'
+          : 'AI photo ready. Check the product details before publishing.');
+      } catch (error) {
+        this.toast(error.message || 'AI photo enhancement failed. Your original is unchanged.');
+      } finally {
+        this.isProcessingBackground = false;
+        if (button) {
+          button.disabled = false;
+          button.textContent = originalButtonText || 'Create AI photo';
+        }
+      }
     }
 
     async applyCleanBackground() {
@@ -751,7 +818,7 @@
 
     renderProcessedCanvas(forceCenter = false) {
       const mainImg = document.getElementById('pcsReviewMainImg');
-      const baseSrc = this.backgroundRemovedDataUrl || this.capturedRawDataUrl;
+      const baseSrc = this.backgroundRemovedDataUrl || this.aiStudioDataUrl || this.capturedRawDataUrl;
       if (!baseSrc || !mainImg) return;
 
       const img = new Image();

@@ -195,6 +195,107 @@ class RemoveBgProvider extends ImageProcessingProvider {
 }
 
 /**
+ * Photoroom AI Image Editing provider for product-safe studio photos.
+ * Sandbox keys are supported and return watermarked results.
+ */
+class PhotoRoomProvider extends ImageProcessingProvider {
+  constructor(apiKey) {
+    super()
+    this.apiKey = apiKey
+    this.sandbox = apiKey.startsWith("sandbox_")
+  }
+
+  async enhanceImage(buffer, opts = {}) {
+    if (!this.apiKey) {
+      const error = new Error("AI product photo enhancement is not configured")
+      error.code = "PHOTOROOM_NOT_CONFIGURED"
+      error.status = 503
+      throw error
+    }
+
+    const validated = validateImageBuffer(buffer)
+    const style = String(opts.style || "white")
+    const backgrounds = {
+      white: { "background.color": "FFFFFF" },
+      warm: { "background.color": "F4EBDD" },
+      dark: { "background.color": "202633" },
+      lifestyle: {
+        "background.prompt": "A clean, softly lit neutral product photography studio with a warm stone surface and subtle depth",
+        "background.expandPrompt.mode": "ai.never"
+      }
+    }
+    const selectedBackground = backgrounds[style] || backgrounds.white
+    const boundary = "----MallMazePhotoRoom" + crypto.randomBytes(12).toString("hex")
+    const ext = validated.ext
+    const parts = []
+    const addField = (name, value) => {
+      parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`))
+    }
+
+    parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="imageFile"; filename="product${ext}"\r\nContent-Type: ${validated.mime}\r\n\r\n`))
+    parts.push(stripGpsExif(buffer), Buffer.from("\r\n"))
+    addField("removeBackground", "true")
+    addField("referenceBox", "originalImage")
+    addField("outputSize", "1200x1200")
+    addField("padding", "0.12")
+    addField("lighting.mode", "ai.preserve-hue-and-saturation")
+    addField("shadow.mode", "ai.soft")
+    addField("export.format", "webp")
+    Object.entries(selectedBackground).forEach(([name, value]) => addField(name, value))
+    parts.push(Buffer.from(`--${boundary}--\r\n`))
+    const body = Buffer.concat(parts)
+
+    return new Promise((resolve, reject) => {
+      const req = https.request("https://image-api.photoroom.com/v2/edit", {
+        method: "POST",
+        headers: {
+          "x-api-key": this.apiKey,
+          Accept: "image/png, image/jpeg, image/webp",
+          "Content-Type": `multipart/form-data; boundary=${boundary}`,
+          "Content-Length": body.length
+        },
+        timeout: 60000
+      }, (res) => {
+        const chunks = []
+        res.on("data", (chunk) => chunks.push(chunk))
+        res.on("end", () => {
+          const output = Buffer.concat(chunks)
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            try {
+              const image = validateImageBuffer(output)
+              resolve({
+                buffer: output,
+                mime: image.mime,
+                ext: image.ext,
+                status: "ready",
+                provider: "photoroom-ai-studio",
+                sandbox: this.sandbox
+              })
+            } catch {
+              reject(new Error("AI photo provider returned an unsupported image"))
+            }
+            return
+          }
+          const error = new Error(res.statusCode === 429
+            ? "AI photo limit reached. Try again later."
+            : "AI product photo enhancement could not process this image.")
+          error.status = res.statusCode === 429 ? 429 : 502
+          reject(error)
+        })
+      })
+
+      req.on("error", reject)
+      req.on("timeout", () => {
+        req.destroy()
+        reject(new Error("AI photo enhancement timed out. Your original image is unchanged."))
+      })
+      req.write(body)
+      req.end()
+    })
+  }
+}
+
+/**
  * Service Factory / Coordinator
  */
 class ImageService {
@@ -203,9 +304,11 @@ class ImageService {
     const apiKey = process.env.BACKGROUND_REMOVAL_API_KEY || process.env.IMAGE_AI_API_KEY || ""
     this.bgProvider = apiKey ? new RemoveBgProvider(apiKey) : this.localProvider
     this.backgroundRemovalConfigured = Boolean(apiKey)
+    const photoRoomApiKey = process.env.PHOTOROOM_API_KEY || ""
+    this.photoRoomProvider = photoRoomApiKey ? new PhotoRoomProvider(photoRoomApiKey) : null
   }
 
-  async processProductImage(buffer, { removeBg = false, enhance = false, backdrop = "white" } = {}) {
+  async processProductImage(buffer, { removeBg = false, enhance = false, aiStudio = false, style = "white", backdrop = "white" } = {}) {
     // 1. Validate signature & bounds
     const validated = validateImageBuffer(buffer)
 
@@ -230,6 +333,24 @@ class ImageService {
       providerName = bgResult.provider
     }
 
+    // AI enhancement keeps the product as the reference subject while editing
+    // its background, studio lighting, and shadow in one provider call.
+    let sandbox = false
+    if (aiStudio) {
+      if (!this.photoRoomProvider) {
+        const error = new Error("AI product photo enhancement is not configured")
+        error.code = "PHOTOROOM_NOT_CONFIGURED"
+        error.status = 503
+        throw error
+      }
+      const studioResult = await this.photoRoomProvider.enhanceImage(processedBuf, { mime: processedMime, style })
+      processedBuf = studioResult.buffer
+      processedMime = studioResult.mime
+      processedExt = studioResult.ext
+      providerName = studioResult.provider
+      sandbox = studioResult.sandbox
+    }
+
     // 4. Optional Enhancement
     if (enhance) {
       const enhanceRes = await this.localProvider.enhanceImage(processedBuf)
@@ -242,6 +363,7 @@ class ImageService {
       ext: processedExt,
       bytes: processedBuf.length,
       provider: providerName,
+      sandbox,
       status: "ready"
     }
   }
@@ -255,5 +377,6 @@ module.exports = {
   validateImageBuffer,
   stripGpsExif,
   LocalProcessor,
-  RemoveBgProvider
+  RemoveBgProvider,
+  PhotoRoomProvider
 }
