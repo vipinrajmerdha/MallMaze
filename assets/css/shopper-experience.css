@@ -60,53 +60,65 @@ body.mm-shopper-experience .sm-action-icon-link { width: 44px; }
 body.mm-shopper-experience .sm-badge-num { min-width: 18px; height: 18px; font-size: 11px; }
 
 body.mm-shopper-experience .sm-nav-search {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  width: min(100%, 840px);
+  gap: 10px;
+  width: min(100%, 680px);
   min-width: 0;
-  min-height: 48px;
-  margin: 8px auto 10px;
-  padding: 3px 4px 3px 14px;
-  border: 1px solid #d7dde6;
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  box-shadow: 0 2px 8px rgb(15 23 42 / 5%);
+  height: 44px;
+  margin: 4px auto 6px;
+  padding: 4px 5px 4px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f8fafc;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 4%), 0 4px 12px rgb(15 23 42 / 3%);
+  transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
+}
+
+body.mm-shopper-experience .sm-nav-search:hover {
+  border-color: #cbd5e1;
+  background: #fff;
 }
 
 body.mm-shopper-experience .sm-nav-search:focus-within {
-  border-color: var(--brand-500);
-  box-shadow: 0 0 0 3px rgb(245 165 36 / 18%);
+  border-color: #f59e0b;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgb(245 158 11 / 16%), 0 6px 16px rgb(15 23 42 / 6%);
 }
 
-body.mm-shopper-experience .sm-nav-search > svg { width: 19px; height: 19px; color: var(--ink-500); }
+body.mm-shopper-experience .sm-nav-search > svg { width: 17px; height: 17px; color: #64748b; }
 body.mm-shopper-experience .sm-nav-search input {
   width: 100%;
   min-width: 0;
-  min-height: 40px;
+  height: 100%;
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--ink-900);
+  color: #0f172a;
   font: inherit;
-  font-size: 16px;
+  font-size: 14px;
+  font-weight: 500;
 }
+
+body.mm-shopper-experience .sm-nav-search input::placeholder { color: #94a3b8; font-weight: 400; }
 
 body.mm-shopper-experience .sm-nav-search button {
-  min-width: 84px;
-  min-height: 40px;
+  min-width: 82px;
+  height: 34px;
+  padding: 0 18px;
   border: 0;
-  border-radius: 9px;
-  background: var(--brand-500);
-  color: var(--ink-900);
+  border-radius: 999px;
+  background: #0f172a;
+  color: #fff;
   font: inherit;
-  font-size: var(--fs-14);
-  font-weight: 750;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
   cursor: pointer;
+  transition: background .16s ease, transform .12s ease;
 }
 
-body.mm-shopper-experience .sm-nav-search button:hover { background: var(--brand-600); }
+body.mm-shopper-experience .sm-nav-search button:hover { background: #1e293b; }
 body.mm-shopper-experience .sm-subnav-desktop { gap: 6px; overflow-x: auto; scrollbar-width: none; }
 body.mm-shopper-experience .sm-subnav-desktop::-webkit-scrollbar { display: none; }
 body.mm-shopper-experience .sm-subnav-link { min-height: 40px; font-size: var(--fs-14); }
