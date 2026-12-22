@@ -1389,10 +1389,13 @@ async function sendSmtpMail({ host, port, user, pass, secure, from, to, subject,
 
   const connectSocket = () => new Promise((resolve, reject) => {
     const sock = useImplicitTls
-      ? tls.connect({ host, port: targetPort, servername: host }, () => resolve(sock))
-      : net.connect({ host, port: targetPort }, () => resolve(sock));
-    sock.setTimeout(15000, () => sock.destroy(new Error("SMTP connection timed out")));
-    sock.once("error", reject);
+      ? tls.connect({ host, port: targetPort, servername: host, family: 4 }, () => resolve(sock))
+      : net.connect({ host, port: targetPort, family: 4 }, () => resolve(sock));
+    sock.setTimeout(10000, () => sock.destroy(new Error(`SMTP connection to ${host}:${targetPort} timed out (outbound SMTP ports may be blocked on free hosting; use BREVO_API_KEY or RESEND_API_KEY over HTTPS).`)));
+    sock.once("error", (err) => {
+      const detail = err?.message || err?.errors?.[0]?.message || err?.code || "SMTP connection failed";
+      reject(new Error(`SMTP error (${host}:${targetPort}): ${detail}`));
+    });
   });
 
   let sock = await connectSocket();
@@ -3547,7 +3550,9 @@ const routes = {
       try {
         delivery = await dispatchOtp(identity, otp);
       } catch (error) {
-        return send(res, 503, { error: error.message || "Could not send OTP. Please try again." });
+        const errMsg = error?.message || error?.errors?.[0]?.message || error?.code || "Could not send OTP. Please try again.";
+        console.error(`[OTP ERROR] Channel: ${identity.channel.toUpperCase()} | ${errMsg}`);
+        return send(res, 503, { error: errMsg });
       }
 
       const challengeId = `otp-${Date.now()}-${crypto.randomBytes(16).toString("hex")}`;
