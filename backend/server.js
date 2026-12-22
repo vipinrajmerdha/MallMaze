@@ -343,9 +343,11 @@ async function getPgPool() {
 
 function normalizeDb(db) {
   const safe = db && typeof db === "object" ? db : {};
-  for (const key of ["users", "sessions", "otp_challenges", "orders", "payments", "delivery_jobs", "support_tickets", "feedback", "scan_receipts", "stock_events", "stores", "products", "reservations", "store_payouts", "delivery_partners"]) {
+  for (const key of ["users", "sessions", "otp_challenges", "orders", "payments", "delivery_jobs", "support_tickets", "feedback", "scan_receipts", "stock_events", "stores", "products", "reservations", "store_payouts", "delivery_partners", "returns"]) {
     if (!Array.isArray(safe[key])) safe[key] = [];
   }
+  if (!safe.user_carts || typeof safe.user_carts !== "object" || Array.isArray(safe.user_carts)) safe.user_carts = {};
+  if (!safe.user_wishlists || typeof safe.user_wishlists !== "object" || Array.isArray(safe.user_wishlists)) safe.user_wishlists = {};
   for (const recipient of [...safe.stores, ...safe.delivery_partners]) {
     if (!recipient || typeof recipient !== "object") continue;
     if (recipient.account_number) {
@@ -3325,32 +3327,46 @@ const routes = {
     send(res, 200, { ok: true, event, product: prod || null });
   },
   "POST /api/pos/sale": async (req, res) => {
-    const db = await readDb();
     const body = await readBody(req);
     const storeId = String(body.store_id || "");
     const items = Array.isArray(body.items) ? body.items : [];
     if (!storeId || !items.length) return send(res, 400, { error: "store_id and items are required" });
-    const gate = requireShopAccess(req, db, storeId);
-    if (gate.error) return send(res, gate.status, { error: gate.error });
 
-    const now = new Date();
-    const invoiceNo = `INV-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}-${crypto.randomInt(1000, 9999)}`;
-    let subtotalPaise = 0;
-    const processedItems = [];
+    return withDbLock(async () => {
+      const db = await readDb();
+      const gate = requireShopAccess(req, db, storeId);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
 
-    for (const it of items) {
-      const pid = String(it.product_id || it.id || "");
-      const qty = Math.max(1, Number(it.qty || 1));
-      const prod = (db.products || []).find((p) => String(p.id) === pid);
+      for (const it of items) {
+        const pid = String(it.product_id || it.id || "");
+        const qty = Math.max(1, Number(it.qty || 1));
+        const prod = (db.products || []).find((p) => String(p.id) === pid);
+        if (prod) {
+          const avail = Math.max(0, Math.floor(Number(prod.stock_qty ?? prod.stock ?? 0)));
+          if (qty > avail) {
+            return send(res, 409, { error: `${prod.name || "Product"} has only ${avail} unit(s) left in stock.` });
+          }
+        }
+      }
 
-      const unitPriceInr = Math.max(0, Number(it.price_inr ?? prod?.price_inr ?? prod?.price ?? 0));
-      const unitCostInr = Math.max(0, Number(it.cost_price_inr ?? prod?.cost_price_inr ?? Math.round(unitPriceInr * 0.65)));
-      const lineTotalInr = unitPriceInr * qty;
-      subtotalPaise += lineTotalInr * 100;
+      const now = new Date();
+      const invoiceNo = `INV-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}-${crypto.randomInt(1000, 9999)}`;
+      let subtotalPaise = 0;
+      const processedItems = [];
 
-      if (prod) {
-        prod.stock_qty = Math.max(0, Number(prod.stock_qty || 0) - qty);
-        prod.updated_at = now.toISOString();
+      for (const it of items) {
+        const pid = String(it.product_id || it.id || "");
+        const qty = Math.max(1, Number(it.qty || 1));
+        const prod = (db.products || []).find((p) => String(p.id) === pid);
+
+        const unitPriceInr = Math.max(0, Number(it.price_inr ?? prod?.price_inr ?? prod?.price ?? 0));
+        const unitCostInr = Math.max(0, Number(it.cost_price_inr ?? prod?.cost_price_inr ?? Math.round(unitPriceInr * 0.65)));
+        const lineTotalInr = unitPriceInr * qty;
+        subtotalPaise += lineTotalInr * 100;
+
+        if (prod) {
+          prod.stock_qty = Math.max(0, Number(prod.stock_qty || 0) - qty);
+          prod.updated_at = now.toISOString();
 
         db.stock_events = [
           {
@@ -3382,31 +3398,38 @@ const routes = {
     const discountInr = Math.max(0, Number(body.discount_inr || 0));
     const taxPaise = Math.round(subtotalPaise * 0.18);
     const grandTotalPaise = Math.max(0, subtotalPaise + taxPaise - (discountInr * 100));
-    const store = (db.stores || []).find((s) => String(s.id) === storeId);
+      const store = (db.stores || []).find((s) => String(s.id) === storeId);
+      const rawPhone = String(body.customer_phone || "").trim();
+      const normPhone = rawPhone ? normalizePhoneValue(rawPhone) : "";
+      const matchedCustomer = normPhone
+        ? (db.users || []).find((u) => u.phone && normalizePhoneValue(u.phone) === normPhone)
+        : null;
 
-    const posOrder = {
-      id: `ord-pos-${Date.now()}`,
-      invoice_no: invoiceNo,
-      source: "mini_pos",
-      store_id: storeId,
-      store_name: store?.name || "Store",
-      customer_name: String(body.customer_name || "Walk-in Customer").trim(),
-      customer_phone: String(body.customer_phone || "").trim(),
-      payment_mode: String(body.payment_mode || "Cash"),
-      payment_status: "paid",
-      status: "completed",
-      items: processedItems,
-      subtotal_paise: subtotalPaise,
-      discount_inr: discountInr,
-      tax_paise: taxPaise,
-      total_paise: grandTotalPaise,
-      total_inr: Math.round(grandTotalPaise / 100),
-      created_at: now.toISOString()
-    };
+      const posOrder = {
+        id: `ord-pos-${Date.now()}`,
+        invoice_no: invoiceNo,
+        source: "mini_pos",
+        store_id: storeId,
+        store_name: store?.name || "Store",
+        customer_id: matchedCustomer?.id || "",
+        customer_name: String(body.customer_name || matchedCustomer?.name || "Walk-in Customer").trim(),
+        customer_phone: rawPhone,
+        payment_mode: String(body.payment_mode || "Cash"),
+        payment_status: "paid",
+        status: "completed",
+        items: processedItems,
+        subtotal_paise: subtotalPaise,
+        discount_inr: discountInr,
+        tax_paise: taxPaise,
+        total_paise: grandTotalPaise,
+        total_inr: Math.round(grandTotalPaise / 100),
+        created_at: now.toISOString()
+      };
 
-    db.orders = [posOrder, ...(db.orders || [])];
-    await writeDb(db);
-    send(res, 200, { ok: true, invoice_no: invoiceNo, order: posOrder, receipt: { ...posOrder, store } });
+      db.orders = [posOrder, ...(db.orders || [])];
+      await writeDb(db);
+      send(res, 200, { ok: true, invoice_no: invoiceNo, order: posOrder, receipt: { ...posOrder, store } });
+    });
   },
   "POST /api/pos/purchase": async (req, res) => {
     const db = await readDb();
@@ -4529,21 +4552,261 @@ const routes = {
     const gate = requireAuth(req, db);
     if (gate.error) return send(res, gate.status, { error: gate.error });
     const auth = gate.user;
-    const orders = (db.orders || [])
-      .filter((o) => o.customer_id === auth.sub)
-      .map((order) => publicOrder(db, order));
-    send(res, 200, { orders });
+    const uid = String(auth.sub || auth.id || "");
+    const userPhone = auth.phone ? normalizePhoneValue(auth.phone) : "";
+    const returnsByOrder = new Map((db.returns || []).map((r) => [String(r.order_id), r]));
+
+    const onlineAndPos = (db.orders || [])
+      .filter((o) => {
+        if (String(o.customer_id || "") === uid) return true;
+        if (o.source === "mini_pos" && userPhone && o.customer_phone && normalizePhoneValue(o.customer_phone) === userPhone) return true;
+        return false;
+      })
+      .map((order) => {
+        const pub = publicOrder(db, order);
+        const isPos = order.source === "mini_pos";
+        const ret = returnsByOrder.get(String(order.id)) || null;
+        return {
+          ...pub,
+          channel: isPos ? "pos_counter" : "online_delivery",
+          channel_label: isPos ? "In-Store POS" : "Online Delivery",
+          return_eligible: ["paid", "mock_paid", "completed", "delivered"].includes(String(order.payment_status || order.status || "").toLowerCase()),
+          return_request: ret
+        };
+      });
+
+    const scanOrders = (db.scan_receipts || [])
+      .filter((r) => String(r.user_id || "") === uid)
+      .map((r) => {
+        const ret = returnsByOrder.get(String(r.id)) || null;
+        return {
+          id: r.id,
+          created_at: r.created_at,
+          status: r.status || "paid",
+          payment_status: r.payment_status || "paid",
+          total_paise: Number(r.total_paise || 0),
+          totals: { totalPaise: Number(r.total_paise || 0), lineItems: r.items || [] },
+          items: r.items || [],
+          store_id: r.store_id || "",
+          receipt_token: r.token,
+          channel: "scan_and_go",
+          channel_label: "Scan & Go",
+          return_eligible: true,
+          return_request: ret
+        };
+      });
+
+    const rsvOrders = (db.reservations || [])
+      .filter((r) => String(r.customer_id || "") === uid)
+      .map((r) => {
+        const ret = returnsByOrder.get(String(r.id)) || null;
+        const totalInr = Number(r.pricing?.total_order_inr || 0);
+        return {
+          id: r.id,
+          created_at: r.created_at,
+          status: r.status || "ready_for_pickup",
+          payment_status: r.token_payment?.status || "paid",
+          total_paise: totalInr * 100,
+          totals: { totalPaise: totalInr * 100 },
+          items: [{
+            product_id: r.product_id,
+            name: r.product_name,
+            qty: r.qty || 1,
+            unit_amount_paise: Number(r.pricing?.unit_price_inr || totalInr) * 100,
+            store_id: r.store_id
+          }],
+          store_id: r.store_id,
+          store_name: r.store_name,
+          pickup_otp: r.otp_code,
+          channel: "in_store_pickup",
+          channel_label: "Reserve & Pick Up",
+          return_eligible: r.status === "completed",
+          return_request: ret
+        };
+      });
+
+    const unified = [...onlineAndPos, ...scanOrders, ...rsvOrders]
+      .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+    send(res, 200, { orders: unified });
   },
   "GET /api/orders/detail": async (req, res, parsed) => {
     const db = await readDb();
     const gate = requireAuth(req, db);
     if (gate.error) return send(res, gate.status, { error: gate.error });
     const auth = gate.user;
+    const uid = String(auth.sub || auth.id || "");
     const id = String(parsed.searchParams.get("id") || "");
     if (!id) return send(res, 400, { error: "Order id is required" });
-    const order = (db.orders || []).find((o) => String(o.id) === id && (o.customer_id === auth.sub || auth.role === "admin"));
-    if (!order) return send(res, 404, { error: "Order not found" });
-    send(res, 200, { order: publicOrder(db, order), events: orderEvents(db, order) });
+    const order = (db.orders || []).find((o) => String(o.id) === id && (String(o.customer_id || "") === uid || auth.role === "admin"));
+    if (order) return send(res, 200, { order: publicOrder(db, order), events: orderEvents(db, order) });
+    const scan = (db.scan_receipts || []).find((r) => String(r.id) === id && (String(r.user_id || "") === uid || auth.role === "admin"));
+    if (scan) return send(res, 200, { order: { ...publicScanReceipt(scan), channel: "scan_and_go", channel_label: "Scan & Go" }, events: [] });
+    const rsv = (db.reservations || []).find((r) => String(r.id) === id && (String(r.customer_id || "") === uid || auth.role === "admin"));
+    if (rsv) return send(res, 200, { order: { ...rsv, channel: "in_store_pickup", channel_label: "Reserve & Pick Up" }, events: [] });
+    return send(res, 404, { error: "Order not found" });
+  },
+  "GET /api/returns": async (req, res, parsed) => {
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const auth = gate.user;
+    const uid = String(auth.sub || auth.id || "");
+    const storeId = String(parsed.searchParams.get("store_id") || "").trim();
+    let list = db.returns || [];
+    if (String(auth.role || "").toLowerCase() === "admin") {
+      if (storeId) list = list.filter((r) => String(r.store_id) === storeId);
+    } else if (storeId) {
+      if (!storeOwnedBy(db, storeId, uid)) return send(res, 403, { error: "Store access required" });
+      list = list.filter((r) => String(r.store_id) === storeId);
+    } else {
+      list = list.filter((r) => String(r.user_id) === uid);
+    }
+    send(res, 200, { ok: true, returns: list.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))) });
+  },
+  "POST /api/returns": async (req, res) => {
+    const body = await readBody(req);
+    return withDbLock(async () => {
+      const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+      const uid = String(gate.user.sub || gate.user.id || "");
+      const orderId = String(body.order_id || "").trim();
+      const type = String(body.type || "return").toLowerCase() === "exchange" ? "exchange" : "return";
+      const preferredChannel = String(body.preferred_channel || "in_store").toLowerCase() === "pickup" ? "pickup" : "in_store";
+      const reason = String(body.reason || "").trim() || "Customer requested cross-channel return/exchange";
+      if (!orderId) return send(res, 400, { error: "order_id is required" });
+
+      const existingActive = (db.returns || []).find((r) => String(r.order_id) === orderId && !["rejected", "cancelled"].includes(String(r.status || "")));
+      if (existingActive) return send(res, 409, { error: "A return or exchange request already exists for this order.", return_request: existingActive });
+
+      let sourceChannel = "";
+      let items = [];
+      let storeId = String(body.store_id || "");
+      const ord = (db.orders || []).find((o) => String(o.id) === orderId && String(o.customer_id || "") === uid);
+      const scan = !ord && (db.scan_receipts || []).find((r) => String(r.id) === orderId && String(r.user_id || "") === uid);
+      const rsv = !ord && !scan && (db.reservations || []).find((r) => String(r.id) === orderId && String(r.customer_id || "") === uid);
+
+      if (ord) {
+        sourceChannel = ord.source === "mini_pos" ? "pos_counter" : "online_delivery";
+        items = ord.items || ord.totals?.lineItems || [];
+        storeId = storeId || String(ord.store_id || items[0]?.store_id || "");
+      } else if (scan) {
+        sourceChannel = "scan_and_go";
+        items = scan.items || [];
+        storeId = storeId || String(scan.store_id || items[0]?.store_id || "");
+      } else if (rsv) {
+        if (rsv.status !== "completed") return send(res, 400, { error: "Only picked-up reservations can be returned or exchanged." });
+        sourceChannel = "in_store_pickup";
+        items = [{ product_id: rsv.product_id, name: rsv.product_name, qty: rsv.qty || 1, store_id: rsv.store_id }];
+        storeId = storeId || String(rsv.store_id || "");
+      } else {
+        return send(res, 404, { error: "Order not found for your account" });
+      }
+
+      const now = new Date().toISOString();
+      const retRecord = {
+        id: `RET-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`,
+        order_id: orderId,
+        user_id: uid,
+        store_id: storeId,
+        source_channel: sourceChannel,
+        preferred_channel: preferredChannel,
+        type,
+        reason,
+        items,
+        status: "requested",
+        restocked: false,
+        created_at: now,
+        updated_at: now
+      };
+      db.returns = [retRecord, ...(db.returns || [])];
+      await writeDb(db);
+      send(res, 200, { ok: true, return_request: retRecord });
+    });
+  },
+  "POST /api/returns/process": async (req, res) => {
+    const body = await readBody(req);
+    return withDbLock(async () => {
+      const db = await readDb();
+      const retId = String(body.id || "").trim();
+      const nextStatus = String(body.status || "completed").toLowerCase();
+      if (!["approved", "completed", "rejected"].includes(nextStatus)) {
+        return send(res, 400, { error: "Status must be approved, completed, or rejected" });
+      }
+      const ret = (db.returns || []).find((r) => String(r.id) === retId);
+      if (!ret) return send(res, 404, { error: "Return request not found" });
+      const gate = requireShopAccess(req, db, ret.store_id || "admin");
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+
+      ret.status = nextStatus;
+      ret.updated_at = new Date().toISOString();
+      ret.processed_by = gate.user.sub || gate.user.id;
+
+      if ((nextStatus === "approved" || nextStatus === "completed") && !ret.restocked && ret.type === "return") {
+        ret.restocked = true;
+        for (const item of ret.items || []) {
+          const pid = String(item.product_id || item.id || "");
+          const qty = Math.max(1, Number(item.qty || 1));
+          const prod = (db.products || []).find((p) => String(p.id) === pid);
+          if (prod) {
+            prod.stock_qty = Number(prod.stock_qty || 0) + qty;
+            prod.updated_at = ret.updated_at;
+            db.stock_events = [{
+              id: `stock-ret-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+              store_id: String(prod.store_id || ret.store_id || ""),
+              product_id: pid,
+              event_type: "return_restock",
+              qty_delta: qty,
+              stock_after: prod.stock_qty,
+              reason: `Cross-channel return ${ret.id} (${ret.preferred_channel})`,
+              created_at: ret.updated_at
+            }, ...(db.stock_events || [])];
+          }
+        }
+      }
+      await writeDb(db);
+      send(res, 200, { ok: true, return_request: ret });
+    });
+  },
+  "GET /api/cart": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const uid = String(gate.user.sub || gate.user.id || "");
+    send(res, 200, { ok: true, items: Array.isArray(db.user_carts?.[uid]) ? db.user_carts[uid] : [] });
+  },
+  "PUT /api/cart": async (req, res) => {
+    const body = await readBody(req);
+    return withDbLock(async () => {
+      const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+      const uid = String(gate.user.sub || gate.user.id || "");
+      const items = Array.isArray(body.items) ? body.items.slice(0, 50) : [];
+      db.user_carts[uid] = items;
+      await writeDb(db);
+      send(res, 200, { ok: true, items });
+    });
+  },
+  "GET /api/wishlist": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const uid = String(gate.user.sub || gate.user.id || "");
+    send(res, 200, { ok: true, items: Array.isArray(db.user_wishlists?.[uid]) ? db.user_wishlists[uid] : [] });
+  },
+  "PUT /api/wishlist": async (req, res) => {
+    const body = await readBody(req);
+    return withDbLock(async () => {
+      const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+      const uid = String(gate.user.sub || gate.user.id || "");
+      const items = Array.isArray(body.items) ? body.items.slice(0, 100) : [];
+      db.user_wishlists[uid] = items;
+      await writeDb(db);
+      send(res, 200, { ok: true, items });
+    });
   },
   "GET /api/notifications": async (req, res) => {
     const db = await readDb();
@@ -4564,32 +4827,116 @@ const routes = {
     send(res, 200, { events, receipts, tickets });
   },
   "POST /api/scan/receipts": async (req, res) => {
-    const db = await readDb();
-    const gate = requireAuth(req, db);
-    if (gate.error) return send(res, gate.status, { error: gate.error });
-    const auth = gate.user;
     const body = await readBody(req);
-    const totals = computeScanTotals(body.items || []);
-    if (!totals.totalPaise) return send(res, 400, { error: "Scan cart is empty or contains only zero-price items" });
-    const now = new Date().toISOString();
-    const receipt = {
-      id: `SCAN-${Date.now()}`,
-      user_id: auth.sub,
-      store_id: String(body.store_id || ""),
-      token: `MM-${crypto.randomBytes(12).toString("hex").toUpperCase()}`,
-      payment_session_id: String(body.session_id || `scan_${Date.now()}`),
-      payment_status: "mock_paid",
-      status: "paid",
-      total_paise: totals.totalPaise,
-      total_inr: Math.round(totals.totalPaise / 100),
-      items: totals.lineItems,
-      created_at: now,
-      verified_at: null,
-      verified_by: ""
-    };
-    db.scan_receipts = [receipt, ...(db.scan_receipts || [])];
-    await writeDb(db);
-    send(res, 200, { ok: true, receipt: publicScanReceipt(receipt) });
+    return withDbLock(async () => {
+      const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+      const auth = gate.user;
+      const rawItems = Array.isArray(body.items) ? body.items : [];
+      if (!rawItems.length) return send(res, 400, { error: "Scan cart is empty." });
+
+      const remote = await readSupabaseCatalog();
+      const mock = readJson(MOCK_DATA_FILE, { products: [] });
+      const catalogProducts = mergeById(mock.products, remote.data?.products, db.products);
+      const catalogById = new Map(catalogProducts.map((p) => [String(p.id), p]));
+      const dbProductById = new Map((db.products || []).map((p) => [String(p.id), p]));
+
+      const requestedCounts = new Map();
+      const normalizedItems = [];
+      for (const item of rawItems) {
+        const pid = String(item.product_id || item.id || item.code || "").trim();
+        const qty = Math.max(1, Math.min(99, Math.floor(Number(item.qty || item.quantity || 1))));
+        const catalogProd = catalogById.get(pid) || dbProductById.get(pid);
+        if (catalogProd) {
+          if (catalogProd.is_active === false) {
+            return send(res, 400, { error: `${catalogProd.name || "Scanned item"} is currently unavailable.` });
+          }
+          requestedCounts.set(pid, (requestedCounts.get(pid) || 0) + qty);
+          const dbProd = dbProductById.get(pid) || catalogProd;
+          const stockVal = dbProd.stock_qty ?? dbProd.stock ?? dbProd.stockCount;
+          const available = Number.isFinite(Number(stockVal)) ? Math.max(0, Math.floor(Number(stockVal))) : 0;
+          if (requestedCounts.get(pid) > available) {
+            return send(res, 409, {
+              error: `${catalogProd.name || "Item"} has only ${available} available in store stock.`
+            });
+          }
+          const canonicalPaise = productPricePaise(catalogProd);
+          const unitPaise = canonicalPaise > 0
+            ? canonicalPaise
+            : Math.max(0, Number(item.unit_amount_paise || Math.round(Number(item.price || item.price_inr || 0) * 100)));
+          normalizedItems.push({
+            product_id: pid,
+            code: String(item.code || pid),
+            name: String(catalogProd.name || item.name || "Scanned item").slice(0, 120),
+            store_id: String(catalogProd.store_id || catalogProd.storeId || body.store_id || ""),
+            qty,
+            unit_amount_paise: unitPaise,
+            line_total_paise: unitPaise * qty
+          });
+        } else {
+          const unitPaise = Math.max(0, Number(item.unit_amount_paise || Math.round(Number(item.price || item.price_inr || 0) * 100)));
+          normalizedItems.push({
+            product_id: pid,
+            code: String(item.code || pid),
+            name: String(item.name || "Scanned item").slice(0, 120),
+            store_id: String(body.store_id || ""),
+            qty,
+            unit_amount_paise: unitPaise,
+            line_total_paise: unitPaise * qty
+          });
+        }
+      }
+
+      const subtotalPaise = normalizedItems.reduce((sum, item) => sum + item.line_total_paise, 0);
+      if (!subtotalPaise) return send(res, 400, { error: "Scan cart is empty or contains only zero-price items" });
+
+      const now = new Date().toISOString();
+      for (const [pid, qty] of requestedCounts) {
+        let prod = dbProductById.get(pid);
+        if (!prod) {
+          const cat = catalogById.get(pid);
+          if (cat) {
+            prod = { ...cat, stock_qty: Math.max(0, Number(cat.stock_qty ?? cat.stock ?? 0)) };
+            db.products = [prod, ...(db.products || [])];
+            dbProductById.set(pid, prod);
+          }
+        }
+        if (prod) {
+          prod.stock_qty = Math.max(0, Number(prod.stock_qty ?? prod.stock ?? 0) - qty);
+          prod.updated_at = now;
+          db.stock_events = [{
+            id: `stock-scan-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+            store_id: String(prod.store_id || prod.storeId || body.store_id || ""),
+            product_id: pid,
+            event_type: "scan_go_sale",
+            qty_delta: -qty,
+            stock_after: prod.stock_qty,
+            reason: "scan_and_go_paid",
+            created_at: now
+          }, ...(db.stock_events || [])];
+        }
+      }
+
+      const receipt = {
+        id: `SCAN-${Date.now()}`,
+        user_id: auth.sub,
+        store_id: String(body.store_id || normalizedItems[0]?.store_id || ""),
+        token: `MM-${crypto.randomBytes(12).toString("hex").toUpperCase()}`,
+        payment_session_id: String(body.session_id || `scan_${Date.now()}`),
+        payment_status: "paid",
+        status: "paid",
+        total_paise: subtotalPaise,
+        total_inr: Math.round(subtotalPaise / 100),
+        items: normalizedItems,
+        created_at: now,
+        verified_at: null,
+        verified_by: ""
+      };
+      db.scan_receipts = [receipt, ...(db.scan_receipts || [])];
+      await writeDb(db);
+      send(res, 200, { ok: true, receipt: publicScanReceipt(receipt) });
+    });
   },
   "GET /api/scan/receipts": async (req, res, parsed) => {
     const db = await readDb();
@@ -4691,26 +5038,30 @@ const routes = {
     send(res, 200, result);
   },
   "POST /api/reservations": async (req, res) => {
-    const db = await readDb();
-    const gate = requireAuth(req, db);
-    if (gate.error) return send(res, gate.status, { ok: false, error: gate.error });
-    const customerId = gate.user.sub || gate.user.id;
-    let customerName = gate.user.name || "MallMaze Customer";
-    let customerPhone = gate.user.phone || "";
-
     const body = await readBody(req);
-    customerName = String(body.customer_name || customerName).trim();
-    customerPhone = String(body.customer_phone || customerPhone).trim();
+    return withDbLock(async () => {
+      const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { ok: false, error: gate.error });
+      const customerId = gate.user.sub || gate.user.id;
+      let customerName = gate.user.name || "MallMaze Customer";
+      let customerPhone = gate.user.phone || "";
 
-    const productId = String(body.product_id || body.productId || "");
-    const storeId = String(body.store_id || body.storeId || "");
-    const product = (db.products || []).find((p) => String(p.id) === productId);
-    const store = (db.stores || []).find((s) => String(s.id) === storeId);
-    if (!productId || !storeId) return send(res, 400, { ok: false, error: "product_id and store_id are required" });
-    if (product && Number(product?.stock_qty || 0) <= 0) return send(res, 400, { ok: false, error: "Product is out of stock" });
+      customerName = String(body.customer_name || customerName).trim();
+      customerPhone = String(body.customer_phone || customerPhone).trim();
 
-    // Financial Model: 7% Platform Commission Token
-    const qty = Math.max(1, Number(body.qty || 1));
+      const productId = String(body.product_id || body.productId || "");
+      const storeId = String(body.store_id || body.storeId || "");
+      const product = (db.products || []).find((p) => String(p.id) === productId);
+      const store = (db.stores || []).find((s) => String(s.id) === storeId);
+      if (!productId || !storeId) return send(res, 400, { ok: false, error: "product_id and store_id are required" });
+      const qty = Math.max(1, Math.floor(Number(body.qty || 1)));
+      if (product) {
+        const avail = Math.max(0, Math.floor(Number(product.stock_qty ?? product.stock ?? 0)));
+        if (avail <= 0 || qty > avail) {
+          return send(res, 409, { ok: false, error: avail <= 0 ? "Product is out of stock" : `Only ${avail} unit(s) available to reserve` });
+        }
+      }
     const unitPrice = Number(body.price || product?.price || 600);
     const totalInr = Math.round(unitPrice * qty);
     const commissionRate = 0.07; // 7%
@@ -4771,10 +5122,21 @@ const routes = {
     if (product) {
       product.stock_qty = Math.max(0, Number(product.stock_qty || 0) - reservation.qty);
       product.updated_at = new Date().toISOString();
+      db.stock_events = [{
+        id: `stock-rsv-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+        store_id: storeId,
+        product_id: productId,
+        event_type: "reservation_hold",
+        qty_delta: -reservation.qty,
+        stock_after: product.stock_qty,
+        reason: `Reservation ${resvId}`,
+        created_at: new Date().toISOString()
+      }, ...(db.stock_events || [])];
     }
     db.reservations = [reservation, ...(db.reservations || [])];
     await writeDb(db);
     send(res, 200, { ok: true, reservation });
+    });
   },
 
   "POST /api/reservations/verify-pickup": async (req, res) => {
@@ -4841,23 +5203,44 @@ const routes = {
     send(res, 200, { ok: true, reservations: rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))) });
   },
   "POST /api/reservations/cancel": async (req, res) => {
-    const db = await readDb();
-    const gate = requireAuth(req, db);
-    if (gate.error) return send(res, gate.status, { error: gate.error });
     const body = await readBody(req);
-    const id = String(body.id || "");
-    const row = (db.reservations || []).find((r) => String(r.id) === id);
-    if (!row) return send(res, 404, { error: "Reservation not found" });
-    const uid = gate.user.sub || gate.user.id;
-    if (String(row.customer_id) !== String(uid) && String(gate.user.role) !== "admin") {
-      return send(res, 403, { error: "Not allowed" });
-    }
-    row.status = "cancelled";
-    row.cancelled_at = new Date().toISOString();
-    const product = (db.products || []).find((p) => String(p.id) === String(row.product_id));
-    if (product) product.stock_qty = Number(product.stock_qty || 0) + Number(row.qty || 1);
-    await writeDb(db);
-    send(res, 200, { ok: true, reservation: row });
+    return withDbLock(async () => {
+      const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+      const id = String(body.id || "");
+      const row = (db.reservations || []).find((r) => String(r.id) === id);
+      if (!row) return send(res, 404, { error: "Reservation not found" });
+      const uid = gate.user.sub || gate.user.id;
+      if (String(row.customer_id) !== String(uid) && String(gate.user.role) !== "admin") {
+        return send(res, 403, { error: "Not allowed" });
+      }
+      if (row.status === "cancelled") {
+        return send(res, 200, { ok: true, reservation: row, already_cancelled: true });
+      }
+      if (row.status === "completed") {
+        return send(res, 400, { error: "Completed pickup cannot be cancelled." });
+      }
+      row.status = "cancelled";
+      row.cancelled_at = new Date().toISOString();
+      const product = (db.products || []).find((p) => String(p.id) === String(row.product_id));
+      if (product) {
+        product.stock_qty = Number(product.stock_qty || 0) + Number(row.qty || 1);
+        product.updated_at = new Date().toISOString();
+        db.stock_events = [{
+          id: `stock-rsv-cancel-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+          store_id: String(row.store_id || product.store_id || ""),
+          product_id: String(row.product_id),
+          event_type: "reservation_cancel",
+          qty_delta: Number(row.qty || 1),
+          stock_after: product.stock_qty,
+          reason: `Reservation cancelled ${id}`,
+          created_at: new Date().toISOString()
+        }, ...(db.stock_events || [])];
+      }
+      await writeDb(db);
+      send(res, 200, { ok: true, reservation: row });
+    });
   },
   "GET /api/store/analytics": async (req, res, parsed) => {
     const db = await readDb();

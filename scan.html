@@ -647,7 +647,7 @@
           const items = read();
           if (!items.length) return toast('Scan at least one item first.', { type: 'bad', title: 'Scan&Go' });
           if (!window.MM_API?.hasApi?.()) return toast('Start the backend API before Scan&Go checkout.', { type: 'bad', title: 'Scan&Go' });
-          if (!window.MM_API?.token?.()) return (window.location.href = `login.html?next=${encodeURIComponent('scan.html')}`);
+          if (!window.MM_API?.token?.() && !window.MM_API?.usesHttpOnlyCookie?.()) return (window.location.href = `login.html?next=${encodeURIComponent('scan.html')}`);
           const unpricedBackend = items.some((x) => Number(x.price || 0) <= 0);
           if (unpricedBackend) return toast('Some items have Rs 0 price. Add real products (priced) before paying.', { type: 'bad', title: 'Scan&Go' });
           toast('Creating receipt...', { type: 'ok', title: 'Scan&Go', ms: 1200 });

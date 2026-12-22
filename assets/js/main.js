@@ -456,6 +456,52 @@ function persist() {
   write(STORAGE_KEYS.managers, state.managers);
   write(STORAGE_KEYS.stock, state.stock);
   write(STORAGE_KEYS.autoshelf, autoshelfState());
+  syncCloudCartWishlist();
+}
+
+let __mmCloudSyncTimer = null;
+let __mmHydratingCloudState = false;
+function syncCloudCartWishlist() {
+  if (__mmHydratingCloudState) return;
+  const hasSession = Boolean(state.user && window.MM_API?.hasApi?.() && (window.MM_API?.token?.() || window.MM_API?.usesHttpOnlyCookie?.()));
+  if (!hasSession) return;
+  if (__mmCloudSyncTimer) clearTimeout(__mmCloudSyncTimer);
+  __mmCloudSyncTimer = setTimeout(() => {
+    window.MM_API?.saveCart?.(state.cart || []).catch(() => {});
+    window.MM_API?.saveWishlist?.(state.wishlist || []).catch(() => {});
+  }, 350);
+}
+
+async function hydrateCloudCartWishlist() {
+  const hasSession = Boolean(state.user && window.MM_API?.hasApi?.() && (window.MM_API?.token?.() || window.MM_API?.usesHttpOnlyCookie?.()));
+  if (!hasSession) return;
+  try {
+    const [cartRes, wlRes] = await Promise.all([
+      window.MM_API?.getCart?.().catch(() => null),
+      window.MM_API?.getWishlist?.().catch(() => null)
+    ]);
+    __mmHydratingCloudState = true;
+    let changed = false;
+    if (Array.isArray(cartRes?.items) && cartRes.items.length && !state.cart.length) {
+      state.cart = cartRes.items;
+      changed = true;
+    } else if (state.cart.length && (!Array.isArray(cartRes?.items) || !cartRes.items.length)) {
+      window.MM_API?.saveCart?.(state.cart).catch(() => {});
+    }
+    if (Array.isArray(wlRes?.items) && wlRes.items.length && !state.wishlist.length) {
+      state.wishlist = wlRes.items;
+      changed = true;
+    } else if (state.wishlist.length && (!Array.isArray(wlRes?.items) || !wlRes.items.length)) {
+      window.MM_API?.saveWishlist?.(state.wishlist).catch(() => {});
+    }
+    if (changed) {
+      write(STORAGE_KEYS.cart, state.cart);
+      write(STORAGE_KEYS.wishlist, state.wishlist);
+      renderNavbar();
+    }
+  } finally {
+    __mmHydratingCloudState = false;
+  }
 }
 
 function cityOf(location) {
@@ -5217,7 +5263,7 @@ function renderWishlist() {
 function renderOrders() {
   const container = el('orders-container');
   if (!container) return;
-  if (window.MM_API?.token?.()) {
+  if (window.MM_API?.token?.() || window.MM_API?.usesHttpOnlyCookie?.()) {
     container.innerHTML = loadingState({ title: 'Loading your orders...' });
     window.MM_API.orders()
       .then((data) => {
@@ -5225,9 +5271,16 @@ function renderOrders() {
           id: o.id,
           date: o.created_at,
           status: o.status,
+          channel: o.channel || 'online_delivery',
+          channelLabel: o.channel_label || 'Online Delivery',
+          returnEligible: Boolean(o.return_eligible),
+          returnRequest: o.return_request || null,
+          storeId: o.store_id || '',
+          receiptToken: o.receipt_token || '',
+          pickupOtp: o.pickup_otp || '',
           total: window.MM_API.moneyPaiseToRupees(o.totals?.totalPaise || o.total_paise || 0),
-          trackingId: o.delivery?.id || o.delivery_job_id || o.razorpay_payment_id || '-',
-          paymentMethod: 'Razorpay',
+          trackingId: o.receipt_token || o.pickup_otp || o.delivery?.id || o.delivery_job_id || o.razorpay_payment_id || '-',
+          paymentMethod: o.channel === 'scan_and_go' ? 'Scan & Go' : 'Razorpay',
           fees: o.totals || null,
           delivery: o.delivery || null,
           items: (o.items || []).map((item) => ({
@@ -5266,19 +5319,38 @@ function renderOrdersLocal() {
     <div class="mm-order-card mm-card mm-card-pad mb-3">
       <div class="mm-order-card-head flex items-start justify-between gap-3">
         <div>
-          <a class="font-extrabold hover:underline" href="order.html?view=customer&id=${encodeURIComponent(String(o.id))}">${o.id}</a>
+          <div class="flex flex-wrap items-center gap-2">
+            <a class="font-extrabold hover:underline" href="order.html?view=customer&id=${encodeURIComponent(String(o.id))}">${escapeHtml(o.id)}</a>
+            <span class="inline-flex items-center rounded-full bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-0.5 text-[11px] font-bold">${escapeHtml(o.channelLabel || 'Online Delivery')}</span>
+          </div>
           <p class="text-xs text-muted-foreground">${new Date(o.date).toLocaleString()}</p>
         </div>
-        <div class="mm-order-actions flex gap-2">
+        <div class="mm-order-actions flex flex-wrap gap-2">
           <button class="reorder-btn mm-action mm-action-outline mm-action-sm" data-idx="${idx}">Reorder</button>
           <button class="invoice-btn mm-action mm-action-ghost mm-action-sm" data-idx="${idx}">Invoice</button>
+          ${o.returnEligible && !o.returnRequest ? `<button class="return-btn mm-action mm-action-outline mm-action-sm" data-idx="${idx}">Return / Exchange</button>` : ''}
           <button class="issue-btn mm-action mm-action-outline mm-action-sm" data-idx="${idx}">Report issue</button>
         </div>
       </div>
       <div class="mt-2 text-sm">
-        <p><b>Status:</b> ${o.status}</p>
+        <p><b>Status:</b> ${escapeHtml(o.status)}${o.returnRequest ? ` · <span class="text-emerald-700 font-semibold">${escapeHtml(o.returnRequest.type)}: ${escapeHtml(o.returnRequest.status)} (${escapeHtml(o.returnRequest.preferred_channel === 'in_store' ? 'In-store' : 'Pickup')})</span>` : ''}</p>
         <p><b>Total:</b> ${money(o.total)}</p>
-        <p><b>Tracking:</b> ${o.trackingId}</p>
+        <p><b>Reference:</b> ${escapeHtml(o.trackingId)}</p>
+      </div>
+      <div id="return-box-${idx}" class="mt-3 hidden rounded-lg border p-3 bg-muted">
+        <p class="text-sm font-semibold mb-2">Cross-Channel Return or Exchange</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <select id="ret-type-${idx}" class="rounded-lg border px-3 py-2 text-sm bg-white">
+            <option value="return">Return for Refund</option>
+            <option value="exchange">Exchange Item</option>
+          </select>
+          <select id="ret-channel-${idx}" class="rounded-lg border px-3 py-2 text-sm bg-white">
+            <option value="in_store">Return / Exchange In Store</option>
+            <option value="pickup">Schedule Doorstep Pickup</option>
+          </select>
+        </div>
+        <input id="ret-reason-${idx}" type="text" placeholder="Reason (e.g. size mismatch, damaged)" class="mt-2 w-full rounded-lg border px-3 py-2 text-sm bg-white" />
+        <button class="submit-return mt-3 mm-action mm-action-primary mm-action-sm" data-idx="${idx}">Submit Request</button>
       </div>
       <div id="issue-${idx}" class="mt-3 hidden rounded-lg border p-3 bg-muted">
         <p class="text-sm font-semibold mb-2">Report an issue</p>
@@ -5291,6 +5363,33 @@ function renderOrdersLocal() {
       </div>
     </div>
   `).join('');
+
+  container.querySelectorAll('.return-btn').forEach((b) => b.addEventListener('click', () => {
+    const i = Number(b.getAttribute('data-idx'));
+    el(`return-box-${i}`)?.classList.toggle('hidden');
+  }));
+
+  container.querySelectorAll('.submit-return').forEach((b) => b.addEventListener('click', async () => {
+    const i = Number(b.getAttribute('data-idx'));
+    const o = state.orders[i];
+    if (!o) return;
+    const type = el(`ret-type-${i}`)?.value || 'return';
+    const preferred_channel = el(`ret-channel-${i}`)?.value || 'in_store';
+    const reason = el(`ret-reason-${i}`)?.value || 'Customer requested cross-channel return';
+    try {
+      await window.MM_API.createReturn({
+        order_id: o.id,
+        store_id: o.storeId || o.items?.[0]?.storeId || '',
+        type,
+        preferred_channel,
+        reason
+      });
+      toast('Cross-channel return/exchange requested!', { type: 'ok', title: 'Returns' });
+      renderOrders();
+    } catch (err) {
+      toast(err.message || 'Could not submit return request', { type: 'bad', title: 'Returns' });
+    }
+  }));
 
   container.querySelectorAll('.reorder-btn').forEach((b) => b.addEventListener('click', () => {
     const i = Number(b.getAttribute('data-idx'));
@@ -9541,6 +9640,7 @@ async function init() {
             state.user = res.user;
             persist();
             renderNavbar();
+            hydrateCloudCartWishlist().catch(() => {});
           } else if (res && res.authenticated === false) {
             clearExpiredClientSession();
           }

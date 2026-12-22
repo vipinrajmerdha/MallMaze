@@ -147,6 +147,13 @@
     verifyRazorpayPayment: (payload) => request("/payments/razorpay/verify", { method: "POST", body: payload }),
     orders: () => request("/orders"),
     order: (id) => request(`/orders/detail?id=${encodeURIComponent(String(id || ""))}`),
+    returns: (storeId) => request(`/returns${storeId ? `?store_id=${encodeURIComponent(storeId)}` : ""}`),
+    createReturn: (payload) => request("/returns", { method: "POST", body: payload }),
+    processReturn: (payload) => request("/returns/process", { method: "POST", body: payload }),
+    getCart: () => request("/cart"),
+    saveCart: (items) => request("/cart", { method: "PUT", body: { items } }),
+    getWishlist: () => request("/wishlist"),
+    saveWishlist: (items) => request("/wishlist", { method: "PUT", body: { items } }),
     notifications: () => request("/notifications"),
     createScanReceipt: (payload) => request("/scan/receipts", { method: "POST", body: payload }),
     scanReceipt: (params) => {
