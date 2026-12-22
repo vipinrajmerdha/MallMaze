@@ -1,4 +1,4 @@
-const CACHE = 'mallmaze-static-v50';
+const CACHE = 'mallmaze-static-v51';
 
 const ASSETS = [
   '/',

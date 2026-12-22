@@ -206,7 +206,7 @@
 
 @media (max-width: 700px) {
   .cmp-page { padding: 14px 14px 45px; }
-  .cmp-hero { min-height: 215px; padding: 27px 21px; border-radius: 20px; }
+  .cmp-hero { min-height: 215px; padding: 27px 21px; border-radius: 20px; overflow: hidden; }
   .cmp-hero-copy { max-width: 100%; }
   .cmp-hero h1 { max-width: 440px; font-size: clamp(29px, 8vw, 40px); }
   .cmp-hero-copy > p { max-width: 430px; margin-top: 11px; font-size: 12px; }

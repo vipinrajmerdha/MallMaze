@@ -354,7 +354,7 @@ body.product-filters-open { overflow: hidden; }
   .product-filter-toggle { grid-column: auto; min-height: 40px; gap: 5px; padding-inline: 9px; border-radius: 9px; font-size: 11px; }
   .product-filter-toggle svg { width: 16px; height: 16px; }
   .product-filter-panel { top: auto; }
-  .product-quick-categories { margin-bottom: 11px; }
+  .product-quick-categories { flex-wrap: wrap; overflow-x: visible; margin-bottom: 11px; }
   .product-results-head { align-items: center; }
 }
 @media (max-width: 380px) {
