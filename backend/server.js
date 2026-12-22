@@ -1625,15 +1625,31 @@ async function sendSmsOtp(to, otp) {
     if (!/^[6-9]\d{9}$/.test(indianMobile)) {
       throw new Error("Fast2SMS supports 10-digit Indian mobile numbers.");
     }
-    const raw = await postJson("https://www.fast2sms.com/dev/bulkV2", {
+    const callFast2Sms = async (bodyPayload) => {
+      const response = await fetch("https://www.fast2sms.com/dev/bulkV2", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: env.fast2SmsApiKey },
+        body: JSON.stringify(bodyPayload)
+      });
+      const raw = await response.text().catch(() => "");
+      let parsed = null;
+      try { parsed = JSON.parse(raw); } catch { /* ignore */ }
+      return { ok: response.ok && parsed?.return !== false, status: response.status, raw, parsed };
+    };
+    let result = await callFast2Sms({
       route: "otp",
       variables_values: otp,
       numbers: indianMobile
-    }, { authorization: env.fast2SmsApiKey });
-    let parsed = null;
-    try { parsed = JSON.parse(raw); } catch { /* ignore */ }
-    if (parsed && parsed.return === false) {
-      throw new Error(`Fast2SMS request rejected: ${String(parsed.message || "").slice(0, 140)}`);
+    });
+    if (!result.ok && (result.parsed?.status_code === 996 || /website verification/i.test(result.raw))) {
+      result = await callFast2Sms({
+        route: "q",
+        message: payload.text,
+        numbers: indianMobile
+      });
+    }
+    if (!result.ok) {
+      throw new Error(`Fast2SMS request rejected (${result.status}): ${String(result.parsed?.message || result.raw || "").slice(0, 160)}`);
     }
     return { delivered: true, provider: "fast2sms" };
   }
