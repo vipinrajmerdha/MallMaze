@@ -2117,16 +2117,26 @@ function checkoutStoreRegistry(db, remote) {
   const remoteData = remote?.data;
   const useRemote = Boolean(remoteData && ((remoteData.stores || []).length || (remoteData.products || []).length));
   const mock = useRemote ? { stores: [] } : readJson(MOCK_DATA_FILE, { stores: [] });
-  const stores = mergeById(mock.stores, remoteData?.stores, db.stores);
-  return filterPublicCatalog(stores, [], { verifiedOnly: true }).stores;
+  return mergeById(mock.stores, remoteData?.stores, db.stores);
 }
 
 function validateCheckoutStoreIds(storeIds, stores) {
-  const knownIds = new Set((stores || []).map((store) => String(store.id || "")));
-  const missing = [...new Set((storeIds || []).map(String).filter(Boolean))].filter((id) => !knownIds.has(id));
-  return missing.length
-    ? { ok: false, error: `Unknown store in cart: ${missing.join(", ")}` }
-    : { ok: true };
+  const byId = new Map((stores || []).map((store) => [String(store.id || ""), store]));
+  const ids = [...new Set((storeIds || []).map(String).filter(Boolean))];
+  const missing = ids.filter((id) => !byId.has(id));
+  if (missing.length) {
+    return { ok: false, error: `Unknown store in cart: ${missing.join(", ")}` };
+  }
+  const unverified = ids
+    .map((id) => byId.get(id))
+    .filter((store) => store && !storeIsVerified(store));
+  if (unverified.length && !isRazorpayTestMode()) {
+    return {
+      ok: false,
+      error: `${unverified.map((s) => s.name || s.id).join(", ")} is pending MallMaze verification before accepting live online orders.`
+    };
+  }
+  return { ok: true };
 }
 
 function checkoutPayoutReadiness(db, storeIds, storeRegistry = []) {
