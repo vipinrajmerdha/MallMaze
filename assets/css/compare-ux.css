@@ -210,7 +210,7 @@
   .cmp-hero-copy { max-width: 100%; }
   .cmp-hero h1 { max-width: 440px; font-size: clamp(29px, 8vw, 40px); }
   .cmp-hero-copy > p { max-width: 430px; margin-top: 11px; font-size: 12px; }
-  .cmp-hero-art { position: absolute; right: -57px; bottom: -35px; width: 195px; height: 130px; margin: 0; opacity: .24; transform: scale(.8); transform-origin: right bottom; }
+  .cmp-hero-art { display: none; }
   .cmp-search-panel { margin: -15px 7px 28px; padding: 16px; border-radius: 16px; }
   .cmp-search-heading h2 { font-size: 16px; }
   .cmp-search-note { font-size: 10px; }
