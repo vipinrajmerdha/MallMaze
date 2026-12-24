@@ -559,7 +559,7 @@
 .sb-visit-qr-box {
   flex: 0 0 auto;
   background: #ffffff;
-  padding: 10px;
+  padding: 8px;
   border-radius: 6px;
   display: inline-flex;
   align-items: center;
@@ -567,9 +567,11 @@
 }
 
 .sb-visit-qr-box canvas {
-  width: 112px;
-  height: 112px;
+  width: 124px;
+  height: 124px;
   display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
 /* Minimal Footer */

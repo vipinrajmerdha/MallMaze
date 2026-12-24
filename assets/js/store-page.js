@@ -323,7 +323,7 @@
 
     const qrCanvas = document.getElementById("sb-visit-qr");
     if (qrCanvas && window.MM_QR?.draw) {
-      window.MM_QR.draw(qrCanvas, url, 112);
+      window.MM_QR.draw(qrCanvas, url, 240);
     }
 
     const syncSearch = (val) => {
