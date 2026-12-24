@@ -2065,6 +2065,49 @@ function mapSupabaseMall(row) {
   };
 }
 
+const DEFAULT_STORE_BRANDING = {
+  "23ec95a9-6aa2-4867-a83c-5f9ca80f58b2": {
+    slug: "raj-electronics",
+    brand_color: "#2545e6",
+    style_preset: "bold",
+    headline: "Upgrade your sound and screen",
+    cta_text: "Shop electronics",
+    banner_url: "/assets/media/store-banners/raj-electronics-desktop.webp",
+    phone_banner_url: "/assets/media/store-banners/raj-electronics-phone.webp"
+  },
+  "60938443-df06-425a-8e2f-6a63920dbe58": {
+    slug: "trendy-threads",
+    brand_color: "#d91f26",
+    style_preset: "elegant",
+    headline: "Crafted for every occasion",
+    cta_text: "Shop collection",
+    banner_url: "/assets/media/store-banners/trendy-threads-desktop.webp",
+    phone_banner_url: "/assets/media/store-banners/trendy-threads-phone.webp"
+  },
+  "2bc92aaa-54cc-4bc2-a120-b38c2a7b2fc8": {
+    slug: "balaji-super-bazaar",
+    brand_color: "#0f766e",
+    style_preset: "fresh",
+    headline: "Fresh essentials, delivered today",
+    cta_text: "Shop groceries",
+    banner_url: "/assets/media/store-banners/balaji-super-bazaar-desktop.webp",
+    phone_banner_url: "/assets/media/store-banners/balaji-super-bazaar-phone.webp"
+  }
+};
+
+function applyDefaultStoreBranding(store) {
+  if (!store || typeof store !== "object") return store;
+  const defaults = DEFAULT_STORE_BRANDING[String(store.id || "").trim()];
+  if (!defaults) return store;
+  const next = { ...store };
+  for (const [k, v] of Object.entries(defaults)) {
+    if (!String(next[k] || "").trim()) {
+      next[k] = v;
+    }
+  }
+  return next;
+}
+
 function mapSupabaseStore(row) {
   const city = String(row.city || "").trim();
   const {
@@ -2072,14 +2115,14 @@ function mapSupabaseStore(row) {
     payout_bank_fingerprint, payout_status, bank_verification_status, payout_provider_status,
     payout_verified_at, payout_error, payout_mock, ...publicFields
   } = row;
-  return {
+  return applyDefaultStoreBranding({
     ...publicFields,
     mallId: publicFields.mall_id || publicFields.mallId || "",
     image: publicFields.image_url || publicFields.image || "",
     banner_url: publicFields.banner_url || publicFields.image_url || "",
     address: publicFields.address || [publicFields.area, city, publicFields.state].filter(Boolean).join(", "),
     city
-  };
+  });
 }
 
 function mapSupabaseProduct(row) {
@@ -2205,7 +2248,7 @@ function publicCatalogStore(store) {
     payout_account_ref, payout_bank_fingerprint, payout_status, bank_verification_status,
     payout_provider_status, payout_verified_at, payout_error, payout_mock, ...publicFields
   } = store || {};
-  return publicFields;
+  return applyDefaultStoreBranding(publicFields);
 }
 
 async function catalogResponse(options = {}) {
