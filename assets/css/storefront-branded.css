@@ -211,6 +211,7 @@
   border-color: #9ca3af;
 }
 
+.sb-root a.sb-btn-brand,
 .sb-btn-brand {
   display: inline-flex;
   align-items: center;
@@ -270,7 +271,7 @@
   width: 100%;
   aspect-ratio: 24 / 10;
   min-height: 320px;
-  max-height: 540px;
+  max-height: 600px;
   background: var(--store-dark);
   overflow: hidden;
   display: flex;
@@ -287,7 +288,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center;
+  object-position: right center;
 }
 
 .sb-banner-img--phone {
@@ -823,6 +824,7 @@
   }
   .sb-banner-img--phone {
     display: block;
+    object-position: center top;
   }
   .sb-banner-scrim {
     background: linear-gradient(180deg, rgba(17, 19, 21, 0.08) 0%, rgba(17, 19, 21, 0.45) 60%, rgba(17, 19, 21, 0.8) 100%);

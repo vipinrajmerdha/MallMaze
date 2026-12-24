@@ -252,7 +252,11 @@
     const store = state.store;
     const t = T.normalizeTheme(store);
     const url = publicStoreUrl(store);
-    const addressLine = [store.address || store.address_line, store.city].filter(Boolean).join(", ");
+    const rawAddr = String(store.address || store.address_line || "").trim();
+    const rawCity = String(store.city || "").trim();
+    const addressLine = rawCity && !rawAddr.toLowerCase().includes(rawCity.toLowerCase())
+      ? [rawAddr, rawCity].filter(Boolean).join(", ")
+      : (rawAddr || rawCity);
     const hoursLine = store.show_hours !== false && store.hours ? store.hours : "";
     const metaParts = [addressLine, hoursLine, store.phone].filter(Boolean);
 
