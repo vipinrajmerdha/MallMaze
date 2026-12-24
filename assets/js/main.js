@@ -533,7 +533,7 @@ function absoluteAppUrl(path) {
 }
 
 function storePath(storeId) {
-  return `store.html?id=${encodeURIComponent(String(storeId || ''))}`;
+  return `store/${encodeURIComponent(String(storeId || ''))}`;
 }
 
 function storeUrl(storeId) {

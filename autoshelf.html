@@ -11,6 +11,10 @@
     <link rel="stylesheet" href="assets/css/product-camera-studio.css?v=product-photo-studio-20261220-2">
     <link rel="stylesheet" href="assets/css/pos-mobile.css?v=20261209-v5">
     <link rel="stylesheet" href="assets/css/store-directory.css?v=marketplace-20261209-3">
+    <link rel="stylesheet" href="assets/css/storefront-branded.css?v=store-branded-20261224-1">
+    <link rel="stylesheet" href="assets/css/store-register.css?v=store-branded-20261224-1">
+    <script src="assets/js/storefront-theme.js?v=store-branded-20261224-1"></script>
+    <script src="assets/js/store-register.js?v=store-branded-20261224-1"></script>
     <script src="assets/js/pos-mobile.js"></script>
 
     <!--
@@ -2442,7 +2446,7 @@
                     const searchText = [store.name, category, address, store.city].filter(Boolean).join(" ").toLowerCase();
                     const verification = String(store.verification_status || store.status || "").toLowerCase();
                     const verified = /verified|approved|active|live/.test(verification);
-                    return `<a class="sd-store-card" data-store-card data-search="${escapeHtml(searchText)}" data-name="${escapeHtml(String(store.name || "").toLowerCase())}" data-category="${escapeHtml(category.toLowerCase())}" data-city="${escapeHtml(String(store.city || ""))}" data-products="${products}" href="store.html?id=${encodeURIComponent(String(store.id))}">
+                    return `<a class="sd-store-card" data-store-card data-search="${escapeHtml(searchText)}" data-name="${escapeHtml(String(store.name || "").toLowerCase())}" data-category="${escapeHtml(category.toLowerCase())}" data-city="${escapeHtml(String(store.city || ""))}" data-products="${products}" href="/store/${encodeURIComponent(String(store.slug || store.id))}">
                       <div class="sd-store-image"><img src="${escapeHtml(store.banner || store.image || fallbackBanner)}" onerror="this.onerror=null;this.src='${fallbackBanner}'" alt="${escapeHtml(store.name || "Local store")}" loading="lazy" decoding="async" /><span class="sd-store-status ${verified ? "verified" : "new-listing"}">${verified ? "Verified" : "New listing"}</span></div>
                       <div class="sd-store-body">
                         <span class="sd-store-category">${escapeHtml(category)}</span>
@@ -2840,6 +2844,10 @@
           return;
         }
         if (view === "create") {
+          if (window.MM_STORE_REGISTER?.mount && params.get("legacy") !== "1") {
+            await window.MM_STORE_REGISTER.mount(app);
+            return;
+          }
           renderCreatePage();
           return;
         }

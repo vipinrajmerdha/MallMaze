@@ -3,80 +3,23 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Explore verified local store products, store hours, policies, and direct CTAs on MallMaze." />
-
-    <title>MallMaze - Store</title>
-    <meta name="theme-color" content="#0f172a" />
-    <link rel="stylesheet" href="assets/css/tailwind.css" />
-    <link rel="stylesheet" href="assets/css/react-styles.css?v=marketplace-20261209-3" />
-    <link rel="stylesheet" href="assets/css/styles.css" />
-    <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
-    <meta property="og:title" content="MallMaze - Local Storefront" />
-    <meta property="og:description" content="Explore verified local store products, store hours, policies, and direct CTAs on MallMaze." />
-    <meta property="og:type" content="website" />
+    <meta name="description" content="Shop directly from this local store on MallMaze." />
+    <title>Store | MallMaze</title>
+    <meta name="theme-color" content="#d91f26" />
+    <link rel="icon" type="image/x-icon" href="/assets/media/favicon.ico" />
+    <link rel="stylesheet" href="/assets/css/storefront-branded.css?v=store-branded-20261224-1" />
   </head>
-  <body class="bg-white storefront-body">
-    <nav></nav>
-
-    <main class="container mx-auto px-4 mm-page storefront-page">
-      <div class="mm-page-head">
-        <div>
-          <h1 id="store-title" class="mm-page-title">Store</h1>
-          <p id="store-sub" class="mm-page-sub">Browse this store’s products.</p>
-        </div>
-        <a href="malls.html" class="storefront-header-action">Back</a>
+  <body style="margin:0;background:#ffffff;">
+    <div id="store-app" class="sb-root">
+      <div style="padding:72px 24px;text-align:center;color:#6b7280;font-family:Poppins,system-ui,sans-serif;">
+        Loading store…
       </div>
+    </div>
 
-      <div class="mm-card mm-card-pad mb-6">
-        <div class="storefront-store-controls grid grid-cols-1 md:grid-cols-12 gap-3">
-          <div class="md:col-span-6">
-            <label class="sr-only" for="store-search">Search in store</label>
-            <input id="store-search" type="search" placeholder="Search products in this store" class="w-full rounded-xl border px-3.5 py-2.5" autocomplete="off" />
-          </div>
-          <div class="md:col-span-3">
-            <label class="sr-only" for="store-sort">Sort</label>
-            <select id="store-sort" class="w-full rounded-xl border px-3.5 py-2.5">
-              <option value="rec">Recommended</option>
-              <option value="price_asc">Price: Low to High</option>
-              <option value="price_desc">Price: High to Low</option>
-              <option value="discount">Best Discount</option>
-            </select>
-          </div>
-          <div class="md:col-span-3">
-            <button id="store-fast-btn" type="button" class="w-full inline-flex justify-center rounded-xl bg-amber-400 hover:bg-amber-500 px-4 py-2.5 text-slate-950 font-bold transition shadow-sm">Start Fast Shopping</button>
-     <a id="store-scan" href="scan.html" class="w-full inline-flex justify-center rounded-xl border border-slate-300 px-4 py-2.5 text-slate-800 font-semibold hover:bg-slate-50 mt-2 md:mt-0">Scan&Go in this store</a>
-          </div>
-        </div>
-      </div>
-
-      <div id="store-products" class="product-grid"></div>
-    </main>
-
-    <footer class="mm-footer">
-      <div class="container mx-auto px-4">
-        <div class="mm-footer-row">
-          <div class="mm-footer-brand">
-            <div class="mm-footer-logo">MallMaze</div>
-            <div class="mm-footer-sub">Shop stores directly.</div>
-          </div>
-          <div class="mm-footer-links">
-            <a href="products.html">Shop</a>
-            <a href="orders.html?view=customer">My Orders</a>
-            <a href="support.html">Support</a>
-            <a href="scan.html">Scan&Go</a>
-          </div>
-        </div>
-      </div>
-    </footer>
-
-    <script src="assets/js/config.js" defer></script>
-    <script src="assets/js/api-client.js?v=auth-secure-20261211-2" defer></script>
-    <script src="assets/js/runtime-guard.js" defer></script>
-    <script src="assets/js/geolocation.js" defer></script>
-    <script src="assets/js/fast-shopping.js" defer></script>
-    <script src="assets/js/qr.js" defer></script>
-    <script src="assets/js/storefront-pages.js?v=marketplace-20261209-2" defer></script>
-    <script src="assets/js/main.js?v=auth-secure-20261211-5" defer></script>
+    <script src="/assets/js/config.js" defer></script>
+    <script src="/assets/js/api-client.js?v=store-branded-20261224-1" defer></script>
+    <script src="/assets/js/qr.js" defer></script>
+    <script src="/assets/js/storefront-theme.js?v=store-branded-20261224-1" defer></script>
+    <script src="/assets/js/store-page.js?v=store-branded-20261224-1" defer></script>
   </body>
 </html>
-

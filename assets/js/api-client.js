@@ -164,6 +164,7 @@
     },
     verifyScanReceipt: (payload) => request("/scan/receipts/verify", { method: "POST", body: payload }),
     autoshelfStores: () => request("/autoshelf/stores"),
+    storeBySlug: (slugOrId) => request(`/stores/by-slug?slug=${encodeURIComponent(String(slugOrId || ""))}`),
     saveAutoshelfStore: (payload) => request("/autoshelf/stores", { method: "POST", body: payload }),
     deleteAutoshelfStore: (id) => request(`/autoshelf/stores?id=${encodeURIComponent(String(id || ""))}`, { method: "DELETE" }),
     saveAutoshelfProduct: (payload) => request("/autoshelf/products", { method: "POST", body: payload }),

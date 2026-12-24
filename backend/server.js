@@ -877,10 +877,11 @@ function staticTarget(urlPath) {
     "robots.txt",
     "sitemap.xml"
   ]);
-  const allowedDirs = new Set(["assets", "data", "uploads"]);
+  if (clean.startsWith("/uploads/")) {
+    return uploadStaticTarget(ROOT, clean);
+  }
+  const allowedDirs = new Set(["assets", "data"]);
   if (!allowedRootFiles.has(relative) && !allowedDirs.has(first)) {
-    const uploadFile = uploadStaticTarget(ROOT, clean);
-    if (uploadFile) return uploadFile;
     return null;
   }
   const target = path.resolve(ROOT, relative);
@@ -2352,6 +2353,21 @@ function normalizeStorePayload(input) {
     state: String(input.state || input.city || "Telangana").trim(),
     hours: String(input.hours || "10:00 AM - 9:00 PM").trim(),
     banner_url: String(input.banner_url || input.banner || "assets/media/hero-mall.jpg").trim(),
+    phone_banner_url: String(input.phone_banner_url || input.phoneBannerUrl || "").trim(),
+    logo_url: String(input.logo_url || input.logoUrl || "").trim(),
+    headline: String(input.headline || "").trim().slice(0, 120),
+    cta_text: String(input.cta_text || input.ctaText || "Shop new arrivals").trim().slice(0, 40),
+    brand_color: /^#[0-9a-fA-F]{6}$/.test(String(input.brand_color || input.brandColor || "").trim())
+      ? String(input.brand_color || input.brandColor).trim().toLowerCase()
+      : "#d91f26",
+    style_preset: ["bold", "elegant", "fresh"].includes(String(input.style_preset || input.stylePreset || "bold").toLowerCase())
+      ? String(input.style_preset || input.stylePreset || "bold").toLowerCase()
+      : "bold",
+    offers_delivery: input.offers_delivery !== false && input.offersDelivery !== false,
+    offers_reserve: input.offers_reserve !== false && input.offersReserve !== false,
+    offers_scan_go: input.offers_scan_go !== false && input.offersScanGo !== false,
+    show_hours: input.show_hours !== false && input.showHours !== false,
+    is_published: input.is_published !== undefined ? Boolean(input.is_published) : true,
     verification_status: String(input.verification_status || input.status || "pending").trim(),
     verification_doc: String(input.verification_doc || input.verificationDoc || "").trim(),
     verification_photo_url: String(input.verification_photo_url || input.verificationPhoto || "").trim(),
@@ -3060,6 +3076,30 @@ const routes = {
     const db = await readDb();
     send(res, 200, { stores: storesWithProducts(db) });
   },
+  "GET /api/stores/by-slug": async (req, res, parsed) => {
+    const rawKey = String(parsed.searchParams.get("slug") || parsed.searchParams.get("id") || "").trim().toLowerCase();
+    if (!rawKey) return send(res, 400, { error: "Store slug or id is required" });
+    const db = await readDb();
+    const remote = await readSupabaseCatalog();
+    const useRemote = Boolean(remote?.data && ((remote.data.stores || []).length || (remote.data.products || []).length));
+    const mock = useRemote ? { stores: [], products: [] } : readJson(MOCK_DATA_FILE, { stores: [], products: [] });
+    const allStores = mergeById(mock.stores, remote?.data?.stores, db.stores);
+    const allProducts = mergeById(mock.products, remote?.data?.products, db.products);
+    const store = allStores.find((s) =>
+      String(s.slug || "").toLowerCase() === rawKey ||
+      String(s.id || "").toLowerCase() === rawKey
+    );
+    if (!store) return send(res, 404, { error: "Store not found" });
+    const auth = verifyToken(requestAuthHeader(req), db);
+    const isOwner = auth && (String(auth.role || "").toLowerCase() === "admin" || storeOwnedBy(db, store.id, auth.sub || auth.id));
+    if (store.is_published === false && !isOwner) {
+      return send(res, 404, { error: "Store is not published yet" });
+    }
+    const products = allProducts
+      .filter((p) => String(p.store_id || p.storeId || "") === String(store.id) && p.is_active !== false)
+      .map((p) => publicCatalogProduct(p, allStores));
+    send(res, 200, { ok: true, store: publicCatalogStore(store), products, can_edit: Boolean(isOwner) });
+  },
 
   // Legacy direct onboarding bypassed bank verification; clients must use the
   // OTP-protected store registration flow below.
@@ -3154,44 +3194,54 @@ const routes = {
     });
   },
   "POST /api/autoshelf/stores": async (req, res) => {
-    const db = await readDb();
-    const gate = requireAuth(req, db);
-    if (gate.error) return send(res, gate.status, { error: gate.error });
     const body = await readBody(req);
-    const existing = (db.stores || []).find((s) => String(s.id) === String(body.id || ""));
-    const store = normalizeStorePayload(body);
-    const uid = gate.user.sub || gate.user.id;
-    store.owner_user_id = existing?.owner_user_id || String(uid);
-    if (existing) {
-      const access = requireShopAccess(req, db, store.id);
-      if (access.error) return send(res, access.status, { error: access.error });
-      store.verification_status = existing.verification_status || "pending";
-      store.verified_at = existing.verified_at || null;
-    }
-    const hasBankInput = Boolean(body.account_number || body.ifsc_code || body.beneficiary_name || body.bank);
-    if (hasBankInput) {
-      return send(res, 400, { error: "Payout bank details require a verified security code. Use the POS portal's secure bank update form." });
-    } else if (existing) {
-      store.bank = existing.bank;
-      store.payout_account_ref = existing.payout_account_ref;
-      store.payout_status = existing.payout_status;
-      store.bank_verification_status = existing.bank_verification_status;
-      store.payout_provider_status = existing.payout_provider_status;
-      store.payout_bank_fingerprint = existing.payout_bank_fingerprint;
-      store.payout_verified_at = existing.payout_verified_at;
-      store.payout_mock = existing.payout_mock;
-      store.payout_error = existing.payout_error;
-      store.payout_updated_at = existing.payout_updated_at;
-    } else {
-      store.verification_status = "pending";
-      store.payout_status = "pending";
-      store.bank_verification_status = "pending";
-    }
-    const ownerUser = (db.users || []).find((user) => String(user.id) === String(store.owner_user_id));
-    if (ownerUser && String(ownerUser.role || "").toLowerCase() !== "admin") ownerUser.role = "shop";
-    db.stores = upsertById(db.stores, store);
-    await writeDb(db);
-    send(res, 200, { ok: true, store: publicStore({ ...store, products: (db.products || []).filter((p) => p.store_id === store.id) }, { includeBank: true }) });
+    return withDbLock(async () => {
+      const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+      const existing = (db.stores || []).find((s) => String(s.id) === String(body.id || ""));
+      const cleanSlugInput = body.slug
+        ? String(body.slug).toLowerCase().replace(/^\/?store\/?/i, "").replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64)
+        : "";
+      const store = normalizeStorePayload({
+        ...(existing || {}),
+        ...body,
+        id: body.id || existing?.id || undefined,
+        slug: cleanSlugInput || existing?.slug || undefined
+      });
+      const uid = gate.user.sub || gate.user.id;
+      store.owner_user_id = existing?.owner_user_id || String(uid);
+      if (existing) {
+        const access = requireShopAccess(req, db, store.id);
+        if (access.error) return send(res, access.status, { error: access.error });
+        store.verification_status = existing.verification_status || "pending";
+        store.verified_at = existing.verified_at || null;
+      }
+      const hasBankInput = Boolean(body.account_number || body.ifsc_code || body.beneficiary_name || body.bank);
+      if (hasBankInput) {
+        return send(res, 400, { error: "Payout bank details require a verified security code. Use the POS portal's secure bank update form." });
+      } else if (existing) {
+        store.bank = existing.bank;
+        store.payout_account_ref = existing.payout_account_ref;
+        store.payout_status = existing.payout_status;
+        store.bank_verification_status = existing.bank_verification_status;
+        store.payout_provider_status = existing.payout_provider_status;
+        store.payout_bank_fingerprint = existing.payout_bank_fingerprint;
+        store.payout_verified_at = existing.payout_verified_at;
+        store.payout_mock = existing.payout_mock;
+        store.payout_error = existing.payout_error;
+        store.payout_updated_at = existing.payout_updated_at;
+      } else {
+        store.verification_status = "pending";
+        store.payout_status = "pending";
+        store.bank_verification_status = "pending";
+      }
+      const ownerUser = (db.users || []).find((user) => String(user.id) === String(store.owner_user_id));
+      if (ownerUser && String(ownerUser.role || "").toLowerCase() !== "admin") ownerUser.role = "shop";
+      db.stores = upsertById(db.stores, store);
+      await writeDb(db);
+      send(res, 200, { ok: true, store: publicStore({ ...store, products: (db.products || []).filter((p) => p.store_id === store.id) }, { includeBank: true }) });
+    });
   },
   "POST /api/stores/bank-details/otp": async (req, res) => {
     const db = await readDb();
@@ -3302,15 +3352,18 @@ const routes = {
     send(res, 200, { ok: true });
   },
   "POST /api/autoshelf/products": async (req, res) => {
-    const db = await readDb();
-    const product = normalizeProductPayload(await readBody(req));
-    if (!product.store_id) return send(res, 400, { error: "store_id is required" });
-    const gate = requireShopAccess(req, db, product.store_id);
-    if (gate.error) return send(res, gate.status, { error: gate.error });
-    product.enhanced = product.enhanced !== false;
-    db.products = upsertById(db.products, product);
-    await writeDb(db);
-    send(res, 200, { ok: true, product });
+    const body = await readBody(req);
+    return withDbLock(async () => {
+      const db = await readDb();
+      const product = normalizeProductPayload(body);
+      if (!product.store_id) return send(res, 400, { error: "store_id is required" });
+      const gate = requireShopAccess(req, db, product.store_id);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+      product.enhanced = product.enhanced !== false;
+      db.products = upsertById(db.products, product);
+      await writeDb(db);
+      send(res, 200, { ok: true, product });
+    });
   },
   "DELETE /api/autoshelf/products": async (req, res, parsed) => {
     const id = String(parsed.searchParams.get("id") || "");
@@ -5638,14 +5691,14 @@ const routes = {
     const db = await readDb();
     const gate = requireAuth(req, db);
     if (gate.error) return send(res, gate.status, { error: gate.error });
-    const body = await readBody(req);
+    const body = await readBody(req, 14 * 1024 * 1024);
     const storeId = String(body.store_id || body.storeId || "general");
     const role = String(gate.user.role || "");
     if (role !== "admin" && !storeOwnedBy(db, storeId, gate.user.sub || gate.user.id) && storeId !== "general") {
       return send(res, 403, { error: "Cannot upload for this store" });
     }
     try {
-      const saved = saveUpload(ROOT, {
+      const saved = await saveUpload(ROOT, {
         dataUrl: body.data_url || body.dataUrl,
         originalDataUrl: body.original_data_url || body.originalDataUrl || null,
         storeId,
