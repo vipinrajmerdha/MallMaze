@@ -5435,29 +5435,35 @@ const routes = {
   },
   "POST /api/reservations": async (req, res) => {
     const body = await readBody(req);
-    return withDbLock(async () => {
-      const db = await readDb();
-      const gate = requireAuth(req, db);
-      if (gate.error) return send(res, gate.status, { ok: false, error: gate.error });
-      const customerId = gate.user.sub || gate.user.id;
-      let customerName = gate.user.name || "MallMaze Customer";
-      let customerPhone = gate.user.phone || "";
+    const idemHeader = String(req.headers["idempotency-key"] || "").trim();
+    const idemKey = idemHeader ? `reserve:${idemHeader}` : "";
+    const { result: out } = await runIdempotent(idemKey, () =>
+      withDbLock(async () => {
+        const db = await readDb();
+        const gate = requireAuth(req, db);
+        if (gate.error) return { status: gate.status, body: { ok: false, error: gate.error } };
+        const customerId = gate.user.sub || gate.user.id;
+        let customerName = gate.user.name || "MallMaze Customer";
+        let customerPhone = gate.user.phone || "";
 
-      customerName = String(body.customer_name || customerName).trim();
-      customerPhone = String(body.customer_phone || customerPhone).trim();
+        customerName = String(body.customer_name || customerName).trim();
+        customerPhone = String(body.customer_phone || customerPhone).trim();
 
-      const productId = String(body.product_id || body.productId || "");
-      const storeId = String(body.store_id || body.storeId || "");
-      const product = (db.products || []).find((p) => String(p.id) === productId);
-      const store = (db.stores || []).find((s) => String(s.id) === storeId);
-      if (!productId || !storeId) return send(res, 400, { ok: false, error: "product_id and store_id are required" });
-      const qty = Math.max(1, Math.floor(Number(body.qty || 1)));
-      if (product) {
-        const avail = Math.max(0, Math.floor(Number(product.stock_qty ?? product.stock ?? 0)));
-        if (avail <= 0 || qty > avail) {
-          return send(res, 409, { ok: false, error: avail <= 0 ? "Product is out of stock" : `Only ${avail} unit(s) available to reserve` });
+        const productId = String(body.product_id || body.productId || "");
+        const storeId = String(body.store_id || body.storeId || "");
+        const product = (db.products || []).find((p) => String(p.id) === productId);
+        const store = (db.stores || []).find((s) => String(s.id) === storeId);
+        if (!productId || !storeId) return { status: 400, body: { ok: false, error: "product_id and store_id are required" } };
+        const qty = Math.max(1, Math.floor(Number(body.qty || 1)));
+        if (product) {
+          const avail = Math.max(0, Math.floor(Number(product.stock_qty ?? product.stock ?? 0)));
+          if (avail <= 0 || qty > avail) {
+            return {
+              status: 409,
+              body: { ok: false, error: avail <= 0 ? "Product is out of stock" : `Only ${avail} unit(s) available to reserve` }
+            };
+          }
         }
-      }
     const unitPrice = Number(body.price || product?.price || 600);
     const totalInr = Math.round(unitPrice * qty);
     const commissionRate = 0.07; // 7%
@@ -5531,8 +5537,11 @@ const routes = {
     }
     db.reservations = [reservation, ...(db.reservations || [])];
     await writeDb(db);
-    send(res, 200, { ok: true, reservation });
-    });
+    await invalidateCatalogCache([storeId]);
+    return { status: 200, body: { ok: true, reservation } };
+      })
+    );
+    send(res, out.status, out.body);
   },
 
   "POST /api/reservations/verify-pickup": async (req, res) => {
@@ -6590,6 +6599,21 @@ const server = http.createServer(async (req, res) => {
 
 if (require.main === module) {
   server.listen(PORT, () => console.log(`MallMaze app listening on http://localhost:${PORT}`));
+  const gracefulShutdown = (signal) => {
+    log("info", "server_shutdown_start", { signal });
+    server.close(async () => {
+      try {
+        if (pgPool) await pgPool.end();
+      } catch {
+        // ignore pool close errors
+      }
+      log("info", "server_shutdown_complete", { signal });
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 10_000).unref?.();
+  };
+  process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
+  process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 }
 module.exports = server;
 

@@ -43,6 +43,13 @@
     } catch {}
   }
 
+  function newIdempotencyKey() {
+    try {
+      if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+    } catch { /* ignore */ }
+    return `idem-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
   async function request(path, options) {
     const base = apiBase();
     if (!base) throw new Error("API_BASE_URL is missing");
@@ -181,7 +188,21 @@
       if (params?.limit) q.set("limit", params.limit);
       return request(`/search/smart?${q.toString()}`);
     },
-    createReservation: (payload) => request("/reservations", { method: "POST", body: payload }),
+    createReservation: (payload, idempotencyKey) => request("/reservations", {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey || newIdempotencyKey() },
+      body: payload
+    }),
+    subscribeOrderUpdates: (onEvent) => {
+      if (typeof EventSource === "undefined" || typeof onEvent !== "function") return () => {};
+      const es = new EventSource(`${apiBase()}/orders/stream`, { withCredentials: true });
+      es.addEventListener("order_updated", (ev) => {
+        try {
+          onEvent(JSON.parse(ev.data || "{}"));
+        } catch { /* ignore */ }
+      });
+      return () => es.close();
+    },
     reservations: (params) => {
       const q = new URLSearchParams();
       if (params?.store_id) q.set("store_id", params.store_id);

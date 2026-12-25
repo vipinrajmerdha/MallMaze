@@ -29,7 +29,7 @@ jobs:
 
       - name: Lint backend
         working-directory: backend
-        run: npx eslint server.js uploads.js src/
+        run: npx eslint server.js uploads.js marketplace.js src/ __tests__/production-infra.test.js __tests__/step2-production.test.js __tests__/step3-observability.test.js __tests__/step4-realtime-search.test.js
 
       - name: Run unit and integration tests
         working-directory: backend
