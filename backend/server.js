@@ -27,10 +27,12 @@ const {
 } = require("./razorpay-route");
 const { saveUpload, uploadStaticTarget, parseDataUrl } = require("./uploads");
 const { defaultImageService } = require("./image-service");
-const { cacheStatus } = require("./src/cache/redis");
+const { cacheStatus, cacheGet, cacheSet, cacheDel } = require("./src/cache/redis");
+const { runIdempotent } = require("./src/db/idempotency");
 const { getR2Config } = require("./src/storage/r2");
-const { getMsg91Config } = require("./src/messaging/msg91");
+const { getMsg91Config, sendMsg91Otp } = require("./src/messaging/msg91");
 const { defaultQueue } = require("./src/jobs/queue");
+const { log } = require("./src/observability/logger");
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -1629,6 +1631,11 @@ async function sendSmsOtp(to, otp) {
     return { delivered: true, provider: "twilio" };
   }
 
+  if (env.msg91AuthKey && env.msg91TemplateId) {
+    await sendMsg91Otp({ phone: to, otp });
+    return { delivered: true, provider: "msg91" };
+  }
+
   if (env.fast2SmsApiKey) {
     const indianMobile = to.replace(/^\+91/, "");
     if (!/^[6-9]\d{9}$/.test(indianMobile)) {
@@ -1661,13 +1668,6 @@ async function sendSmsOtp(to, otp) {
       throw new Error(`Fast2SMS request rejected (${result.status}): ${String(result.parsed?.message || result.raw || "").slice(0, 160)}`);
     }
     return { delivered: true, provider: "fast2sms" };
-  }
-
-  if (env.msg91AuthKey && env.msg91TemplateId) {
-    const mobile = to.replace(/^\+/, "");
-    const url = `https://control.msg91.com/api/v5/otp?template_id=${encodeURIComponent(env.msg91TemplateId)}&mobile=${encodeURIComponent(mobile)}&otp=${encodeURIComponent(otp)}`;
-    await postJson(url, {}, { authkey: env.msg91AuthKey });
-    return { delivered: true, provider: "msg91" };
   }
 
   return { delivered: false, provider: "not_configured" };
@@ -2256,7 +2256,29 @@ function publicCatalogStore(store) {
   return applyDefaultStoreBranding(publicFields);
 }
 
+async function getCatalogVersion() {
+  const v = await cacheGet("catalog:ver");
+  return Number(v || 1);
+}
+
+async function invalidateCatalogCache(keys = []) {
+  supabaseCatalogCache.at = 0;
+  const nextVer = Date.now();
+  await cacheSet("catalog:ver", nextVer, 86400);
+  for (const key of keys) {
+    const clean = String(key || "").trim().toLowerCase();
+    if (clean) await cacheDel(`store:by-slug:${clean}`);
+  }
+}
+
 async function catalogResponse(options = {}) {
+  const cityKey = String(options.city || "").trim().toLowerCase() || "all";
+  const verifiedKey = options.verifiedOnly !== false ? "verified" : "all";
+  const ver = await getCatalogVersion();
+  const cacheKey = `catalog:v${ver}:${cityKey}:${verifiedKey}`;
+  const cached = await cacheGet(cacheKey);
+  if (cached) return cached;
+
   const remote = await readSupabaseCatalog();
   const remoteData = remote.data;
   const useRemote = Boolean(remoteData && ((remoteData.stores || []).length || (remoteData.products || []).length));
@@ -2272,7 +2294,7 @@ async function catalogResponse(options = {}) {
     verifiedOnly: options.verifiedOnly !== false
   });
   const cities = Array.from(new Set(stores.map((s) => String(s.city || cityOfAddress(s.address)).trim()).filter(Boolean))).sort();
-  return {
+  const payload = {
     ...mock,
     malls: useRemote ? (remoteData.malls || []) : (mock.malls || []),
     stores: filtered.stores.map(publicCatalogStore),
@@ -2280,6 +2302,8 @@ async function catalogResponse(options = {}) {
     cities,
     source: useRemote ? "supabase" : "local"
   };
+  await cacheSet(cacheKey, payload, 20);
+  return payload;
 }
 
 function cityOfAddress(address) {
@@ -3163,25 +3187,32 @@ const routes = {
     const rawKey = String(parsed.searchParams.get("slug") || parsed.searchParams.get("id") || "").trim().toLowerCase();
     if (!rawKey) return send(res, 400, { error: "Store slug or id is required" });
     const db = await readDb();
-    const remote = await readSupabaseCatalog();
-    const useRemote = Boolean(remote?.data && ((remote.data.stores || []).length || (remote.data.products || []).length));
-    const mock = useRemote ? { stores: [], products: [] } : readJson(MOCK_DATA_FILE, { stores: [], products: [] });
-    const allStores = mergeById(mock.stores, remote?.data?.stores, db.stores);
-    const allProducts = mergeById(mock.products, remote?.data?.products, db.products);
-    const store = allStores.find((s) =>
-      String(s.slug || "").toLowerCase() === rawKey ||
-      String(s.id || "").toLowerCase() === rawKey
-    );
-    if (!store) return send(res, 404, { error: "Store not found" });
+    const ver = await getCatalogVersion();
+    const storeCacheKey = `store:by-slug:v${ver}:${rawKey}`;
+    let entry = await cacheGet(storeCacheKey);
+    if (!entry) {
+      const remote = await readSupabaseCatalog();
+      const useRemote = Boolean(remote?.data && ((remote.data.stores || []).length || (remote.data.products || []).length));
+      const mock = useRemote ? { stores: [], products: [] } : readJson(MOCK_DATA_FILE, { stores: [], products: [] });
+      const allStores = mergeById(mock.stores, remote?.data?.stores, db.stores);
+      const allProducts = mergeById(mock.products, remote?.data?.products, db.products);
+      const store = allStores.find((s) =>
+        String(s.slug || "").toLowerCase() === rawKey ||
+        String(s.id || "").toLowerCase() === rawKey
+      );
+      if (!store) return send(res, 404, { error: "Store not found" });
+      const products = allProducts
+        .filter((p) => String(p.store_id || p.storeId || "") === String(store.id) && p.is_active !== false)
+        .map((p) => publicCatalogProduct(p, allStores));
+      entry = { store: publicCatalogStore(store), products, is_published: store.is_published !== false, store_id: store.id };
+      await cacheSet(storeCacheKey, entry, 20);
+    }
     const auth = verifyToken(requestAuthHeader(req), db);
-    const isOwner = auth && (String(auth.role || "").toLowerCase() === "admin" || storeOwnedBy(db, store.id, auth.sub || auth.id));
-    if (store.is_published === false && !isOwner) {
+    const isOwner = auth && (String(auth.role || "").toLowerCase() === "admin" || storeOwnedBy(db, entry.store_id, auth.sub || auth.id));
+    if (!entry.is_published && !isOwner) {
       return send(res, 404, { error: "Store is not published yet" });
     }
-    const products = allProducts
-      .filter((p) => String(p.store_id || p.storeId || "") === String(store.id) && p.is_active !== false)
-      .map((p) => publicCatalogProduct(p, allStores));
-    send(res, 200, { ok: true, store: publicCatalogStore(store), products, can_edit: Boolean(isOwner) });
+    send(res, 200, { ok: true, store: entry.store, products: entry.products, can_edit: Boolean(isOwner) });
   },
 
   // Legacy direct onboarding bypassed bank verification; clients must use the
@@ -4603,6 +4634,9 @@ const routes = {
     }
     db.orders = [order, ...(db.orders || [])];
     await writeDb(db);
+    if (razorpayOrder.mock) {
+      await invalidateCatalogCache(storeIds);
+    }
     send(res, 200, {
       ok: true,
       key_id: env.razorpayKeyId,
@@ -4622,33 +4656,46 @@ const routes = {
     send(res, 410, { error: "Unallocated QR payments are retired. Use checkout so store commission and recipient payouts are calculated for the order." });
   },
   "POST /api/payments/razorpay/verify": async (req, res) => {
-    const db = await readDb();
-    const gate = requireAuth(req, db);
-    if (gate.error) return send(res, gate.status, { error: gate.error });
-    const auth = gate.user;
     const body = await readBody(req);
-    const ok = verifyRazorpaySignature(body.razorpay_order_id, body.razorpay_payment_id, body.razorpay_signature);
-    if (!ok) return send(res, 400, { error: "Payment signature verification failed" });
-    const order = (db.orders || []).find((o) => o.razorpay_order_id === body.razorpay_order_id && o.customer_id === auth.sub);
-    if (!order) return send(res, 404, { error: "Order not found" });
-    let providerPayment;
-    try {
-      providerPayment = await confirmCapturedPayment(
-        body.razorpay_payment_id,
-        order.razorpay_order_id,
-        order.totals?.totalPaise,
-        razorpayCreds()
-      );
-    } catch (error) {
-      const status = error.code === "PAYMENT_MISMATCH" || error.code === "PAYMENT_REFERENCE_INVALID" ? 400 : 502;
-      return send(res, status, { error: error.message || "Could not confirm payment with Razorpay." });
-    }
-    if (!providerPayment.ok) {
-      return send(res, 409, { error: "Razorpay has not confirmed capture yet. Your order will update after payment confirmation.", payment_status: providerPayment.status });
-    }
-    const result = markOrderPaid(order, db, body.razorpay_payment_id);
-    await writeDb(db);
-    send(res, 200, { ok: true, order: publicOrder(db, result.order), delivery: result.delivery });
+    const verifyKey = `rpay-verify:${String(body.razorpay_order_id || "")}:${String(body.razorpay_payment_id || "")}`;
+    const { result: payload } = await runIdempotent(verifyKey, () =>
+      withDbLock(async () => {
+        const db = await readDb();
+        const gate = requireAuth(req, db);
+        if (gate.error) return { status: gate.status, body: { error: gate.error } };
+        const auth = gate.user;
+        const ok = verifyRazorpaySignature(body.razorpay_order_id, body.razorpay_payment_id, body.razorpay_signature);
+        if (!ok) return { status: 400, body: { error: "Payment signature verification failed" } };
+        const order = (db.orders || []).find((o) => o.razorpay_order_id === body.razorpay_order_id && o.customer_id === auth.sub);
+        if (!order) return { status: 404, body: { error: "Order not found" } };
+        let providerPayment;
+        try {
+          providerPayment = await confirmCapturedPayment(
+            body.razorpay_payment_id,
+            order.razorpay_order_id,
+            order.totals?.totalPaise,
+            razorpayCreds()
+          );
+        } catch (error) {
+          const status = error.code === "PAYMENT_MISMATCH" || error.code === "PAYMENT_REFERENCE_INVALID" ? 400 : 502;
+          return { status, body: { error: error.message || "Could not confirm payment with Razorpay." } };
+        }
+        if (!providerPayment.ok) {
+          return {
+            status: 409,
+            body: { error: "Razorpay has not confirmed capture yet. Your order will update after payment confirmation.", payment_status: providerPayment.status }
+          };
+        }
+        const result = markOrderPaid(order, db, body.razorpay_payment_id);
+        await writeDb(db);
+        await invalidateCatalogCache();
+        defaultQueue.enqueue("order_paid_audit", async () => {
+          log("info", "order_paid_verified", { order_id: result.order?.id, payment_id: body.razorpay_payment_id });
+        });
+        return { status: 200, body: { ok: true, order: publicOrder(db, result.order), delivery: result.delivery } };
+      })
+    );
+    send(res, payload.status, payload.body);
   },
   "POST /api/payments/razorpay/webhook": async (req, res) => {
     const raw = await readRawBody(req);
