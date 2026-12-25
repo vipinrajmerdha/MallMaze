@@ -2669,6 +2669,10 @@ function publicCatalogProduct(product, stores = []) {
   const price = Math.max(0, Math.round(Number(product.price_inr || product.price || 0)));
   const original = Math.max(price, Math.round(Number(product.original_price_inr || product.originalPrice || price)));
   const stock = Math.max(0, Math.round(Number(product.stock_qty || product.stock || product.stockCount || 0)));
+  const rawImg = String(product.image_url || product.image || "assets/media/hero-mall.jpg");
+  const safeImg = rawImg.includes("photo-1593359677879-a4bb92f4834c")
+    ? "/assets/media/products/samsung-qled-tv.webp"
+    : rawImg;
   return {
     id: String(product.id || ""),
     storeId,
@@ -2683,8 +2687,8 @@ function publicCatalogProduct(product, stores = []) {
     stockCount: stock,
     stock_qty: stock,
     inStock: stock > 0,
-    image: String(product.image_url || product.image || "assets/media/hero-mall.jpg"),
-    image_url: String(product.image_url || product.image || "assets/media/hero-mall.jpg"),
+    image: safeImg,
+    image_url: safeImg,
     store_name: String(product.store_name || product.storeName || store.name || "Local Store"),
     storeName: String(product.store_name || product.storeName || store.name || "Local Store"),
     mallName: product.mallName || store.mallName || "Local Store",

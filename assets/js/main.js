@@ -5295,6 +5295,13 @@ function renderOrders() {
         state.orders = [...apiOrders, ...state.orders.filter((local) => !apiOrders.some((api) => api.id === local.id))];
         persist();
         renderOrdersLocal();
+        if (!window.__mmOrdersSseBound && window.MM_API?.subscribeOrderUpdates) {
+          window.__mmOrdersSseBound = true;
+          window.MM_API.subscribeOrderUpdates((ev) => {
+            toast(`Order ${ev.order_id || ''} updated: ${String(ev.status || '').replace(/_/g, ' ')}`.trim(), { type: 'ok', title: 'Live Tracking', ms: 2600 });
+            renderOrders();
+          });
+        }
       })
       .catch(() => renderOrdersLocal());
     return;
