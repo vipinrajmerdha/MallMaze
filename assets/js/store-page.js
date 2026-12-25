@@ -374,12 +374,44 @@
     `;
   }
 
+  function renderSkeleton() {
+    rootEl.className = "sb-root";
+    rootEl.innerHTML = `
+      <header class="sb-header">
+        <div class="sb-header-inner">
+          <div class="sb-header-left">
+            <span class="sb-logo sb-skeleton" style="border:none;"></span>
+            <span class="sb-skeleton" style="display:inline-block;width:140px;height:20px;"></span>
+          </div>
+          <div class="sb-header-right">
+            <a href="/" class="sb-btn-explore">Explore MallMaze</a>
+          </div>
+        </div>
+      </header>
+      <section class="sb-banner sb-skeleton" style="border-radius:0;"></section>
+      <main class="sb-shop">
+        <div class="sb-container">
+          <div class="sb-products-grid">
+            ${Array.from({ length: 5 }).map(() => `
+              <div>
+                <div class="sb-skeleton" style="aspect-ratio:1/1;width:100%;margin-bottom:8px;"></div>
+                <div class="sb-skeleton" style="height:14px;width:78%;margin-bottom:6px;"></div>
+                <div class="sb-skeleton" style="height:14px;width:40%;"></div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </main>
+    `;
+  }
+
   async function init() {
     const key = resolveStoreKey();
     if (!key) {
       renderError("No store specified");
       return;
     }
+    renderSkeleton();
     try {
       const data = await window.MM_API.storeBySlug(key);
       if (!data?.store) throw new Error("Store not found");

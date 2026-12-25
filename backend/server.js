@@ -38,6 +38,10 @@ const { captureException } = require("./src/observability/sentry");
 const { emitOrderEvent, subscribeUserOrders } = require("./src/realtime/events");
 const { checkPublicApiLimit } = require("./src/cache/rate-limit");
 const { parseOrCreateTraceparent, recordLatency, getLatencySnapshot } = require("./src/observability/tracing");
+const { CircuitBreaker } = require("./src/resilience/circuit-breaker");
+
+const supabaseBreaker = new CircuitBreaker("supabase", { failureThreshold: 4, resetTimeoutMs: 25_000 });
+const smsBreaker = new CircuitBreaker("sms_otp", { failureThreshold: 4, resetTimeoutMs: 30_000 });
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -1776,7 +1780,7 @@ async function sendSmsOtp(to, otp) {
   }
 
   if (env.msg91AuthKey && env.msg91TemplateId) {
-    await sendMsg91Otp({ phone: to, otp });
+    await smsBreaker.execute(() => sendMsg91Otp({ phone: to, otp }));
     return { delivered: true, provider: "msg91" };
   }
 
@@ -2191,19 +2195,28 @@ function supabaseEnabled() {
 }
 
 async function supabaseSelect(table) {
-  const response = await fetch(`${env.supabaseUrl}/rest/v1/${table}?select=*&limit=1000`, {
-    headers: {
-      apikey: env.supabaseAnonKey,
-      authorization: `Bearer ${env.supabaseAnonKey}`,
-      accept: "application/json"
+  return supabaseBreaker.execute(async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(`${env.supabaseUrl}/rest/v1/${table}?select=*&limit=1000`, {
+        headers: {
+          apikey: env.supabaseAnonKey,
+          authorization: `Bearer ${env.supabaseAnonKey}`,
+          accept: "application/json"
+        },
+        signal: controller.signal
+      });
+      if (!response.ok) {
+        const text = await response.text().catch(() => "");
+        throw new Error(`${table} ${response.status} ${text.slice(0, 160)}`);
+      }
+      const rows = await response.json();
+      return Array.isArray(rows) ? rows : [];
+    } finally {
+      clearTimeout(timer);
     }
   });
-  if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    throw new Error(`${table} ${response.status} ${text.slice(0, 160)}`);
-  }
-  const rows = await response.json();
-  return Array.isArray(rows) ? rows : [];
 }
 
 function mapSupabaseMall(row) {
@@ -3076,6 +3089,10 @@ const routes = {
         heap_total: Math.round(mem.heapTotal / 1048576)
       },
       latency: getLatencySnapshot(),
+      breakers: {
+        supabase: supabaseBreaker.snapshot(),
+        sms_otp: smsBreaker.snapshot()
+      },
       cache: cacheStatus(),
       jobs: defaultQueue.getStats(),
       database_mode: usePostgres() ? "postgresql" : "local-json"
