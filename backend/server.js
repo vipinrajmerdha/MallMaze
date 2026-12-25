@@ -3602,6 +3602,7 @@ const routes = {
     db.stores = (db.stores || []).filter((store) => String(store.id) !== id);
     db.products = (db.products || []).filter((product) => String(product.store_id) !== id);
     await writeDb(db);
+    await invalidateCatalogCache([id]);
     send(res, 200, { ok: true });
   },
   "POST /api/autoshelf/products": async (req, res) => {
@@ -3615,6 +3616,7 @@ const routes = {
       product.enhanced = product.enhanced !== false;
       db.products = upsertById(db.products, product);
       await writeDb(db);
+      await invalidateCatalogCache([product.store_id]);
       send(res, 200, { ok: true, product });
     });
   },
@@ -3629,6 +3631,7 @@ const routes = {
     }
     db.products = (db.products || []).filter((product) => String(product.id) !== id);
     await writeDb(db);
+    await invalidateCatalogCache(product?.store_id ? [product.store_id] : []);
     send(res, 200, { ok: true });
   },
   "POST /api/autoshelf/stock-events": async (req, res) => {
@@ -3659,6 +3662,7 @@ const routes = {
       prod.updated_at = new Date().toISOString();
     }
     await writeDb(db);
+    await invalidateCatalogCache(storeId ? [storeId] : []);
     send(res, 200, { ok: true, event, product: prod || null });
   },
   "POST /api/pos/sale": async (req, res) => {
@@ -3763,6 +3767,7 @@ const routes = {
 
       db.orders = [posOrder, ...(db.orders || [])];
       await writeDb(db);
+      await invalidateCatalogCache([storeId]);
       send(res, 200, { ok: true, invoice_no: invoiceNo, order: posOrder, receipt: { ...posOrder, store } });
     });
   },
@@ -3807,6 +3812,7 @@ const routes = {
     }
 
     await writeDb(db);
+    await invalidateCatalogCache([storeId]);
     send(res, 200, { ok: true, message: "Purchase inward recorded and stock updated." });
   },
   "POST /api/auth/otp/request": async (req, res) => {
