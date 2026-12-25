@@ -149,3 +149,18 @@
 - [ ] Keep **Razorpay Route** bank KYC & verification active for every real merchant before enabling online payouts.
 - [ ] Check all store product images in Supabase/AutoShelf have valid URLs (note: Raj Electronics' broken Unsplash URL is already mapped to `/assets/media/products/samsung-qled-tv.webp` by the backend, and you can replace it with a real store photo anytime in AutoShelf).
 - [ ] Enable **branch protection** on `main` (require GitHub Actions CI `MallMaze CI` to pass before merging).
+
+---
+
+## 8. Remaining Items From the 28-Point Production Audit
+
+All code-level changes are already committed and pushed on `origin/main` (`1566f38` and earlier). These are the exact items that still require **external accounts, cloud approval, or production migration** to become 100% active:
+
+- [ ] **#5 Fix N+1 / `app_state` JSONB blob** — Batched `Promise.all`, zero `TRUNCATE` locks (`ON CONFLICT DO UPDATE` upserts), and normalized [schema-production.sql](backend/src/db/schema-production.sql) are pushed; **pending:** apply schema on Cloud SQL and migrate live routes in `backend/server.js` to direct SQL queries (`orders-repo.js` / `inventory.js`).
+- [ ] **#16 Horizontal scaling** — `backend/Dockerfile` and `scripts/deploy-gcp-cloud-run.sh` (`1 → 20` containers) are pushed; **pending:** deploy to Google Cloud Run (`asia-south2` Hyderabad) after T-Hub approval.
+- [ ] **#18 Keep server stateless (shared cache/sessions)** — R2 uploads are live and `backend/src/cache/redis.js` is pushed; **pending:** add `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` (or Memorystore Redis) so state shares across multiple containers.
+- [ ] **#19 API load balancing** — Cloudflare Pages edge load-balances frontend globally; **pending:** Cloud Run load-balances API traffic once deployed.
+- [ ] **#22 Automated backups** — `scripts/backup-postgres.sh` is pushed; **pending:** enable Cloud SQL automated daily backups + PITR (or schedule `backup-postgres.sh` on cron/Cloud Scheduler).
+- [ ] **#27 Automated rollbacks** — `scripts/rollback-cloud-run.sh` is pushed; **pending:** connect to live Cloud Run service revisions once deployed.
+- [ ] **Full external error alerting (part of #23/#24/#28)** — Structured JSON logs, `X-Request-Id`, W3C `traceparent`, `p50/p95/p99` in `GET /api/metrics`, and `backend/src/observability/sentry.js` are pushed; **pending:** add `SENTRY_DSN` and uptime monitors on `/api/health` & `/api/ready`.
+
