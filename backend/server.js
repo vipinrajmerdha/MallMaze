@@ -3157,8 +3157,10 @@ const routes = {
     }
     send(res, 200, { ok: true, service: "mallmaze-api", database: dbStatus, supabase: supabaseStatus, time: new Date().toISOString() });
   },
-  "GET /api/db/overview": async (_req, res) => {
+  "GET /api/db/overview": async (req, res) => {
     const db = await readDb();
+    const gate = requireAdmin(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
     const tables = ["stores", "products", "orders", "users", "stock_events", "delivery_jobs", "reservations", "support_tickets", "feedback", "scan_receipts"];
     const counts = {};
     for (const t of tables) counts[t] = Array.isArray(db[t]) ? db[t].length : 0;
@@ -3169,7 +3171,7 @@ const routes = {
     const name = String(parsed.searchParams.get("name") || "stores").trim();
     if (!allowed.has(name)) return send(res, 400, { error: `Unknown table: ${name}` });
     const db = await readDb();
-    if (["users", "orders", "support_tickets", "scan_receipts"].includes(name)) {
+    if (!["stores", "products"].includes(name)) {
       const gate = requireAdmin(req, db);
       if (gate.error) return send(res, gate.status, { error: gate.error });
     }
@@ -3186,7 +3188,7 @@ const routes = {
     });
     send(res, 200, { ok: true, table: name, count: rawRows.length, rows });
   },
-  "GET /api/version": async (_req, res) => send(res, 200, { ok: true, service: "mallmaze-api", version: "2.1.0", branch: "master", time: new Date().toISOString() }),
+  "GET /api/version": async (_req, res) => send(res, 200, { ok: true, service: "mallmaze-api", version: "2.1.0", branch: "main", time: new Date().toISOString() }),
   "GET /api/catalog": async (_req, res, parsed) => {
     const full = await catalogResponse({
       city: parsed.searchParams.get("city") || "",

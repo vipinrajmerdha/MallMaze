@@ -9,7 +9,9 @@ const { checkRateLimit: distributedCheck } = require("../cache/redis");
  */
 const ROUTE_LIMITS = [
   { prefix: "/api/auth/otp/request", limit: 15, windowSec: 300 },
-  { prefix: "/api/auth/login", limit: 30, windowSec: 300 },
+  { prefix: "/api/auth/password/login", limit: 30, windowSec: 300 },
+  { prefix: "/api/auth/google", limit: 30, windowSec: 300 },
+  { prefix: "/api/auth/register", limit: 15, windowSec: 300 },
   { prefix: "/api/search/smart", limit: 120, windowSec: 60 },
   { prefix: "/api/catalog", limit: 240, windowSec: 60 },
   { prefix: "/api/stores/by-slug", limit: 240, windowSec: 60 }
