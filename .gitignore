@@ -8,6 +8,7 @@ scripts/__pycache__/
 !.env.example
 !backend/.env.example
 /export/
+dist-pages/
 .qa-screens/
 
 *.bak
