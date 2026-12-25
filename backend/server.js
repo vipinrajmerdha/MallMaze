@@ -890,6 +890,7 @@ function staticTarget(urlPath) {
 }
 
 function serveStatic(req, res, parsed) {
+  if (String(process.env.DISABLE_STATIC || "").toLowerCase() === "true") return false;
   if (!["GET", "HEAD"].includes(req.method)) return false;
   const target = staticTarget(parsed.pathname);
   if (!target) return false;

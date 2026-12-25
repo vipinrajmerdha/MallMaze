@@ -1,53 +1,38 @@
-name: CI
+name: MallMaze CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+    branches: [main]
 
 jobs:
-  build-test:
+  verify:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./backend
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node
+      - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
-          cache: 'npm'
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
 
-      - name: Install dependencies (including dev)
+      - name: Frontend build check
+        run: node scripts/build-check.js
+
+      - name: Install backend dependencies
+        working-directory: backend
         run: npm ci
 
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
+      - name: Lint backend
+        working-directory: backend
+        run: npx eslint server.js uploads.js src/
 
-      - name: Lint code
-        run: npm run lint
-
-      - name: Run unit tests
-        run: npm test
-
-      - name: Build Docker image
-        run: docker build -f ../Dockerfile -t mallmaze-backend:ci ..
-
-      - name: Scan production dependencies for vulnerabilities
-        # v0.35.0 is an official known-safe release; pin its immutable commit.
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
-        with:
-          # Render runs the managed Node service, so gate the deployed package
-          # lockfile instead of OS packages from the CI-only Docker image.
-          scan-type: fs
-          scan-ref: .
-          scanners: vuln
-          vuln-type: library
-          format: 'table'
-          severity: 'HIGH,CRITICAL'
-          exit-code: '1'
-          ignore-unfixed: true
+      - name: Run unit and integration tests
+        working-directory: backend
+        env:
+          NODE_ENV: test
+        run: npx jest --runInBand

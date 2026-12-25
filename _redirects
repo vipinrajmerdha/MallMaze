@@ -1,0 +1,4 @@
+# Cloudflare Pages routing rules (replaces Node.js static file serving for frontend routes)
+/fast-shopping /store.html 200
+/store/* /store.html 200
+/scan/store/* /scan.html 200

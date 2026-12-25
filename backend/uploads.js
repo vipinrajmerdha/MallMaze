@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { validateImageBuffer, stripGpsExif } = require("./image-service");
+const { getR2Config, putObjectToR2 } = require("./src/storage/r2");
 
 let sharp = null;
 try {
@@ -78,6 +79,31 @@ async function saveUpload(root, { dataUrl, originalDataUrl, storeId, productId, 
   const processed = await processWithSharp(parsed.buffer, safeKind, parsed.mime, parsed.ext);
   const cleanBuffer = processed.buffer;
 
+  const uniqueId = crypto.randomBytes(6).toString("hex");
+  const rawBaseName = filename ? path.basename(String(filename), path.extname(String(filename))).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40) : "";
+  const name = `${rawBaseName || "media"}-${Date.now()}-${uniqueId}${processed.ext}`;
+
+  const r2 = getR2Config();
+  if (r2.enabled) {
+    const objectKey = safeProd
+      ? `stores/${safeStore}/${safeKind}/${safeProd}/processed/${name}`
+      : `stores/${safeStore}/${safeKind}/${name}`;
+    const uploaded = await putObjectToR2({
+      key: objectKey,
+      body: cleanBuffer,
+      contentType: processed.mime
+    });
+    return {
+      url: uploaded.url,
+      originalUrl: uploaded.url,
+      bytes: cleanBuffer.length,
+      mime: processed.mime,
+      kind: safeKind,
+      storage: "r2",
+      compressed: Boolean(sharp)
+    };
+  }
+
   const base = ensureUploadsDir(root);
   let folder;
   let relativeBase;
@@ -90,9 +116,6 @@ async function saveUpload(root, { dataUrl, originalDataUrl, storeId, productId, 
   }
   fs.mkdirSync(folder, { recursive: true });
 
-  const uniqueId = crypto.randomBytes(6).toString("hex");
-  const rawBaseName = filename ? path.basename(String(filename), path.extname(String(filename))).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40) : "";
-  const name = `${rawBaseName || "media"}-${Date.now()}-${uniqueId}${processed.ext}`;
   const target = path.join(folder, name);
   fs.writeFileSync(target, cleanBuffer);
   const relative = `${relativeBase}/${name}`;
