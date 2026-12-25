@@ -61,13 +61,27 @@
         if (key.toLowerCase() === "authorization") delete headers[key];
       });
     } else if (auth) headers.authorization = `Bearer ${auth}`;
-    const response = await fetch(`${base}${path}`, {
-      ...options,
-      headers,
-      credentials: "same-origin",
-      cache: "no-store",
-      body: options?.body && typeof options.body !== "string" ? JSON.stringify(options.body) : options?.body
-    });
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timeoutMs = Math.max(1000, Number(options?.timeoutMs || 15000));
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    let response;
+    try {
+      response = await fetch(`${base}${path}`, {
+        ...options,
+        headers,
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: options?.signal || controller?.signal,
+        body: options?.body && typeof options.body !== "string" ? JSON.stringify(options.body) : options?.body
+      });
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        throw new Error("Request timed out. Please check your connection and try again.");
+      }
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       if (response.status === 401 && (auth || cookieAuth) && !path.startsWith("/auth/password/login") && !path.startsWith("/auth/otp/")) {

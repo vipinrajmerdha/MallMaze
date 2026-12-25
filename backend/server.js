@@ -5,6 +5,7 @@ const http = require("http");
 const net = require("net");
 const path = require("path");
 const tls = require("tls");
+const zlib = require("zlib");
 const { URL } = require("url");
 const { smartSearchClassify, storeAnalytics } = require("./marketplace");
 const { markOrderPaid } = require("./payments");
@@ -36,6 +37,7 @@ const { log } = require("./src/observability/logger");
 const { captureException } = require("./src/observability/sentry");
 const { emitOrderEvent, subscribeUserOrders } = require("./src/realtime/events");
 const { checkPublicApiLimit } = require("./src/cache/rate-limit");
+const { parseOrCreateTraceparent, recordLatency, getLatencySnapshot } = require("./src/observability/tracing");
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -853,6 +855,26 @@ function resolveCorsOrigin(reqOrigin, reqHost = "") {
 }
 
 function send(res, status, body, headers = {}) {
+  const jsonBuf = Buffer.from(JSON.stringify(body), "utf8");
+  const acceptEnc = String(res._acceptEncoding || "").toLowerCase();
+  let outBuf = jsonBuf;
+  let contentEncoding = "";
+  if (jsonBuf.length >= 1024 && !headers["content-encoding"]) {
+    try {
+      if (acceptEnc.includes("br") && typeof zlib.brotliCompressSync === "function") {
+        outBuf = zlib.brotliCompressSync(jsonBuf, {
+          params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 }
+        });
+        contentEncoding = "br";
+      } else if (acceptEnc.includes("gzip")) {
+        outBuf = zlib.gzipSync(jsonBuf);
+        contentEncoding = "gzip";
+      }
+    } catch {
+      outBuf = jsonBuf;
+      contentEncoding = "";
+    }
+  }
   const responseHeaders = {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
@@ -862,8 +884,10 @@ function send(res, status, body, headers = {}) {
     "referrer-policy": "strict-origin-when-cross-origin",
     "access-control-allow-origin": resolveCorsOrigin(res._reqOrigin, res._reqHost),
     "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
-    "access-control-allow-headers": "content-type,authorization,x-razorpay-signature",
-    "vary": "Origin",
+    "access-control-allow-headers": "content-type,authorization,x-razorpay-signature,idempotency-key,x-request-id,traceparent",
+    "vary": "Origin, Accept-Encoding",
+    "content-length": String(outBuf.length),
+    ...(contentEncoding ? { "content-encoding": contentEncoding } : {}),
     ...headers
   };
   if (env.isProduction) responseHeaders["strict-transport-security"] = "max-age=31536000";
@@ -871,7 +895,7 @@ function send(res, status, body, headers = {}) {
     responseHeaders["set-cookie"] = clearAuthCookieHeader();
   }
   res.writeHead(status, responseHeaders);
-  res.end(JSON.stringify(body));
+  res.end(outBuf);
 }
 
 const AUTH_COOKIE_NAME = "__Host-mm_session";
@@ -3051,6 +3075,7 @@ const routes = {
         heap_used: Math.round(mem.heapUsed / 1048576),
         heap_total: Math.round(mem.heapTotal / 1048576)
       },
+      latency: getLatencySnapshot(),
       cache: cacheStatus(),
       jobs: defaultQueue.getStats(),
       database_mode: usePostgres() ? "postgresql" : "local-json"
@@ -3146,10 +3171,32 @@ const routes = {
   },
   "GET /api/version": async (_req, res) => send(res, 200, { ok: true, service: "mallmaze-api", version: "2.1.0", branch: "master", time: new Date().toISOString() }),
   "GET /api/catalog": async (_req, res, parsed) => {
-    send(res, 200, await catalogResponse({
+    const full = await catalogResponse({
       city: parsed.searchParams.get("city") || "",
       verifiedOnly: parsed.searchParams.get("all") !== "1"
-    }));
+    });
+    const rawLimit = parsed.searchParams.get("limit");
+    const rawPage = parsed.searchParams.get("page");
+    if (!rawLimit && !rawPage) {
+      return send(res, 200, full);
+    }
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(rawLimit || 20))));
+    const page = Math.max(1, Math.floor(Number(rawPage || 1)));
+    const allProducts = Array.isArray(full.products) ? full.products : [];
+    const total = allProducts.length;
+    const offset = (page - 1) * limit;
+    const pagedProducts = allProducts.slice(offset, offset + limit);
+    send(res, 200, {
+      ...full,
+      products: pagedProducts,
+      pagination: {
+        page,
+        limit,
+        total,
+        total_pages: Math.max(1, Math.ceil(total / limit)),
+        has_more: offset + pagedProducts.length < total
+      }
+    });
   },
   "GET /api/location/cities": async (_req, res) => {
     const catalog = await catalogResponse({ verifiedOnly: false });
@@ -6570,11 +6617,21 @@ const routes = {
 };
 
 const server = http.createServer(async (req, res) => {
+  const reqStarted = process.hrtime.bigint();
   const reqId = String(req.headers["x-request-id"] || "").trim() || crypto.randomUUID();
+  const trace = parseOrCreateTraceparent(req.headers.traceparent);
   res.setHeader("X-Request-Id", reqId);
+  res.setHeader("traceparent", trace.traceparent);
+  res._acceptEncoding = String(req.headers["accept-encoding"] || "");
   res._reqOrigin = req.headers.origin || "";
   res._reqHost = req.headers.host || "";
   res._authCookiePresent = Boolean(readAuthCookie(req));
+  res.on("finish", () => {
+    if (req.url && req.url.startsWith("/api/")) {
+      const ms = Number(process.hrtime.bigint() - reqStarted) / 1e6;
+      recordLatency(ms, res.statusCode);
+    }
+  });
   try {
     if (req.method === "OPTIONS") return send(res, 204, {});
     if (env.isProduction

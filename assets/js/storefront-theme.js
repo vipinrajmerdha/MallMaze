@@ -201,7 +201,7 @@
     return `
       <button type="button" class="sb-product-card" data-sb-product-id="${esc(id)}" ${opts.preview ? "tabindex='-1'" : ""}>
         <div class="sb-product-media">
-          ${img ? `<img src="${esc(img)}" alt="${esc(name)}" loading="lazy" />` : `<span class="sb-product-placeholder-label">${esc(name.slice(0, 12))}</span>`}
+          ${img ? `<img src="${esc(img)}" alt="${esc(name)}" loading="lazy" decoding="async" />` : `<span class="sb-product-placeholder-label">${esc(name.slice(0, 12))}</span>`}
           ${outOfStock && !opts.preview ? `<span class="sb-product-oos">Out of stock</span>` : ""}
         </div>
         <p class="sb-product-name">${esc(name)}</p>

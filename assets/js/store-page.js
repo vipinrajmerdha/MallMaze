@@ -326,13 +326,15 @@
       window.MM_QR.draw(qrCanvas, url, 240);
     }
 
+    let searchDebounceTimer = null;
     const syncSearch = (val) => {
       state.searchQuery = val;
       const d = document.getElementById("sb-search-desktop");
       const m = document.getElementById("sb-search-mobile");
       if (d && d.value !== val) d.value = val;
       if (m && m.value !== val) m.value = val;
-      renderProductsSection();
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = setTimeout(() => renderProductsSection(), 180);
     };
     document.getElementById("sb-search-desktop")?.addEventListener("input", (e) => syncSearch(e.target.value));
     document.getElementById("sb-search-mobile")?.addEventListener("input", (e) => syncSearch(e.target.value));

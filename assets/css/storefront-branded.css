@@ -1,3 +1,19 @@
+@view-transition {
+  navigation: auto;
+}
+
+@keyframes sb-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.sb-skeleton {
+  background: linear-gradient(90deg, #f3f4f6 25%, #e5e7eb 50%, #f3f4f6 75%);
+  background-size: 200% 100%;
+  animation: sb-shimmer 1.3s ease-in-out infinite;
+  border-radius: var(--store-card-radius);
+}
+
 /* Branded Dedicated Store Page (matches mallmaze-design-reference.pdf pages 1-2) */
 @import url('https://fonts.googleapis.com/css2?family=Lora:wght@600;700&family=Nunito:wght@500;600;700;800&family=Poppins:wght@400;500;600;700;800&display=swap');
 
