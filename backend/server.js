@@ -27,6 +27,10 @@ const {
 } = require("./razorpay-route");
 const { saveUpload, uploadStaticTarget, parseDataUrl } = require("./uploads");
 const { defaultImageService } = require("./image-service");
+const { cacheStatus } = require("./src/cache/redis");
+const { getR2Config } = require("./src/storage/r2");
+const { getMsg91Config } = require("./src/messaging/msg91");
+const { defaultQueue } = require("./src/jobs/queue");
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -2888,6 +2892,41 @@ const routes = {
     });
   },
 
+  "GET /api/ready": async (_req, res) => {
+    const started = Date.now();
+    let dbOk = true;
+    let dbLatencyMs = 0;
+    let dbMode = "local-json";
+    if (usePostgres()) {
+      dbMode = "postgresql";
+      const t0 = Date.now();
+      try {
+        const pool = await getPgPool();
+        await pool.query("SELECT 1");
+        dbLatencyMs = Date.now() - t0;
+      } catch {
+        dbOk = false;
+        dbLatencyMs = Date.now() - t0;
+      }
+    }
+    const r2 = getR2Config();
+    const msg91 = getMsg91Config();
+    const status = dbOk ? 200 : 503;
+    send(res, status, {
+      ok: dbOk,
+      service: "mallmaze-api",
+      uptime_seconds: Math.round(process.uptime()),
+      check_ms: Date.now() - started,
+      components: {
+        database: { ok: dbOk, mode: dbMode, latency_ms: dbLatencyMs },
+        cache: cacheStatus(),
+        object_storage: { provider: r2.enabled ? "cloudflare-r2" : "local-disk", enabled: r2.enabled },
+        sms_msg91: { configured: msg91.enabled },
+        jobs: defaultQueue.getStats(),
+        static_serving: String(process.env.DISABLE_STATIC || "").toLowerCase() !== "true"
+      }
+    });
+  },
   "GET /api/health": async (_req, res) => {
     let dbStatus = "local-json";
     if (usePostgres()) {
