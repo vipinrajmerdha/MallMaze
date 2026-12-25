@@ -14,6 +14,7 @@ const { log } = require("../observability/logger");
 const MAX_LOCAL_KEYS = 5000;
 const localCache = new Map();
 const localRate = new Map();
+const cacheMetrics = { hits: 0, misses: 0, sets: 0 };
 
 function redisRestConfig() {
   const url = String(process.env.UPSTASH_REDIS_REST_URL || "").trim().replace(/\/+$/, "");
@@ -75,17 +76,27 @@ async function cacheGet(key) {
   if (redisRestConfig().enabled) {
     try {
       const raw = await upstashCommand(["GET", k]);
-      return raw == null ? null : JSON.parse(raw);
+      if (raw == null) {
+        cacheMetrics.misses += 1;
+        return null;
+      }
+      cacheMetrics.hits += 1;
+      return JSON.parse(raw);
     } catch (err) {
       log("warn", "redis_get_fallback", { key: k, message: err.message });
     }
   }
   const hit = localCache.get(k);
-  if (!hit) return null;
-  if (hit.expiresAt <= Date.now()) {
-    localCache.delete(k);
+  if (!hit) {
+    cacheMetrics.misses += 1;
     return null;
   }
+  if (hit.expiresAt <= Date.now()) {
+    localCache.delete(k);
+    cacheMetrics.misses += 1;
+    return null;
+  }
+  cacheMetrics.hits += 1;
   return hit.value;
 }
 
@@ -93,6 +104,7 @@ async function cacheSet(key, value, ttlSeconds = 30) {
   const k = String(key || "");
   const ttl = Math.max(1, Math.floor(Number(ttlSeconds || 30)));
   if (!k) return false;
+  cacheMetrics.sets += 1;
   if (redisRestConfig().enabled) {
     try {
       await upstashCommand(["SET", k, JSON.stringify(value), "EX", String(ttl)]);
@@ -164,13 +176,19 @@ async function checkRateLimit(bucketKey, limit = 60, windowSeconds = 60) {
 function cacheStatus() {
   return {
     backend: redisRestConfig().enabled ? "upstash-redis" : "in-memory-fallback",
-    local_keys: localCache.size
+    local_keys: localCache.size,
+    hits: cacheMetrics.hits,
+    misses: cacheMetrics.misses,
+    sets: cacheMetrics.sets
   };
 }
 
 function resetLocalState() {
   localCache.clear();
   localRate.clear();
+  cacheMetrics.hits = 0;
+  cacheMetrics.misses = 0;
+  cacheMetrics.sets = 0;
 }
 
 module.exports = { cacheGet, cacheSet, cacheDel, checkRateLimit, cacheStatus, resetLocalState, redisRestConfig };

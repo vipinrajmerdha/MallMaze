@@ -33,6 +33,7 @@ const { getR2Config } = require("./src/storage/r2");
 const { getMsg91Config, sendMsg91Otp } = require("./src/messaging/msg91");
 const { defaultQueue } = require("./src/jobs/queue");
 const { log } = require("./src/observability/logger");
+const { captureException } = require("./src/observability/sentry");
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -435,18 +436,32 @@ function orderTotals(order) {
   };
 }
 
+async function pruneProjectionTable(client, tableName, rows) {
+  const ids = (rows || []).map((r) => String(r?.id || "")).filter(Boolean);
+  if (!ids.length) {
+    await client.query(`delete from ${tableName}`);
+    return;
+  }
+  await client.query(`delete from ${tableName} where not (id = any($1::text[]))`, [ids]);
+}
+
 async function syncPgProjection(pool, db) {
   const data = normalizeDb(db);
   const client = await pool.connect();
   const raw = (value) => JSON.stringify(value || {});
   try {
     await client.query("begin");
-    await client.query("truncate mm_sessions, mm_otp_challenges, mm_feedback, mm_support_tickets, mm_delivery_jobs, mm_stock_events, mm_scan_receipts, mm_orders, mm_products, mm_stores, mm_users");
 
     for (const user of data.users) {
       await client.query(
         `insert into mm_users (id, name, email, phone, role, created_at, raw_data)
-         values ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+         values ($1, $2, $3, $4, $5, $6, $7::jsonb)
+         on conflict (id) do update set
+           name = excluded.name,
+           email = excluded.email,
+           phone = excluded.phone,
+           role = excluded.role,
+           raw_data = excluded.raw_data`,
         [user.id, user.name || "", user.email || "", user.phone || "", user.role || "user", toPgTime(user.created_at), raw(user)]
       );
     }
@@ -454,7 +469,16 @@ async function syncPgProjection(pool, db) {
     for (const store of data.stores) {
       await client.query(
         `insert into mm_stores (id, name, category, owner_name, phone, address, verification_status, created_at, updated_at, raw_data)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)`,
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
+         on conflict (id) do update set
+           name = excluded.name,
+           category = excluded.category,
+           owner_name = excluded.owner_name,
+           phone = excluded.phone,
+           address = excluded.address,
+           verification_status = excluded.verification_status,
+           updated_at = excluded.updated_at,
+           raw_data = excluded.raw_data`,
         [
           store.id,
           store.name || "Store",
@@ -473,7 +497,16 @@ async function syncPgProjection(pool, db) {
     for (const product of data.products) {
       await client.query(
         `insert into mm_products (id, store_id, name, category, price_paise, stock_qty, is_active, created_at, updated_at, raw_data)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)`,
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
+         on conflict (id) do update set
+           store_id = excluded.store_id,
+           name = excluded.name,
+           category = excluded.category,
+           price_paise = excluded.price_paise,
+           stock_qty = excluded.stock_qty,
+           is_active = excluded.is_active,
+           updated_at = excluded.updated_at,
+           raw_data = excluded.raw_data`,
         [
           product.id,
           product.store_id || product.storeId || "",
@@ -493,7 +526,20 @@ async function syncPgProjection(pool, db) {
       const totals = orderTotals(order);
       await client.query(
         `insert into mm_orders (id, customer_id, status, payment_status, razorpay_order_id, razorpay_payment_id, subtotal_paise, platform_fee_paise, delivery_fee_paise, tax_paise, total_paise, created_at, paid_at, raw_data)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb)`,
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb)
+         on conflict (id) do update set
+           customer_id = excluded.customer_id,
+           status = excluded.status,
+           payment_status = excluded.payment_status,
+           razorpay_order_id = excluded.razorpay_order_id,
+           razorpay_payment_id = excluded.razorpay_payment_id,
+           subtotal_paise = excluded.subtotal_paise,
+           platform_fee_paise = excluded.platform_fee_paise,
+           delivery_fee_paise = excluded.delivery_fee_paise,
+           tax_paise = excluded.tax_paise,
+           total_paise = excluded.total_paise,
+           paid_at = excluded.paid_at,
+           raw_data = excluded.raw_data`,
         [
           order.id,
           order.customer_id || "",
@@ -516,7 +562,18 @@ async function syncPgProjection(pool, db) {
     for (const receipt of data.scan_receipts) {
       await client.query(
         `insert into mm_scan_receipts (id, user_id, store_id, token, payment_session_id, payment_status, status, total_paise, created_at, verified_at, verified_by, raw_data)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)`,
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
+         on conflict (id) do update set
+           user_id = excluded.user_id,
+           store_id = excluded.store_id,
+           token = excluded.token,
+           payment_session_id = excluded.payment_session_id,
+           payment_status = excluded.payment_status,
+           status = excluded.status,
+           total_paise = excluded.total_paise,
+           verified_at = excluded.verified_at,
+           verified_by = excluded.verified_by,
+           raw_data = excluded.raw_data`,
         [
           receipt.id,
           receipt.user_id || "",
@@ -537,7 +594,15 @@ async function syncPgProjection(pool, db) {
     for (const event of data.stock_events) {
       await client.query(
         `insert into mm_stock_events (id, store_id, product_id, event_type, qty_delta, stock_after, reason, created_at, raw_data)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)`,
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
+         on conflict (id) do update set
+           store_id = excluded.store_id,
+           product_id = excluded.product_id,
+           event_type = excluded.event_type,
+           qty_delta = excluded.qty_delta,
+           stock_after = excluded.stock_after,
+           reason = excluded.reason,
+           raw_data = excluded.raw_data`,
         [
           event.id,
           event.store_id || "",
@@ -555,7 +620,16 @@ async function syncPgProjection(pool, db) {
     for (const job of data.delivery_jobs) {
       await client.query(
         `insert into mm_delivery_jobs (id, order_id, provider, lane, status, estimated_minutes, provider_tracking_id, created_at, updated_at, raw_data)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)`,
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
+         on conflict (id) do update set
+           order_id = excluded.order_id,
+           provider = excluded.provider,
+           lane = excluded.lane,
+           status = excluded.status,
+           estimated_minutes = excluded.estimated_minutes,
+           provider_tracking_id = excluded.provider_tracking_id,
+           updated_at = excluded.updated_at,
+           raw_data = excluded.raw_data`,
         [
           job.id,
           job.order_id || "",
@@ -574,7 +648,16 @@ async function syncPgProjection(pool, db) {
     for (const ticket of data.support_tickets) {
       await client.query(
         `insert into mm_support_tickets (id, user_id, order_id, type, refund_percent, message, status, created_at, updated_at, raw_data)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)`,
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
+         on conflict (id) do update set
+           user_id = excluded.user_id,
+           order_id = excluded.order_id,
+           type = excluded.type,
+           refund_percent = excluded.refund_percent,
+           message = excluded.message,
+           status = excluded.status,
+           updated_at = excluded.updated_at,
+           raw_data = excluded.raw_data`,
         [
           ticket.id,
           ticket.user_id || "",
@@ -593,7 +676,14 @@ async function syncPgProjection(pool, db) {
     for (const item of data.feedback) {
       await client.query(
         `insert into mm_feedback (id, user_id, email, topic, message, status, created_at, raw_data)
-         values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)`,
+         values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+         on conflict (id) do update set
+           user_id = excluded.user_id,
+           email = excluded.email,
+           topic = excluded.topic,
+           message = excluded.message,
+           status = excluded.status,
+           raw_data = excluded.raw_data`,
         [
           item.id,
           item.user_id || "",
@@ -610,7 +700,14 @@ async function syncPgProjection(pool, db) {
     for (const challenge of data.otp_challenges) {
       await client.query(
         `insert into mm_otp_challenges (id, channel, value, attempts, consumed, expires_at, created_at, raw_data)
-         values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)`,
+         values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+         on conflict (id) do update set
+           channel = excluded.channel,
+           value = excluded.value,
+           attempts = excluded.attempts,
+           consumed = excluded.consumed,
+           expires_at = excluded.expires_at,
+           raw_data = excluded.raw_data`,
         [
           challenge.id,
           challenge.channel || "",
@@ -627,7 +724,15 @@ async function syncPgProjection(pool, db) {
     for (const sess of data.sessions) {
       await client.query(
         `insert into mm_sessions (id, user_id, role, channel, revoked_at, expires_at, created_at, last_seen_at, raw_data)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)`,
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
+         on conflict (id) do update set
+           user_id = excluded.user_id,
+           role = excluded.role,
+           channel = excluded.channel,
+           revoked_at = excluded.revoked_at,
+           expires_at = excluded.expires_at,
+           last_seen_at = excluded.last_seen_at,
+           raw_data = excluded.raw_data`,
         [
           sess.id,
           sess.user_id || "",
@@ -641,6 +746,19 @@ async function syncPgProjection(pool, db) {
         ]
       );
     }
+
+    // Prune deleted records in child-before-parent order without TRUNCATE locks
+    await pruneProjectionTable(client, "mm_sessions", data.sessions);
+    await pruneProjectionTable(client, "mm_otp_challenges", data.otp_challenges);
+    await pruneProjectionTable(client, "mm_feedback", data.feedback);
+    await pruneProjectionTable(client, "mm_support_tickets", data.support_tickets);
+    await pruneProjectionTable(client, "mm_delivery_jobs", data.delivery_jobs);
+    await pruneProjectionTable(client, "mm_stock_events", data.stock_events);
+    await pruneProjectionTable(client, "mm_scan_receipts", data.scan_receipts);
+    await pruneProjectionTable(client, "mm_orders", data.orders);
+    await pruneProjectionTable(client, "mm_products", data.products);
+    await pruneProjectionTable(client, "mm_stores", data.stores);
+    await pruneProjectionTable(client, "mm_users", data.users);
 
     await client.query("commit");
   } catch (error) {
@@ -2916,6 +3034,22 @@ const routes = {
     });
   },
 
+  "GET /api/metrics": async (_req, res) => {
+    const mem = process.memoryUsage();
+    send(res, 200, {
+      ok: true,
+      service: "mallmaze-api",
+      uptime_seconds: Math.round(process.uptime()),
+      memory_mb: {
+        rss: Math.round(mem.rss / 1048576),
+        heap_used: Math.round(mem.heapUsed / 1048576),
+        heap_total: Math.round(mem.heapTotal / 1048576)
+      },
+      cache: cacheStatus(),
+      jobs: defaultQueue.getStats(),
+      database_mode: usePostgres() ? "postgresql" : "local-json"
+    });
+  },
   "GET /api/ready": async (_req, res) => {
     const started = Date.now();
     let dbOk = true;
@@ -6368,7 +6502,9 @@ const server = http.createServer(async (req, res) => {
     if (!route) return send(res, 404, { error: "Not found" });
     await route(req, res, parsed);
   } catch (error) {
-    send(res, 500, { error: error.message || "Server error" });
+    log("error", "http_unhandled_error", { method: req.method, url: req.url, message: error.message });
+    captureException(error, { method: req.method, url: req.url }).catch(() => {});
+    send(res, error.status || 500, { error: error.message || "Server error" });
   }
 });
 
