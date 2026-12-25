@@ -34,6 +34,7 @@ const { getMsg91Config, sendMsg91Otp } = require("./src/messaging/msg91");
 const { defaultQueue } = require("./src/jobs/queue");
 const { log } = require("./src/observability/logger");
 const { captureException } = require("./src/observability/sentry");
+const { emitOrderEvent, subscribeUserOrders } = require("./src/realtime/events");
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -4823,6 +4824,11 @@ const routes = {
         const result = markOrderPaid(order, db, body.razorpay_payment_id);
         await writeDb(db);
         await invalidateCatalogCache();
+        emitOrderEvent(order.customer_id, {
+          order_id: result.order?.id,
+          status: result.order?.status || "paid",
+          payment_status: result.order?.payment_status || "paid"
+        });
         defaultQueue.enqueue("order_paid_audit", async () => {
           log("info", "order_paid_verified", { order_id: result.order?.id, payment_id: body.razorpay_payment_id });
         });
@@ -4877,6 +4883,11 @@ const routes = {
           });
         }
         await writeDb(db);
+        emitOrderEvent(order.customer_id, {
+          order_id: order.id,
+          status: order.status,
+          shipment_status: order.shiprocket?.status || ""
+        });
       }
     } else if (eventName.startsWith("product.route.")) {
       const product = event.payload?.merchant_product?.entity || {};
@@ -4891,9 +4902,46 @@ const routes = {
           return send(res, 502, { error: "Could not refresh the Route account status. The webhook can be retried." });
         }
         await writeDb(db);
+        emitOrderEvent(order.customer_id, {
+          order_id: order.id,
+          status: order.status,
+          shipment_status: order.shiprocket?.status || ""
+        });
       }
     }
     send(res, 200, { ok: true });
+  },
+  "GET /api/orders/stream": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const uid = String(gate.user.sub || gate.user.id || "");
+    res.writeHead(200, {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-cache, no-transform",
+      connection: "keep-alive",
+      "x-accel-buffering": "no"
+    });
+    res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, user_id: uid })}\n\n`);
+    const unsubscribe = subscribeUserOrders(uid, (payload) => {
+      try {
+        res.write(`event: ${payload.type || "order_updated"}\ndata: ${JSON.stringify(payload)}\n\n`);
+      } catch {
+        // stream closed
+      }
+    });
+    const heartbeat = setInterval(() => {
+      try {
+        res.write(": keepalive\n\n");
+      } catch {
+        clearInterval(heartbeat);
+      }
+    }, 20_000);
+    heartbeat.unref?.();
+    req.on("close", () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+    });
   },
   "GET /api/orders": async (req, res) => {
     const db = await readDb();
@@ -6151,6 +6199,11 @@ const routes = {
         order.shiprocket = shipment;
         order.status = "preparing";
         await writeDb(db);
+        emitOrderEvent(order.customer_id, {
+          order_id: order.id,
+          status: order.status,
+          shipment_status: order.shiprocket?.status || ""
+        });
       }
 
       if (!shipment.awb_code) {
@@ -6166,6 +6219,11 @@ const routes = {
         shipment.awb_assigned_at = new Date().toISOString();
         shipment.status = "awb_assigned";
         await writeDb(db);
+        emitOrderEvent(order.customer_id, {
+          order_id: order.id,
+          status: order.status,
+          shipment_status: order.shiprocket?.status || ""
+        });
       }
 
       if (!shipment.pickup_requested_at) {
@@ -6174,6 +6232,11 @@ const routes = {
         shipment.pickup_status_code = pickup.pickup_status;
         shipment.status = "pickup_requested";
         await writeDb(db);
+        emitOrderEvent(order.customer_id, {
+          order_id: order.id,
+          status: order.status,
+          shipment_status: order.shiprocket?.status || ""
+        });
       }
 
       if (!shipment.sandbox && !shipment.manifest_url) {
@@ -6181,6 +6244,11 @@ const routes = {
         shipment.manifest_url = manifest.manifest_url;
         shipment.manifest_generated_at = new Date().toISOString();
         await writeDb(db);
+        emitOrderEvent(order.customer_id, {
+          order_id: order.id,
+          status: order.status,
+          shipment_status: order.shiprocket?.status || ""
+        });
       }
 
       if (!shipment.sandbox && !shipment.label_pdf_url) {
@@ -6188,6 +6256,11 @@ const routes = {
         shipment.label_pdf_url = label.label_url;
         shipment.label_generated_at = new Date().toISOString();
         await writeDb(db);
+        emitOrderEvent(order.customer_id, {
+          order_id: order.id,
+          status: order.status,
+          shipment_status: order.shiprocket?.status || ""
+        });
       }
 
       shipment.assigned = true;
@@ -6463,6 +6536,11 @@ const routes = {
           order.status = "preparing";
         }
         await writeDb(db);
+        emitOrderEvent(order.customer_id, {
+          order_id: order.id,
+          status: order.status,
+          shipment_status: order.shiprocket?.status || ""
+        });
       }
       send(res, 200, { ok: true, received: true });
     } catch (err) {
@@ -6472,6 +6550,8 @@ const routes = {
 };
 
 const server = http.createServer(async (req, res) => {
+  const reqId = String(req.headers["x-request-id"] || "").trim() || crypto.randomUUID();
+  res.setHeader("X-Request-Id", reqId);
   res._reqOrigin = req.headers.origin || "";
   res._reqHost = req.headers.host || "";
   res._authCookiePresent = Boolean(readAuthCookie(req));

@@ -12,6 +12,33 @@ function tokenize(text) {
     .filter(Boolean);
 }
 
+function editDistanceAtMost(a, b, maxDist = 2) {
+  if (a === b) return 0;
+  const la = a.length;
+  const lb = b.length;
+  if (Math.abs(la - lb) > maxDist) return maxDist + 1;
+  let prev = Array.from({ length: lb + 1 }, (_, j) => j);
+  for (let i = 1; i <= la; i++) {
+    const curr = [i];
+    let rowMin = curr[0];
+    for (let j = 1; j <= lb; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      const val = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      curr.push(val);
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return maxDist + 1;
+    prev = curr;
+  }
+  return prev[lb];
+}
+
+function fuzzyMatchToken(queryToken, hayTokens) {
+  if (!queryToken || queryToken.length < 3) return false;
+  const maxDist = queryToken.length >= 6 ? 2 : 1;
+  return hayTokens.some((ht) => ht.startsWith(queryToken) || editDistanceAtMost(queryToken, ht, maxDist) <= maxDist);
+}
+
 function parseSearchIntent(query) {
   const tokens = tokenize(query);
   const intent = { raw: String(query || "").trim(), tokens, color: "", size: "", fit: "", category: "" };
@@ -43,12 +70,17 @@ function productAttrs(product) {
 
 function matchScore(product, intent) {
   const hay = `${product.name} ${product.category} ${product.store_name || product.storeName || ""}`.toLowerCase();
+  const hayTokens = tokenize(hay);
   const attrs = productAttrs(product);
   let score = 0;
   const reasons = [];
 
   for (const t of intent.tokens) {
-    if (hay.includes(t)) score += 12;
+    if (hay.includes(t)) {
+      score += 12;
+    } else if (fuzzyMatchToken(t, hayTokens)) {
+      score += 8;
+    }
   }
 
   if (intent.color) {
