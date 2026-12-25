@@ -35,6 +35,7 @@ const { defaultQueue } = require("./src/jobs/queue");
 const { log } = require("./src/observability/logger");
 const { captureException } = require("./src/observability/sentry");
 const { emitOrderEvent, subscribeUserOrders } = require("./src/realtime/events");
+const { checkPublicApiLimit } = require("./src/cache/rate-limit");
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -6599,6 +6600,14 @@ const server = http.createServer(async (req, res) => {
     const key = `${req.method} ${parsed.pathname}`;
     const route = routes[key];
     if (!route) return send(res, 404, { error: "Not found" });
+    const rl = await checkPublicApiLimit(parsed.pathname, clientIp(req));
+    for (const [hk, hv] of Object.entries(rl.headers || {})) {
+      res.setHeader(hk, hv);
+    }
+    if (!rl.allowed) {
+      res.setHeader("Retry-After", String(rl.retryAfter || 60));
+      return send(res, 429, { error: "Too many requests. Please slow down and try again." });
+    }
     await route(req, res, parsed);
   } catch (error) {
     log("error", "http_unhandled_error", { method: req.method, url: req.url, message: error.message });

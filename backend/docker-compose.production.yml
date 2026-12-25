@@ -1,0 +1,60 @@
+# Production-mirror local stack for load testing & staging verification.
+# Usage:
+#   docker compose -f backend/docker-compose.production.yml up --build
+#   k6 run -e BASE_URL=http://localhost:4000 tests/load/k6-mallmaze.js
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mallmaze
+      POSTGRES_USER: mallmaze
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mallmaze_local_dev}
+    ports:
+      - "5432:5432"
+    volumes:
+      - mm_pgdata:/var/lib/postgresql/data
+      - ./src/db/schema-production.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mallmaze -d mallmaze"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DISABLE_STATIC: "true"
+      DATABASE_URL: postgres://mallmaze:${POSTGRES_PASSWORD:-mallmaze_local_dev}@postgres:5432/mallmaze
+      PGSSLMODE: disable
+      PG_POOL_MAX: 20
+      OTP_DEV_MODE: "false"
+      ALLOW_DEMO_LOGIN: "false"
+    ports:
+      - "4000:4000"
+
+volumes:
+  mm_pgdata:
