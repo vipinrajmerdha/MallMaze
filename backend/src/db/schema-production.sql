@@ -180,9 +180,9 @@ CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS order_items (
   id bigserial PRIMARY KEY,
-  order_id text NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-  product_id text REFERENCES products(id),
-  store_id text NOT NULL REFERENCES stores(id),
+  order_id text NOT NULL,
+  product_id text,
+  store_id text NOT NULL,
   name text NOT NULL,
   qty integer NOT NULL CHECK (qty > 0),
   unit_amount_paise integer NOT NULL CHECK (unit_amount_paise >= 0),
@@ -203,9 +203,9 @@ CREATE INDEX IF NOT EXISTS idx_order_items_store ON order_items(store_id);
 -- 6. Reservations & Immutable Stock Ledger
 CREATE TABLE IF NOT EXISTS reservations (
   id text PRIMARY KEY,
-  customer_id text NOT NULL REFERENCES users(id),
-  store_id text NOT NULL REFERENCES stores(id),
-  product_id text NOT NULL REFERENCES products(id),
+  customer_id text NOT NULL,
+  store_id text NOT NULL,
+  product_id text NOT NULL,
   qty integer NOT NULL CHECK (qty > 0),
   total_paise integer NOT NULL CHECK (total_paise >= 0),
   token_paise integer NOT NULL CHECK (token_paise >= 0),
