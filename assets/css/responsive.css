@@ -1,0 +1,215 @@
+/* Shared responsive safeguards for MallMaze's independent HTML entry points.
+   Desktop rules are intentionally left untouched. */
+
+html {
+  width: 100%;
+  min-width: 320px;
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  min-width: 320px;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+img,
+video,
+canvas,
+svg {
+  max-width: 100%;
+}
+
+:where(main, section, article, aside, header, footer, form, fieldset, .container, .mm-page, .app-container, .main-wrapper, .workspace-content) {
+  min-width: 0;
+}
+
+@media (max-width: 1024px) {
+  :where(.as-ops-grid, .dp-stat-grid, .as-stat-grid, .admin-stores-page .as-stat-grid, .connect-pos-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  :where(.as-workspace, .dp-workspace, .connect-hero, .connect-command-grid, .connect-inventory-layout, .connect-risk-layout, .connect-footer-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :where(.main-wrapper, .content, .workspace-content) {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 767px) {
+  body {
+    min-width: 320px;
+  }
+
+  :where(main, .mm-page, .deals-page, .storefront-page) {
+    max-width: 100%;
+  }
+
+  :where(.mm-page-head, .page-head, .top-header, .section-heading, .page-heading) {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  :where(.mm-page-head, .page-head, .page-heading) > :where(a, button) {
+    max-width: 100%;
+  }
+
+  :where(.mm-page-title, .page-title, main h1) {
+    overflow-wrap: anywhere;
+  }
+
+  :where(input, select, textarea, button) {
+    max-width: 100%;
+  }
+
+  /* Keep controls readable and prevent mobile browsers from zooming on focus. */
+  :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+    font-size: max(16px, 1em);
+    min-height: 44px;
+  }
+
+  :where(button, a[href], [role="button"]) {
+    touch-action: manipulation;
+  }
+
+  :where(.mm-page, .deals-page, .main-wrapper, .workspace-content) {
+    overflow-wrap: anywhere;
+  }
+
+  /* Dense data remains fully available through a touch-scrollable table viewport. */
+  :where(main, .main-wrapper, .workspace-content, .orders-section, .section-content) table {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  :where(.table-container, .table-responsive, .orders-table-wrap, .report-card-container) {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  :where(.storefront-toolbar, .storefront-toolbar.deals-toolbar, .deals-filter-panel) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  :where(.connect-flow, .connect-metrics, .connect-risk-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  :where(.modal-backdrop) {
+    padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  }
+
+  :where(.modal-backdrop, .modal-overlay, [data-modal-backdrop]) {
+    align-items: safe center;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  :where(.modal-backdrop, .modal-overlay, [data-modal-backdrop]) :where(.modal, .modal-content, [role="dialog"]) {
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+@media (max-width: 480px) {
+  :where(.mm-page, .main-wrapper, .workspace-content) {
+    scroll-margin-top: 12px;
+  }
+
+  :where(.mm-page-head, .page-head, .page-heading) {
+    gap: 10px;
+  }
+
+  :where(.mm-page-head, .page-head, .page-heading) > :where(a, button) {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+
+  :where(.as-ops-grid, .dp-stat-grid, .as-stat-grid, .admin-stores-page .as-stat-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  :where(.storefront-toolbar, .storefront-toolbar.deals-toolbar, .deals-filter-panel) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :where(.connect-flow, .connect-metrics, .connect-risk-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :where(.mm-page, main) {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Home page product lanes are carousels. Keep each card the same size so a
+   long catalog cannot squeeze the first cards into narrow grid columns. */
+.mm-homepage #products-list.product-grid,
+.mm-homepage #top-deals-rail.product-grid,
+.mm-homepage #recommended-list.product-grid,
+.mm-homepage .home-product-rail {
+  display: flex !important;
+  flex-flow: row nowrap !important;
+  align-items: stretch;
+  gap: 14px !important;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  padding: 2px 2px 14px !important;
+  scroll-snap-type: inline mandatory;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mm-homepage :where(#products-list, #top-deals-rail, #recommended-list).product-grid > *,
+.mm-homepage .home-product-rail > * {
+  width: 224px !important;
+  min-width: 224px !important;
+  max-width: none !important;
+  flex: 0 0 224px !important;
+  scroll-snap-align: start;
+}
+
+.mm-homepage :where(#products-list, #top-deals-rail, #recommended-list) .mm-card-product,
+.mm-homepage .home-product-rail .mm-card-product {
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .mm-homepage #products-list.product-grid,
+  .mm-homepage #top-deals-rail.product-grid,
+  .mm-homepage #recommended-list.product-grid,
+  .mm-homepage .home-product-rail {
+    gap: 10px !important;
+  }
+  .mm-homepage :where(#products-list, #top-deals-rail, #recommended-list).product-grid > *,
+  .mm-homepage .home-product-rail > * {
+    width: min(46vw, 224px) !important;
+    min-width: min(46vw, 224px) !important;
+    flex-basis: min(46vw, 224px) !important;
+  }
+}
+
+@media (max-width: 380px) {
+  .mm-homepage #products-list.product-grid,
+  .mm-homepage #top-deals-rail.product-grid,
+  .mm-homepage #recommended-list.product-grid,
+  .mm-homepage .home-product-rail {
+    gap: 9px !important;
+  }
+  .mm-homepage :where(#products-list, #top-deals-rail, #recommended-list).product-grid > *,
+  .mm-homepage .home-product-rail > * {
+    width: min(56vw, 224px) !important;
+    min-width: min(56vw, 224px) !important;
+    flex-basis: min(56vw, 224px) !important;
+  }
+}
