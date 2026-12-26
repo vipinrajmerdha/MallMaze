@@ -160,6 +160,21 @@ CREATE TABLE IF NOT EXISTS orders (
   created_at timestamptz NOT NULL DEFAULT now(),
   paid_at timestamptz
 );
+-- Backfill columns when upgrading an existing Supabase orders table
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_id text;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'online_delivery';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'pending_payment';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status text NOT NULL DEFAULT 'pending';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS razorpay_order_id text;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS razorpay_payment_id text;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS subtotal_paise integer NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS platform_fee_paise integer NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_fee_paise integer NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS tax_paise integer NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS total_paise integer NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_json jsonb;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at timestamptz;
+
 CREATE INDEX IF NOT EXISTS idx_orders_customer_created ON orders(customer_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status, created_at DESC);
 
@@ -173,6 +188,15 @@ CREATE TABLE IF NOT EXISTS order_items (
   unit_amount_paise integer NOT NULL CHECK (unit_amount_paise >= 0),
   line_total_paise integer NOT NULL CHECK (line_total_paise >= 0)
 );
+-- Backfill columns when upgrading an existing Supabase order_items table
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS order_id text;
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS product_id text;
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS store_id text;
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT '';
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS qty integer NOT NULL DEFAULT 1;
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS unit_amount_paise integer NOT NULL DEFAULT 0;
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS line_total_paise integer NOT NULL DEFAULT 0;
+
 CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
 CREATE INDEX IF NOT EXISTS idx_order_items_store ON order_items(store_id);
 
@@ -190,6 +214,17 @@ CREATE TABLE IF NOT EXISTS reservations (
   created_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz NOT NULL
 );
+-- Backfill columns when upgrading an existing Supabase reservations table
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS customer_id text;
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS store_id text;
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS product_id text;
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS qty integer NOT NULL DEFAULT 1;
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS total_paise integer NOT NULL DEFAULT 0;
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS token_paise integer NOT NULL DEFAULT 0;
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS otp_code text NOT NULL DEFAULT '';
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'ready_for_pickup';
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS expires_at timestamptz;
+
 CREATE INDEX IF NOT EXISTS idx_reservations_customer ON reservations(customer_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_reservations_store_status ON reservations(store_id, status);
 
@@ -203,6 +238,14 @@ CREATE TABLE IF NOT EXISTS stock_events (
   reason text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+-- Backfill columns when upgrading an existing Supabase stock_events table
+ALTER TABLE stock_events ADD COLUMN IF NOT EXISTS store_id text;
+ALTER TABLE stock_events ADD COLUMN IF NOT EXISTS product_id text;
+ALTER TABLE stock_events ADD COLUMN IF NOT EXISTS event_type text NOT NULL DEFAULT 'adjustment';
+ALTER TABLE stock_events ADD COLUMN IF NOT EXISTS qty_delta integer NOT NULL DEFAULT 0;
+ALTER TABLE stock_events ADD COLUMN IF NOT EXISTS stock_after integer NOT NULL DEFAULT 0;
+ALTER TABLE stock_events ADD COLUMN IF NOT EXISTS reason text;
+
 CREATE INDEX IF NOT EXISTS idx_stock_events_product_time ON stock_events(product_id, created_at DESC);
 
 -- 7. Security & Financial Audit Log (append-only)
