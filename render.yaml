@@ -64,14 +64,12 @@ services:
         sync: false
       - key: DELIVERY_PROVIDER
         value: manual_ops
-      # Postgres service dpg-dc78on68bjmc73feftig-a.
-      # Set the Internal Database URL in the Render dashboard. Do not commit the password.
+      # Single database: Supabase PostgreSQL (Project: tyorlxcsbkgewmjjensa).
+      # Paste your Supabase Session/Transaction Pooler URI in the Render dashboard.
       - key: DATABASE_URL
         sync: false
       - key: SUPABASE_URL
         value: https://tyorlxcsbkgewmjjensa.supabase.co
-      - key: SUPABASE_ANON_KEY
-        sync: false
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET

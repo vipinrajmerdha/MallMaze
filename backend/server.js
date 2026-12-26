@@ -40,7 +40,7 @@ const { checkPublicApiLimit } = require("./src/cache/rate-limit");
 const { parseOrCreateTraceparent, recordLatency, getLatencySnapshot } = require("./src/observability/tracing");
 const { CircuitBreaker } = require("./src/resilience/circuit-breaker");
 
-const supabaseBreaker = new CircuitBreaker("supabase", { failureThreshold: 4, resetTimeoutMs: 25_000 });
+const dbBreaker = new CircuitBreaker("database", { failureThreshold: 4, resetTimeoutMs: 25_000 });
 const smsBreaker = new CircuitBreaker("sms_otp", { failureThreshold: 4, resetTimeoutMs: 30_000 });
 
 const ROOT = path.resolve(__dirname, "..");
@@ -130,9 +130,7 @@ const env = {
   storeCommissionBps: Number(process.env.STORE_COMMISSION_BPS || 1000),
   payoutHoldHours: Number(process.env.PAYOUT_HOLD_HOURS || 0),
   allowMockPayments: !IS_PRODUCTION && String(process.env.ALLOW_MOCK_PAYMENTS || "false").toLowerCase() === "true",
-  shiprocketWebhookSecret: String(process.env.SHIPROCKET_WEBHOOK_SECRET || "").trim(),
-  supabaseUrl: String(process.env.SUPABASE_URL || "https://tyorlxcsbkgewmjjensa.supabase.co").trim().replace(/\/+$/, ""),
-  supabaseAnonKey: String(process.env.SUPABASE_ANON_KEY || "").trim()
+  shiprocketWebhookSecret: String(process.env.SHIPROCKET_WEBHOOK_SECRET || "").trim()
 };
 
 if (env.isProduction && env.jwtSecret.length < 32) {
@@ -2005,7 +2003,7 @@ function computeTotals(items, options = {}) {
 
 async function canonicalCheckoutItems(db, requestedItems) {
   if (!Array.isArray(requestedItems) || !requestedItems.length) return [];
-  const remote = await readSupabaseCatalog();
+  const remote = await readBaseCatalog();
   const mock = readJson(MOCK_DATA_FILE, { products: [] });
   const catalogProducts = mergeById(mock.products, remote.data?.products, db.products);
   const productById = new Map(catalogProducts.map((product) => [String(product.id), product]));
@@ -2190,33 +2188,22 @@ function storeIsVerified(store) {
   return false;
 }
 
-function supabaseEnabled() {
-  return !process.env.JEST_WORKER_ID && Boolean(env.supabaseUrl && env.supabaseAnonKey);
+function isSupabasePostgresUrl() {
+  const url = String(process.env.DATABASE_URL || "").toLowerCase();
+  return url.includes("supabase.co") || url.includes("supabase.com");
 }
 
-async function supabaseSelect(table) {
-  return supabaseBreaker.execute(async () => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    try {
-      const response = await fetch(`${env.supabaseUrl}/rest/v1/${table}?select=*&limit=1000`, {
-        headers: {
-          apikey: env.supabaseAnonKey,
-          authorization: `Bearer ${env.supabaseAnonKey}`,
-          accept: "application/json"
-        },
-        signal: controller.signal
-      });
-      if (!response.ok) {
-        const text = await response.text().catch(() => "");
-        throw new Error(`${table} ${response.status} ${text.slice(0, 160)}`);
-      }
-      const rows = await response.json();
-      return Array.isArray(rows) ? rows : [];
-    } finally {
-      clearTimeout(timer);
-    }
-  });
+async function selectPgCatalogTable(pool, tableName) {
+  const allowed = new Set(["stores", "products", "malls"]);
+  if (!allowed.has(tableName)) return [];
+  try {
+    const result = await pool.query(`select * from public.${tableName} limit 1000`);
+    return Array.isArray(result.rows) ? result.rows : [];
+  } catch (err) {
+    // Table may not exist yet on a fresh database (42P01 = undefined_table)
+    if (err?.code === "42P01") return [];
+    throw err;
+  }
 }
 
 function mapSupabaseMall(row) {
@@ -2298,21 +2285,24 @@ function mapSupabaseProduct(row) {
   };
 }
 
-let supabaseCatalogCache = { at: 0, data: null, error: "" };
+let baseCatalogCache = { at: 0, data: null, error: "" };
 
-async function readSupabaseCatalog() {
-  if (!supabaseEnabled()) return { data: null, error: "not-configured" };
+async function readBaseCatalog() {
+  if (process.env.JEST_WORKER_ID || !usePostgres()) {
+    return { data: null, error: "not-configured" };
+  }
   const now = Date.now();
-  if (now - supabaseCatalogCache.at < 20000 && (supabaseCatalogCache.data || supabaseCatalogCache.error)) {
-    return supabaseCatalogCache;
+  if (now - baseCatalogCache.at < 20000 && (baseCatalogCache.data || baseCatalogCache.error)) {
+    return baseCatalogCache;
   }
   try {
-    const [stores, products, malls] = await Promise.all([
-      supabaseSelect("stores"),
-      supabaseSelect("products"),
-      supabaseSelect("malls")
-    ]);
-    supabaseCatalogCache = {
+    const pool = await getPgPool();
+    const [stores, products, malls] = await dbBreaker.execute(() => Promise.all([
+      selectPgCatalogTable(pool, "stores"),
+      selectPgCatalogTable(pool, "products"),
+      selectPgCatalogTable(pool, "malls")
+    ]));
+    baseCatalogCache = {
       at: now,
       error: "",
       data: {
@@ -2322,9 +2312,9 @@ async function readSupabaseCatalog() {
       }
     };
   } catch (err) {
-    supabaseCatalogCache = { at: now, data: null, error: err.message || String(err) };
+    baseCatalogCache = { at: now, data: null, error: err.message || String(err) };
   }
-  return supabaseCatalogCache;
+  return baseCatalogCache;
 }
 
 function mergeById(...lists) {
@@ -2419,7 +2409,7 @@ async function getCatalogVersion() {
 }
 
 async function invalidateCatalogCache(keys = []) {
-  supabaseCatalogCache.at = 0;
+  baseCatalogCache.at = 0;
   const nextVer = Date.now();
   await cacheSet("catalog:ver", nextVer, 86400);
   for (const key of keys) {
@@ -2436,7 +2426,7 @@ async function catalogResponse(options = {}) {
   const cached = await cacheGet(cacheKey);
   if (cached) return cached;
 
-  const remote = await readSupabaseCatalog();
+  const remote = await readBaseCatalog();
   const remoteData = remote.data;
   const useRemote = Boolean(remoteData && ((remoteData.stores || []).length || (remoteData.products || []).length));
   const mock = useRemote
@@ -2457,7 +2447,7 @@ async function catalogResponse(options = {}) {
     stores: filtered.stores.map(publicCatalogStore),
     products: filtered.products,
     cities,
-    source: useRemote ? "supabase" : "local"
+    source: useRemote ? (isSupabasePostgresUrl() ? "supabase-postgresql" : "postgresql") : "local"
   };
   await cacheSet(cacheKey, payload, 20);
   return payload;
@@ -3090,7 +3080,7 @@ const routes = {
       },
       latency: getLatencySnapshot(),
       breakers: {
-        supabase: supabaseBreaker.snapshot(),
+        database: dbBreaker.snapshot(),
         sms_otp: smsBreaker.snapshot()
       },
       cache: cacheStatus(),
@@ -3139,7 +3129,7 @@ const routes = {
       try {
         const pool = await getPgPool();
         await pool.query("select 1");
-        dbStatus = "postgresql-connected";
+        dbStatus = isSupabasePostgresUrl() ? "supabase-postgresql-connected" : "postgresql-connected";
       } catch (err) {
         const detail = err?.message
           || err?.code
@@ -3148,14 +3138,14 @@ const routes = {
         dbStatus = "postgresql-error: " + detail;
       }
     }
-    const remote = await readSupabaseCatalog();
-    let supabaseStatus = "not-configured";
+    const remote = await readBaseCatalog();
+    let catalogStatus = "local-mock";
     if (remote.data) {
-      supabaseStatus = `connected stores=${remote.data.stores.length} products=${remote.data.products.length}`;
+      catalogStatus = `connected stores=${remote.data.stores.length} products=${remote.data.products.length} malls=${remote.data.malls.length}`;
     } else if (remote.error && remote.error !== "not-configured") {
-      supabaseStatus = "error: " + remote.error;
+      catalogStatus = "error: " + remote.error;
     }
-    send(res, 200, { ok: true, service: "mallmaze-api", database: dbStatus, supabase: supabaseStatus, time: new Date().toISOString() });
+    send(res, 200, { ok: true, service: "mallmaze-api", database: dbStatus, catalog: catalogStatus, time: new Date().toISOString() });
   },
   "GET /api/db/overview": async (req, res) => {
     const db = await readDb();
@@ -3397,7 +3387,7 @@ const routes = {
     const storeCacheKey = `store:by-slug:v${ver}:${rawKey}`;
     let entry = await cacheGet(storeCacheKey);
     if (!entry) {
-      const remote = await readSupabaseCatalog();
+      const remote = await readBaseCatalog();
       const useRemote = Boolean(remote?.data && ((remote.data.stores || []).length || (remote.data.products || []).length));
       const mock = useRemote ? { stores: [], products: [] } : readJson(MOCK_DATA_FILE, { stores: [], products: [] });
       const allStores = mergeById(mock.stores, remote?.data?.stores, db.stores);
@@ -4706,7 +4696,7 @@ const routes = {
     if (!totals.totalPaise) return send(res, 400, { error: "Cart is empty." });
     const splits = computeStoreSplits(totals.lineItems, env.storeCommissionBps);
     const storeIds = splits.map((split) => split.store_id);
-    const remote = await readSupabaseCatalog();
+    const remote = await readBaseCatalog();
     const storeRegistry = checkoutStoreRegistry(db, remote);
     const storeCheck = validateCheckoutStoreIds(storeIds, storeRegistry);
     if (!storeCheck.ok) return send(res, 400, { error: storeCheck.error });
@@ -4755,7 +4745,7 @@ const routes = {
     const splits = computeStoreSplits(totals.lineItems, env.storeCommissionBps);
     if (!splits.length) return send(res, 400, { error: "Each cart item must belong to a store for automated payouts" });
     const storeIds = splits.map((split) => split.store_id);
-    const remote = await readSupabaseCatalog();
+    const remote = await readBaseCatalog();
     const storeRegistry = checkoutStoreRegistry(db, remote);
     const storeCheck = validateCheckoutStoreIds(storeIds, storeRegistry);
     if (!storeCheck.ok) return send(res, 400, { error: storeCheck.error });
@@ -5309,7 +5299,7 @@ const routes = {
       const rawItems = Array.isArray(body.items) ? body.items : [];
       if (!rawItems.length) return send(res, 400, { error: "Scan cart is empty." });
 
-      const remote = await readSupabaseCatalog();
+      const remote = await readBaseCatalog();
       const mock = readJson(MOCK_DATA_FILE, { products: [] });
       const catalogProducts = mergeById(mock.products, remote.data?.products, db.products);
       const catalogById = new Map(catalogProducts.map((p) => [String(p.id), p]));
