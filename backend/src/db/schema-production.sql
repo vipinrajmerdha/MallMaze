@@ -67,6 +67,37 @@ CREATE TABLE IF NOT EXISTS stores (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+-- Backfill columns when upgrading an existing Supabase stores table
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS owner_user_id text;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS slug text;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS description text;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS address text;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS area text;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS city text NOT NULL DEFAULT 'Hyderabad';
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS state text NOT NULL DEFAULT 'Telangana';
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS pincode text;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS location geography(Point, 4326);
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS phone text;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS hours text DEFAULT '10:00 AM - 9:00 PM';
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS brand_color text DEFAULT '#d91f26';
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS style_preset text DEFAULT 'bold';
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS logo_url text;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS banner_url text;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS phone_banner_url text;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS headline text;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS cta_text text;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS offers_delivery boolean NOT NULL DEFAULT true;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS offers_reserve boolean NOT NULL DEFAULT true;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS offers_scan_go boolean NOT NULL DEFAULT true;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS show_hours boolean NOT NULL DEFAULT true;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS is_published boolean NOT NULL DEFAULT true;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS is_open boolean NOT NULL DEFAULT true;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active';
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS verification_status text NOT NULL DEFAULT 'pending';
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS payout_account_ref text;
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS payout_status text NOT NULL DEFAULT 'pending';
+ALTER TABLE stores ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+
 CREATE INDEX IF NOT EXISTS idx_stores_city_status ON stores(city, status, verification_status) WHERE is_published = true;
 CREATE INDEX IF NOT EXISTS idx_stores_geo ON stores USING GIST(location);
 CREATE INDEX IF NOT EXISTS idx_stores_name_trgm ON stores USING GIN(name gin_trgm_ops);
@@ -86,6 +117,17 @@ CREATE TABLE IF NOT EXISTS products (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+-- Backfill columns when upgrading an existing Supabase products table
+ALTER TABLE products ADD COLUMN IF NOT EXISTS store_id text;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS category text NOT NULL DEFAULT '';
+ALTER TABLE products ADD COLUMN IF NOT EXISTS price_paise integer NOT NULL DEFAULT 0;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS original_price_paise integer;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS stock_count integer NOT NULL DEFAULT 0;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url text;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS sizes jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+
 CREATE INDEX IF NOT EXISTS idx_products_store_active ON products(store_id, category) WHERE is_active = true;
 CREATE INDEX IF NOT EXISTS idx_products_price ON products(price_paise) WHERE is_active = true;
 CREATE INDEX IF NOT EXISTS idx_products_name_trgm ON products USING GIN(name gin_trgm_ops);
