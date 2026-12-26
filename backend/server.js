@@ -842,16 +842,40 @@ async function writeDb(db) {
   fs.renameSync(tmpFile, DB_FILE);
 }
 
+function isTrustedCloudflarePagesOrigin(originUrl) {
+  if (!originUrl || originUrl.protocol !== "https:") return false;
+  const host = String(originUrl.hostname || "").toLowerCase();
+  return host === "mallmaze.pages.dev" || host.endsWith(".mallmaze.pages.dev");
+}
+
+function configuredTrustedOrigins() {
+  const extra = String(process.env.TRUSTED_ORIGINS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return [
+    env.appOrigin,
+    process.env.RENDER_EXTERNAL_URL,
+    "https://mallmaze.pages.dev",
+    ...extra
+  ].filter(Boolean);
+}
+
 function resolveCorsOrigin(reqOrigin, reqHost = "") {
   if (env.appOrigin === "*") return "*";
   const origin = String(reqOrigin || "").trim();
   if (!origin) return env.appOrigin;
   if (origin === env.appOrigin) return origin;
-  if (reqHost) {
-    try {
-      if (new URL(origin).host === reqHost) return origin;
-    } catch { /* ignore invalid origin */ }
-  }
+  try {
+    const parsedOrigin = new URL(origin);
+    if (isTrustedCloudflarePagesOrigin(parsedOrigin)) return parsedOrigin.origin;
+    for (const candidate of configuredTrustedOrigins()) {
+      try {
+        if (parsedOrigin.origin === new URL(candidate).origin) return parsedOrigin.origin;
+      } catch { /* ignore invalid origin */ }
+    }
+    if (reqHost && parsedOrigin.host === reqHost) return origin;
+  } catch { /* ignore invalid origin */ }
   if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin)) {
     return origin;
   }
@@ -942,8 +966,8 @@ function isTrustedOrigin(req) {
   if (!origin) return false;
   try {
     const parsedOrigin = new URL(origin);
-    const trustedOrigins = [env.appOrigin, process.env.RENDER_EXTERNAL_URL].filter(Boolean);
-    for (const candidate of trustedOrigins) {
+    if (isTrustedCloudflarePagesOrigin(parsedOrigin)) return true;
+    for (const candidate of configuredTrustedOrigins()) {
       try {
         if (parsedOrigin.origin === new URL(candidate).origin) return true;
       } catch { /* ignore invalid configured origin */ }
