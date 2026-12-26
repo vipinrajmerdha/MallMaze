@@ -167,15 +167,63 @@ svg {
   padding: 2px 2px 14px !important;
   scroll-snap-type: inline mandatory;
   scrollbar-width: thin;
+  scrollbar-color: #b9c3d1 #e9edf2;
   -webkit-overflow-scrolling: touch;
 }
 
+.mm-homepage #products-list.product-grid::-webkit-scrollbar,
+.mm-homepage #top-deals-rail.product-grid::-webkit-scrollbar,
+.mm-homepage #recommended-list.product-grid::-webkit-scrollbar,
+.mm-homepage .home-product-rail::-webkit-scrollbar { height: 8px; }
+.mm-homepage #products-list.product-grid::-webkit-scrollbar-track,
+.mm-homepage #top-deals-rail.product-grid::-webkit-scrollbar-track,
+.mm-homepage #recommended-list.product-grid::-webkit-scrollbar-track,
+.mm-homepage .home-product-rail::-webkit-scrollbar-track { border-radius: 999px; background: #e9edf2; }
+.mm-homepage #products-list.product-grid::-webkit-scrollbar-thumb,
+.mm-homepage #top-deals-rail.product-grid::-webkit-scrollbar-thumb,
+.mm-homepage #recommended-list.product-grid::-webkit-scrollbar-thumb,
+.mm-homepage .home-product-rail::-webkit-scrollbar-thumb { border: 2px solid #e9edf2; border-radius: 999px; background: #9aa7b8; }
+
+.mm-homepage #products-list.product-grid:focus-visible,
+.mm-homepage #top-deals-rail.product-grid:focus-visible,
+.mm-homepage #mallmaze-products-list.product-grid:focus-visible,
+.mm-homepage .home-product-rail:focus-visible {
+  outline: 2px solid #b77905;
+  outline-offset: 3px;
+}
+
+.mm-homepage .mm-rail-toolbar {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: flex-end;
+  margin: 0 0 8px;
+}
+.mm-homepage .mm-rail-arrow-group { display: flex; align-items: center; gap: 8px; }
+.mm-homepage .mm-rail-arrow {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid #dce3eb;
+  border-radius: 50%;
+  background: #fff;
+  color: #16243b;
+  box-shadow: 0 2px 7px rgb(15 23 42 / 6%);
+  transition: background .16s ease, border-color .16s ease, transform .16s ease, opacity .16s ease;
+}
+.mm-homepage .mm-rail-arrow svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mm-homepage .mm-rail-arrow:hover:not(:disabled) { transform: translateY(-1px); border-color: #e0ae35; background: #fff8e7; }
+.mm-homepage .mm-rail-arrow:focus-visible { outline: 3px solid rgb(183 121 5 / 38%); outline-offset: 2px; }
+.mm-homepage .mm-rail-arrow:disabled { opacity: .42; cursor: default; box-shadow: none; }
+.mm-homepage .mm-rail-swipe-hint { display: none; }
+
 .mm-homepage :where(#products-list, #top-deals-rail, #recommended-list).product-grid > *,
 .mm-homepage .home-product-rail > * {
-  width: 224px !important;
-  min-width: 224px !important;
+  width: 244px !important;
+  min-width: 244px !important;
   max-width: none !important;
-  flex: 0 0 224px !important;
+  flex: 0 0 244px !important;
   scroll-snap-align: start;
 }
 
@@ -193,10 +241,13 @@ svg {
   }
   .mm-homepage :where(#products-list, #top-deals-rail, #recommended-list).product-grid > *,
   .mm-homepage .home-product-rail > * {
-    width: min(46vw, 224px) !important;
-    min-width: min(46vw, 224px) !important;
-    flex-basis: min(46vw, 224px) !important;
+    width: min(74vw, 280px) !important;
+    min-width: min(74vw, 280px) !important;
+    flex-basis: min(74vw, 280px) !important;
   }
+  .mm-homepage .mm-rail-toolbar { justify-content: flex-start; min-height: 32px; margin: 1px 0 7px; }
+  .mm-homepage .mm-rail-swipe-hint { display: inline-flex; align-items: center; gap: 6px; color: #64748b; font-size: .75rem; font-weight: 650; }
+  .mm-homepage .mm-rail-arrow-group { display: none; }
 }
 
 @media (max-width: 380px) {
@@ -208,8 +259,17 @@ svg {
   }
   .mm-homepage :where(#products-list, #top-deals-rail, #recommended-list).product-grid > *,
   .mm-homepage .home-product-rail > * {
-    width: min(56vw, 224px) !important;
-    min-width: min(56vw, 224px) !important;
-    flex-basis: min(56vw, 224px) !important;
+    width: min(76vw, 270px) !important;
+    min-width: min(76vw, 270px) !important;
+    flex-basis: min(76vw, 270px) !important;
   }
+}
+
+/* Give the product discovery controls room to tap and read on phones. */
+@media (max-width: 767px) {
+  .product-search-field { min-height: 44px; height: 44px; }
+  .product-search-submit,
+  .product-filter-toggle { min-height: 44px !important; }
+  .product-quick-categories a { min-height: 40px; padding-inline: 13px; font-size: .74rem; }
+  .product-filter-toggle svg { flex: 0 0 auto; }
 }

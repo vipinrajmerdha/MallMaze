@@ -53,7 +53,7 @@ body.mm-shopper-experience .sm-header-shell {
 body.mm-shopper-experience .sm-location-btn-v2,
 body.mm-shopper-experience .sm-auth-btn-pill,
 body.mm-shopper-experience .sm-action-icon-link {
-  min-height: 44px;
+  min-height: 44px !important;
 }
 
 body.mm-shopper-experience .sm-action-icon-link { width: 44px; }
@@ -362,7 +362,7 @@ body.mm-shopper-experience .sd-partner-cta .sd-shop-link { min-height: 48px; }
   body.mm-shopper-experience .sm-auth-btn-pill { padding-inline: 7px; }
   body.mm-shopper-experience .mm-card-body { gap: 6px; padding: 9px; }
   body.mm-shopper-experience .mm-card-current-price { font-size: var(--fs-14); }
-  body.mm-shopper-experience .mm-card-cta .add-to-cart-btn { min-height: 36px; }
+  body.mm-shopper-experience .mm-card-cta .add-to-cart-btn { min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -391,6 +391,110 @@ body.mm-shopper-experience [aria-invalid="true"] { border-color: #d92d20 !import
   body.mm-shopper-experience .mm-bottom-nav-item.active { color: var(--brand-700); }
   body.mm-shopper-experience .mm-cart-dock:not([hidden]) { min-height: 52px; }
   body.mm-shopper-experience.has-cart-dock { padding-bottom: calc(var(--shopper-bottomnav-h) + 78px + env(safe-area-inset-bottom)) !important; }
+}
+
+/* Shared shopper page rhythm and product card anatomy. */
+body.mm-shopper-experience .sm-header-shell,
+body.mm-shopper-experience main.container {
+  max-width: var(--shopper-content-max);
+  margin-inline: auto;
+}
+body.mm-shopper-experience main.container { min-width: 0; }
+body.mm-shopper-experience main h1 {
+  color: var(--ink-900);
+  font-size: clamp(1.55rem, 2.3vw, 2rem);
+  font-weight: 800;
+  letter-spacing: -.035em;
+  line-height: 1.18;
+}
+body.mm-shopper-experience main :is(h2, .mm-section-title) {
+  color: var(--ink-900);
+  font-size: clamp(1.2rem, 1.8vw, 1.55rem);
+  font-weight: 760;
+  letter-spacing: -.025em;
+  line-height: 1.25;
+}
+body.mm-shopper-experience :is(button, .mm-btn, .section-action-btn, .sm-subnav-link) { border-radius: 11px; }
+body.mm-shopper-experience :is(a, button, input, select, textarea):focus-visible {
+  outline: 3px solid rgb(183 121 5 / 45%);
+  outline-offset: 2px;
+}
+body.mm-shopper-experience .mm-card-product {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #e3e8ef;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 5%);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+body.mm-shopper-experience .mm-card-media {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  background: #f5f7f9;
+}
+body.mm-shopper-experience .mm-card-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+body.mm-shopper-experience .mm-card-body {
+  display: flex;
+  min-width: 0;
+  min-height: 174px;
+  flex: 1;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+}
+body.mm-shopper-experience .mm-card-store-line {
+  display: flex;
+  min-width: 0;
+  min-height: 18px;
+  align-items: center;
+  gap: 5px;
+}
+body.mm-shopper-experience .mm-card-store-line > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.mm-shopper-experience .mm-card-name {
+  display: -webkit-box;
+  min-height: 2.8em;
+  overflow: hidden;
+  margin: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.4;
+}
+body.mm-shopper-experience .mm-card-price-wrap { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: 5px; }
+body.mm-shopper-experience .mm-card-current-price { color: var(--ink-900); font-size: var(--fs-16); font-weight: 800; white-space: nowrap; }
+body.mm-shopper-experience .mm-card-rating-chip { flex: 0 0 auto; white-space: nowrap; }
+body.mm-shopper-experience .mm-card-cta { margin-top: auto; }
+body.mm-shopper-experience .mm-card-cta .add-to-cart-btn {
+  display: inline-flex;
+  width: 100%;
+  min-height: 44px !important;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 10px;
+  font-size: var(--fs-14);
+  font-weight: 750;
+}
+@media (hover: hover) and (pointer: fine) {
+  body.mm-shopper-experience .mm-card-product:hover { transform: translateY(-2px); border-color: #e5c56c; box-shadow: 0 10px 24px rgb(15 23 42 / 10%); }
+}
+@media (max-width: 767px) {
+  body.mm-shopper-experience main h1 { font-size: clamp(1.5rem, 6vw, 1.85rem); }
+  body.mm-shopper-experience .mm-card-body { min-height: 170px; padding: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.mm-shopper-experience .mm-card-product { transition: none; }
 }
 
 @media (min-width: 768px) {

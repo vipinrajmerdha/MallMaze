@@ -1904,6 +1904,69 @@ function removeFromCart(index) {
   document.querySelectorAll('.mm-card-product[data-product-id]').forEach((card) => syncProductCardActions(card.dataset.productId));
 }
 
+function setupHomeProductRails() {
+  const railLabels = new Map([
+    ['mallmaze-products-list', 'Recommended products'],
+    ['top-deals-rail', 'Top deals'],
+    ['products-list', 'Trending products near you']
+  ]);
+  railLabels.forEach((label, id) => {
+    const rail = el(id);
+    if (!rail) return;
+    let controls = rail.previousElementSibling;
+    if (!controls?.classList.contains('mm-rail-toolbar') || controls.dataset.railFor !== id) {
+      controls = document.createElement('div');
+      controls.className = 'mm-rail-toolbar';
+      controls.dataset.railFor = id;
+      controls.innerHTML = `
+        <span class="mm-rail-swipe-hint" aria-hidden="true">Swipe to see more <span aria-hidden="true">&rarr;</span></span>
+        <div class="mm-rail-arrow-group" role="group" aria-label="${label} carousel controls">
+          <button type="button" class="mm-rail-arrow" data-mm-rail-target="${id}" data-mm-rail-step="-1" aria-label="Scroll ${label.toLowerCase()} backward">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <button type="button" class="mm-rail-arrow" data-mm-rail-target="${id}" data-mm-rail-step="1" aria-label="Scroll ${label.toLowerCase()} forward">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+        </div>`;
+      rail.before(controls);
+    }
+
+    const syncControls = () => {
+      const maxScroll = Math.max(0, rail.scrollWidth - rail.clientWidth);
+      controls.hidden = rail.children.length === 0;
+      controls.querySelector('[data-mm-rail-step="-1"]')?.toggleAttribute('disabled', rail.scrollLeft <= 1);
+      controls.querySelector('[data-mm-rail-step="1"]')?.toggleAttribute('disabled', maxScroll <= 1 || rail.scrollLeft >= maxScroll - 2);
+    };
+    if (rail.dataset.mmRailReady !== 'true') {
+      rail.dataset.mmRailReady = 'true';
+      rail.addEventListener('scroll', syncControls, { passive: true });
+    }
+    requestAnimationFrame(syncControls);
+  });
+
+  if (document.documentElement.dataset.mmRailClickReady === 'true') return;
+  document.documentElement.dataset.mmRailClickReady = 'true';
+  window.addEventListener('resize', () => {
+    document.querySelectorAll('.mm-rail-toolbar').forEach((toolbar) => {
+      const rail = toolbar.nextElementSibling;
+      if (!rail) return;
+      const maxScroll = Math.max(0, rail.scrollWidth - rail.clientWidth);
+      toolbar.hidden = rail.children.length === 0;
+      toolbar.querySelector('[data-mm-rail-step="-1"]')?.toggleAttribute('disabled', rail.scrollLeft <= 1);
+      toolbar.querySelector('[data-mm-rail-step="1"]')?.toggleAttribute('disabled', maxScroll <= 1 || rail.scrollLeft >= maxScroll - 2);
+    });
+  }, { passive: true });
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-mm-rail-target][data-mm-rail-step]');
+    if (!button || button.disabled) return;
+    const rail = el(button.dataset.mmRailTarget);
+    if (!rail) return;
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const direction = Number(button.dataset.mmRailStep) || 1;
+    rail.scrollBy({ left: direction * Math.max(244, rail.clientWidth * 0.82), behavior: reducedMotion ? 'auto' : 'smooth' });
+  });
+}
+
 function renderIndex(data) {
   const s = scoped(data);
   const displayMalls = (Array.isArray(s.malls) && s.malls.length) ? s.malls : (data.malls || []);
@@ -2070,6 +2133,7 @@ function renderIndex(data) {
     el('top-deals-rail').classList.add('home-product-rail');
     if (el('top-deals-rail').closest('section')) el('top-deals-rail').closest('section').hidden = dealPicks.length === 0;
   }
+  setupHomeProductRails();
   if (el('top-deals-list')) el('top-deals-list').innerHTML = dealPicks.map(productCard).join('');
   document.querySelector('.partner-cta-section')?.classList.add('mm-partner-footer');
   renderRecentlyViewedRail(displayProducts || []);
