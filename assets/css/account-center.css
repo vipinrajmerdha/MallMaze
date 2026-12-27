@@ -241,18 +241,21 @@ body.mm-account-page:has(.reservation-content) .reservation-content {
   }
 
   .mm-account-nav-links {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
     margin-inline: 0;
-    overflow-x: visible;
-    padding-bottom: 0;
+    overflow: visible;
+    padding: 2px 0 0;
   }
 
   .mm-account-nav-link {
-    min-height: 36px;
-    padding-inline: 10px;
+    min-height: 40px;
+    padding-inline: 7px;
     font-size: 11px;
-    white-space: nowrap;
+    line-height: 1.2;
+    text-align: center;
+    white-space: normal;
   }
 
   .mm-account-page .mm-page,

@@ -356,6 +356,8 @@
       margin-bottom: 10px;
     }
     .code-snippet {
+      min-width: 0;
+      max-width: 100%;
       background: #060911;
       border: 1px solid var(--border-subtle);
       border-radius: 8px;
@@ -366,10 +368,16 @@
       overflow-x: auto;
       margin: 8px 0;
     }
+    .guide-columns {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
 
     @media (max-width: 900px) {
       .status-grid { grid-template-columns: 1fr 1fr; }
       .explorer-grid { grid-template-columns: 1fr; }
+      .guide-columns { grid-template-columns: minmax(0, 1fr); }
     }
   </style>
   <link rel="stylesheet" href="assets/css/responsive.css?v=mallmaze-responsive-20261226-2">
@@ -512,7 +520,7 @@
         MallMaze is configured to use <strong>PostgreSQL via Supabase or any standard PostgreSQL instance</strong> (Render, Neon, AWS RDS, or localhost).
       </p>
 
-      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px;">
+      <div class="guide-columns">
         <div>
           <strong style="font-size:13px; color:#ffffff;">1. Direct Terminal Inspection:</strong>
           <div class="code-snippet">
