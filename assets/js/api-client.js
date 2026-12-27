@@ -90,7 +90,10 @@
           window.dispatchEvent(new CustomEvent("mm:auth-expired", { detail: { path } }));
         } catch {}
       }
-      throw new Error(data.error || `API request failed (${response.status})`);
+      const error = new Error(data.error || `API request failed (${response.status})`);
+      error.data = data;
+      error.status = response.status;
+      throw error;
     }
     return data;
   }
@@ -152,6 +155,11 @@
     ragSearch: (payload) => request("/rag/search", { method: "POST", body: payload }),
     trackDelivery: (orderId) => request(`/delivery/track?order_id=${encodeURIComponent(String(orderId || ""))}`),
     registerStore: (payload) => request("/stores/register", { method: "POST", body: payload }),
+    businessPlacesAutocomplete: (input, sessionToken) => request("/business/places/autocomplete", { method: "POST", body: { input, session_token: sessionToken } }),
+    businessPlaceDetails: (placeId) => request("/business/places/details", { method: "POST", body: { place_id: placeId } }),
+    verifyBusinessGstin: (gstin) => request("/business/gst/verify", { method: "POST", body: { gstin } }),
+    submitStoreApplication: (payload) => request("/store-applications", { method: "POST", body: payload }),
+    requestStoreAccess: (payload) => request("/stores/access-requests", { method: "POST", body: payload }),
     requestStoreRegistrationBankOtp: (payload) => request("/stores/register/bank-otp", { method: "POST", body: payload }),
     requestStoreBankChangeOtp: (payload) => request("/stores/bank-details/otp", { method: "POST", body: payload }),
     updateStoreBankDetails: (payload) => request("/stores/bank-details", { method: "POST", body: payload }),
@@ -229,6 +237,8 @@
     adminStores: (status) => request(`/admin/stores${status ? `?status=${encodeURIComponent(status)}` : ""}`),
     verifyStore: (payload) => request("/admin/stores/verify", { method: "POST", body: payload }),
     rejectStore: (payload) => request("/admin/stores/reject", { method: "POST", body: payload }),
+    requestStoreInformation: (payload) => request("/admin/stores/request-info", { method: "POST", body: payload }),
+    suspendStore: (payload) => request("/admin/stores/suspend", { method: "POST", body: payload }),
     createPosSale: (payload) => request("/pos/sale", { method: "POST", body: payload }),
     createPosPurchase: (payload) => request("/pos/purchase", { method: "POST", body: payload }),
     

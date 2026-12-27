@@ -3,7 +3,7 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
 .reservation-site-header,
 .reservation-hero,
 .reservation-content { width: 100%; max-width: 100vw; min-width: 0; box-sizing: border-box; }
-.reservation-site-header { display: none !important; }
+.reservation-site-header { display: block; }
 .reservation-hero {
   background: linear-gradient(135deg, #fffdf7 0%, #fff 56%, #fff8e7 100%) !important;
   color: #172033 !important;
@@ -37,6 +37,17 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
 .reservation-header-actions { flex: 0 0 auto; }
 .reservation-header-content nav { min-width: 0; }
 .reservation-header-content nav a { white-space: nowrap; }
+.reservation-header-actions > button:not(#btn-counter-mode) {
+  min-height: 42px;
+  padding-inline: 14px;
+  border: 1px solid #d99a16;
+  border-radius: 10px;
+  background: #f5b942;
+  color: #172033;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
 .reservation-content { min-width: 0; }
 .reservation-filter-row { min-width: 0; }
 .reservation-filter-row > div:first-child { min-width: 0; }
@@ -82,22 +93,25 @@ html, body { width: 100%; max-width: 100%; overflow-x: clip; }
 
 @media (max-width: 639px) {
   .reservation-header-content nav {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px !important;
-    overflow: visible;
-    padding: 2px 0 4px;
+    display: flex !important;
+    flex-wrap: nowrap;
+    gap: 8px !important;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 2px 1px 8px;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
   }
   .reservation-header-content nav a {
-    min-width: 0;
-    padding: 8px 6px;
+    min-width: max-content;
+    min-height: 36px;
+    padding: 7px 10px;
     border: 1px solid #e2e8f0;
     border-radius: 10px;
     background: #fff;
     text-align: center;
-    white-space: normal;
-    font-size: 12px;
-    line-height: 1.3;
+    white-space: nowrap;
+    font-size: 11px;
   }
   .reservation-header-actions { justify-content: flex-start; }
   .reservation-header-actions #btn-counter-mode { display: none !important; }

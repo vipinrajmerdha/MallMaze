@@ -83,7 +83,9 @@
       </div>
       <div class="as-detail-actions">
         ${status === 'pending' ? `<button type="button" class="as-button as-button-primary" id="as-verify">Approve store</button><button type="button" class="as-button as-button-danger" id="as-reject">Reject application</button>` : ''}
+        ${status === 'pending' ? `<button type="button" class="as-button as-button-quiet" id="as-request-info">Request more information</button>` : ''}
         ${status === 'rejected' ? `<button type="button" class="as-button as-button-primary" id="as-verify">Approve store</button>` : ''}
+        ${isVerified(store) ? `<button type="button" class="as-button as-button-danger" id="as-suspend">Suspend store</button>` : ''}
         <a class="as-button as-button-primary" href="dashboard.html?store=${encodeURIComponent(String(store.id))}">Open store workspace</a>
         <a class="as-button as-button-quiet" href="pos-orders.html?store=${encodeURIComponent(String(store.id))}">Orders</a>
         <a class="as-button as-button-quiet" href="inventory.html?store=${encodeURIComponent(String(store.id))}">Stock</a>
@@ -92,6 +94,18 @@
         <a class="as-button as-button-quiet" href="store.html?id=${encodeURIComponent(String(store.id))}">View storefront</a>
       </div>
       <div class="as-detail-grid">
+        ${store.legal_business_name ? `<div class="as-detail-cell"><span>Legal business name</span><strong>${escapeHtml(store.legal_business_name)}</strong></div>` : ''}
+        ${store.business_type ? `<div class="as-detail-cell"><span>Business type</span><strong>${escapeHtml(store.business_type)}</strong></div>` : ''}
+        ${store.gstin ? `<div class="as-detail-cell"><span>GSTIN · ${escapeHtml(store.gst_verification_status || 'manual review')}</span><strong>${escapeHtml(store.gstin)}</strong></div>` : '<div class="as-detail-cell"><span>GST registration</span><strong>Not provided</strong></div>'}
+        ${store.gst_verification_result ? `<div class="as-detail-cell"><span>GST provider result · name ${store.gst_name_match ? 'matches' : 'needs review'}</span><strong>${escapeHtml([store.gst_verification_result.legal_name, store.gst_verification_result.trade_name, store.gst_verification_result.principal_place_of_business].filter(Boolean).join(' · ') || store.gst_verification_result.provider || 'No provider data')}</strong></div>` : ''}
+        ${store.google_place_id ? `<div class="as-detail-cell"><span>Google Place ID</span><strong>${escapeHtml(store.google_place_id)}</strong></div>` : ''}
+        ${store.representative_name ? `<div class="as-detail-cell"><span>Representative</span><strong>${escapeHtml(store.representative_name)} · ${escapeHtml(store.representative_relationship || 'relationship not specified')}</strong></div>` : ''}
+        ${store.representative_name ? `<div class="as-detail-cell"><span>Representative OTP checks</span><strong>Email ${store.representative_email_verified ? 'verified' : 'pending'} · Mobile ${store.representative_phone_verified ? 'verified' : 'pending'}</strong></div>` : ''}
+        ${store.duplicate_review ? `<div class="as-detail-cell"><span>Potential duplicate</span><strong>Review ${Number(store.potential_duplicates?.length || 0)} matching record(s) before approval.</strong></div>` : ''}
+        ${store.application_status ? `<div class="as-detail-cell"><span>Application status</span><strong>${escapeHtml(store.application_status)}</strong></div>` : ''}
+        ${store.additional_information_request ? `<div class="as-detail-cell"><span>Information requested</span><strong>${escapeHtml(store.additional_information_request)}</strong></div>` : ''}
+        ${store.rejection_reason ? `<div class="as-detail-cell"><span>Rejection reason</span><strong>${escapeHtml(store.rejection_reason)}</strong></div>` : ''}
+        ${store.suspension_reason ? `<div class="as-detail-cell"><span>Suspension reason</span><strong>${escapeHtml(store.suspension_reason)}</strong></div>` : ''}
         <div class="as-detail-cell"><span>Store owner</span><strong>${escapeHtml(store.owner_name || 'Not listed')}</strong></div>
         <div class="as-detail-cell"><span>Contact</span><strong>${escapeHtml(store.owner_phone || store.phone || 'No phone on file')}</strong></div>
         <div class="as-detail-cell"><span>Email</span><strong>${escapeHtml(contact)}</strong></div>
@@ -101,6 +115,9 @@
         <div class="as-detail-cell"><span>Bank destination</span><strong>${escapeHtml(bankLabel)}</strong></div>
         <div class="as-detail-cell"><span>Created</span><strong>${escapeHtml(store.created_at ? new Date(store.created_at).toLocaleDateString() : 'Not recorded')}</strong></div>
       </div>
+      ${store.application_audit?.length ? `<section class="as-detail-section"><h3>Application audit</h3>${store.application_audit.map((event) => `<div class="as-product-row"><span>${escapeHtml(event.action)}${event.reason ? ` · ${escapeHtml(event.reason)}` : ''}</span><strong>${escapeHtml(event.at ? new Date(event.at).toLocaleString() : '')}</strong></div>`).join('')}</section>` : ''}
+      ${store.business_documents_metadata?.length ? `<section class="as-detail-section"><h3>Private supporting documents</h3>${store.business_documents_metadata.map((document) => `<div class="as-product-row"><span>${escapeHtml(document.name)} · ${Math.ceil(Number(document.size || 0) / 1024)} KB</span><button class="as-button as-button-quiet" type="button" data-business-document="${escapeHtml(document.id)}">Download</button></div>`).join('')}</section>` : ''}
+      ${store.access_requests?.length ? `<section class="as-detail-section"><h3>Access requests</h3>${store.access_requests.map((request) => `<div class="as-product-row"><span>${escapeHtml(request.user_name || request.user_email || request.user_id)} · ${escapeHtml(request.status)}${request.message ? ` · ${escapeHtml(request.message)}` : ''}</span><strong>${escapeHtml(request.created_at ? new Date(request.created_at).toLocaleString() : '')}</strong></div>`).join('')}</section>` : ''}
       <section class="as-detail-section as-store-performance" aria-label="Selected store performance">
         <h3>Store performance</h3>
         <div class="as-store-performance-grid">
@@ -115,6 +132,28 @@
     `;
     byId('as-verify')?.addEventListener('click', () => updateStoreStatus('verify', store));
     byId('as-reject')?.addEventListener('click', () => updateStoreStatus('reject', store));
+    byId('as-request-info')?.addEventListener('click', () => updateStoreStatus('request-info', store));
+    byId('as-suspend')?.addEventListener('click', () => updateStoreStatus('suspend', store));
+    detail.querySelectorAll('[data-business-document]').forEach((button) => button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        const query = new URLSearchParams({ store_id: store.id, document_id: button.dataset.businessDocument });
+        const response = await fetch(`${window.MM_CONFIG.API_BASE_URL}/admin/stores/document?${query}`, {
+          credentials: 'include',
+          headers: window.MM_API.token?.() ? { authorization: `Bearer ${window.MM_API.token()}` } : {}
+        });
+        if (!response.ok) throw new Error('Document download was denied or unavailable.');
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = (store.business_documents_metadata || []).find((item) => item.id === button.dataset.businessDocument)?.name || 'business-document';
+        anchor.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (error) {
+        window.alert(error.message || 'Document download failed.');
+      } finally { button.disabled = false; }
+    }));
     loadStorePerformance(String(store.id));
   }
 
@@ -157,16 +196,26 @@
 
   async function updateStoreStatus(action, store) {
     const approved = action === 'verify';
-    if (approved && !window.confirm(`Approve ${store.name}?`)) return;
-    const reason = approved ? '' : (window.prompt(`Why are you rejecting ${store.name}?`, 'Store application needs more information') || '').trim();
+    const requestInfo = action === 'request-info';
+    const suspend = action === 'suspend';
+    const duplicateSummary = store.duplicate_review
+      ? `\n\nPotential matches: ${(store.potential_duplicates || []).map((item) => `${item.name} (${item.status})`).join(', ') || 'See application record'}. Confirm that you reviewed them.`
+      : '';
+    const gstReview = store.gstin && (store.gst_verification_status !== 'active' || store.gst_name_match === false)
+      ? `\n\nGST status: ${store.gst_verification_status || 'manual review required'}; provider name ${store.gst_name_match ? 'matches' : 'does not match or is unavailable'}. Confirm that you reviewed the GST result.`
+      : '';
+    if (approved && !window.confirm(`Approve ${store.name}?${duplicateSummary}${gstReview}`)) return;
+    const reason = approved ? '' : (window.prompt(`${requestInfo ? 'What information should the applicant provide' : suspend ? 'Why are you suspending' : 'Why are you rejecting'} ${store.name}?`, '') || '').trim();
     if (!approved && !reason) return;
-    const button = byId(approved ? 'as-verify' : 'as-reject');
-    if (button) { button.disabled = true; button.textContent = approved ? 'Approving…' : 'Rejecting…'; }
+    const button = byId(approved ? 'as-verify' : requestInfo ? 'as-request-info' : suspend ? 'as-suspend' : 'as-reject');
+    if (button) { button.disabled = true; button.textContent = approved ? 'Approving…' : requestInfo ? 'Sending request…' : suspend ? 'Suspending…' : 'Rejecting…'; }
     try {
-      if (approved) await window.MM_API.verifyStore({ store_id: store.id });
+      if (approved) await window.MM_API.verifyStore({ store_id: store.id, duplicate_review_confirmed: true, gst_review_confirmed: true });
+      else if (requestInfo) await window.MM_API.requestStoreInformation({ store_id: store.id, reason });
+      else if (suspend) await window.MM_API.suspendStore({ store_id: store.id, reason });
       else await window.MM_API.rejectStore({ store_id: store.id, reason });
       await loadStores();
-      window.alert(approved ? 'Store approved.' : 'Store rejected.');
+      window.alert(approved ? 'Store approved.' : requestInfo ? 'Information request recorded.' : suspend ? 'Store suspended.' : 'Store rejected.');
     } catch (error) {
       renderDetail();
       window.alert(error.message || 'The store status could not be updated. Please try again.');
