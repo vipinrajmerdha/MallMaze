@@ -289,10 +289,10 @@ html body.mm-shopper-experience nav.sm-header {
   top: auto !important;
 }
 html body.mm-shopper-experience .sm-loc-copy {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  line-height: 1.15;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  line-height: 1.15 !important;
   min-width: 0;
   text-align: left;
 }
@@ -324,6 +324,44 @@ html body.mm-shopper-experience button.sm-subnav-link {
   vertical-align: middle;
   font-family: var(--qc-font);
   line-height: 1;
+}
+
+/* Hide any Gemini AI Copilot elements globally */
+#mm-copilot-trigger,
+#mm-copilot-drawer,
+.mm-copilot-trigger,
+.mm-copilot-drawer {
+  display: none !important;
+}
+
+/* Store Registration Wizard (autoshelf.html?view=create) clean mobile & desktop layout */
+.sr-page {
+  min-height: auto !important;
+  padding: 20px 18px 56px !important;
+}
+.sr-topbar {
+  flex-wrap: wrap !important;
+  gap: 10px !important;
+}
+.sr-stepper {
+  gap: 10px !important;
+  padding-bottom: 6px !important;
+}
+.sr-step-btn {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  padding: 7px 12px !important;
+  border-radius: 999px !important;
+  background: #ffffff !important;
+  border: 1px solid var(--line) !important;
+}
+@media (max-width: 767px) {
+  .sr-page {
+    padding: 14px 12px 32px !important;
+  }
+  .vs-toast {
+    display: none !important;
+  }
 }
 
 /* Prevent mobile scroll lock when bottom-nav Stores (autoshelf.html?view=stores) opens */
