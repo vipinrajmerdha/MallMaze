@@ -606,7 +606,7 @@ function enableShopperExperience(file) {
   document.body.classList.add('mm-shopper-experience');
   const styles = [
     { href: 'assets/css/tokens.css?v=ux-20261209-2', id: 'mm-shopper-tokens' },
-    { href: 'assets/css/qc-ui.css?v=qc-20261227-6', id: 'qc-ui-styles' },
+    { href: 'assets/css/qc-ui.css?v=qc-20261227-7', id: 'qc-ui-styles' },
     { href: 'assets/css/shopper-experience.css?v=ux-20261209-2', id: 'mm-shopper-experience-styles' }
   ];
   styles.forEach(({ href, id }) => {
@@ -915,7 +915,7 @@ function renderNavbar() {
         ${navItem('orders.html?view=customer', 'Orders', file === 'orders.html' || file === 'order.html')}
       </div>
     </div>
-    ${isShopperPage && file !== 'index.html' ? (() => {
+    ${file === 'products.html' ? (() => {
       const qcCats = [
         { key: '', label: 'All', svg: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' },
         { key: 'Grocery', label: 'Grocery', svg: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>' },

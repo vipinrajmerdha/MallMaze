@@ -1,11 +1,8 @@
 /* MallMaze Quick-Commerce Design System Components
  * Uses variables from assets/css/tokens.css.
  * Safe across all shopper pages without touching merchant/admin portals.
+ * Cross-document @view-transition removed to avoid aborted navigation flashes on slow connections.
  */
-
-@view-transition {
-  navigation: auto;
-}
 
 /* Global icon style: crisp 2px rounded strokes */
 .qc-icon {
@@ -286,7 +283,11 @@ body.mm-shopper-experience {
   color: var(--ink-900);
 }
 
-/* Header alignment tweaks — preserves the original MallMaze header styling */
+/* Header alignment tweaks — keeps header natural flow so it never covers page content on scroll */
+html body.mm-shopper-experience nav.sm-header {
+  position: relative !important;
+  top: auto !important;
+}
 html body.mm-shopper-experience .sm-loc-copy {
   display: flex;
   flex-direction: column;
@@ -631,18 +632,21 @@ body.mm-shopper-experience .sm-subnav-desktop {
 
 @media (max-width: 640px) {
   .qc-catbar-inner {
-    display: grid;
+    display: flex;
+    justify-content: flex-start;
     width: 100%;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 2px;
-    padding: 5px 10px 0;
-    overflow: visible;
+    gap: 6px;
+    padding: 4px 10px 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
   }
   .qc-cat-tab {
-    width: 100%;
-    min-width: 0;
-    min-height: 50px;
-    padding: 5px 2px 8px;
+    flex: 0 0 auto;
+    min-width: 62px;
+    min-height: 46px;
+    padding: 4px 6px 8px;
     font-size: 11px;
   }
   .qc-cat-tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
