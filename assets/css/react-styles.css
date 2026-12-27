@@ -99,8 +99,8 @@ nav .hidden.md\:flex a {
 }
 
 nav.sm-header {
-  position: sticky !important;
-  top: 0;
+  position: relative !important;
+  top: auto;
   z-index: 80;
   background: #fff !important;
   border-bottom: 1px solid rgba(15, 23, 42, 0.08);
