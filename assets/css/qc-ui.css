@@ -326,6 +326,57 @@ html body.mm-shopper-experience button.sm-subnav-link {
   line-height: 1;
 }
 
+/* Hide old duplicate search bars & bulky desktop Filters sidebar (DOM kept intact for JS & Filters modal) */
+#product-search-form,
+.product-quick-categories,
+#product-filter-panel,
+#product-filter-backdrop,
+#deals-discovery-form .deals-search-field {
+  display: none !important;
+}
+.product-discovery-layout {
+  display: block !important;
+  grid-template-columns: 1fr !important;
+}
+.product-discovery-layout .product-results {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+#deals-discovery-form.deals-filter-panel {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)) !important;
+}
+#cmp-form.cmp-search-form {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  height: 48px !important;
+  padding: 0 6px 0 16px !important;
+  border: 1.5px solid var(--line) !important;
+  border-radius: var(--radius-pill) !important;
+  background: #ffffff !important;
+  box-shadow: 0 4px 14px rgb(15 23 42 / 6%) !important;
+}
+#cmp-form.cmp-search-form input {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  border: 0 !important;
+  outline: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 14px !important;
+}
+#cmp-form.cmp-search-form button[type="submit"] {
+  height: 36px !important;
+  padding: 0 18px !important;
+  border: 0 !important;
+  border-radius: var(--radius-pill) !important;
+  background: var(--brand-navy) !important;
+  color: #ffffff !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+}
+
 /* Single-line rounded search bar + inline Filters button inside header */
 .qc-nav-search-row {
   display: flex;
