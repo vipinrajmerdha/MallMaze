@@ -326,6 +326,91 @@ html body.mm-shopper-experience button.sm-subnav-link {
   line-height: 1;
 }
 
+/* Prevent mobile scroll lock when bottom-nav Stores (autoshelf.html?view=stores) opens */
+html:has(body.sd-view),
+body.sd-view {
+  overflow-x: clip !important;
+  overflow-y: auto !important;
+  height: auto !important;
+  touch-action: pan-y !important;
+}
+
+/* Home Page quick-action bar (Fast Delivery, Reserve & Try, Scan & Go, Compare Prices, Store POS)
+ * Single-line sleek horizontal scrollable bar on mobile instead of 2-2-1 grid
+ */
+@media (max-width: 767px) {
+  .mm-homepage .floating-glass-bar-wrap {
+    overflow: visible !important;
+    padding-inline: 12px !important;
+  }
+  .mm-homepage .floating-glass-bar {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    gap: 10px !important;
+    padding: 4px 2px 10px !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .mm-homepage .floating-glass-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .mm-homepage .glass-action-btn {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: max-content !important;
+    max-width: none !important;
+    min-height: 54px !important;
+    padding: 8px 14px 8px 10px !important;
+    gap: 9px !important;
+    border: 1.5px solid var(--line) !important;
+    border-radius: 16px !important;
+    background: #ffffff !important;
+    box-shadow: 0 4px 12px rgb(15 23 42 / 6%) !important;
+    scroll-snap-align: start;
+    overflow: visible !important;
+  }
+  .mm-homepage .glass-btn-title {
+    white-space: nowrap !important;
+    font-size: 13px !important;
+  }
+  .mm-homepage .glass-btn-sub {
+    white-space: nowrap !important;
+    font-size: 11px !important;
+  }
+  .mm-homepage .glass-btn-arrow {
+    display: none !important;
+  }
+}
+
+/* Malls & Mall page category/filter chips stay single-line scrollable on mobile */
+@media (max-width: 767px) {
+  .storefront-filter-panel,
+  .category-rail {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    gap: 10px !important;
+    padding-bottom: 8px !important;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .storefront-filter-panel::-webkit-scrollbar,
+  .category-rail::-webkit-scrollbar {
+    display: none;
+  }
+  .storefront-filter-panel > *,
+  .category-rail > * {
+    flex: 0 0 auto !important;
+  }
+}
+
 /* Hide old duplicate search bars & bulky desktop Filters sidebar (DOM kept intact for JS & Filters modal) */
 #product-search-form,
 .product-quick-categories,

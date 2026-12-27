@@ -606,7 +606,7 @@ function enableShopperExperience(file) {
   document.body.classList.add('mm-shopper-experience');
   const styles = [
     { href: 'assets/css/tokens.css?v=ux-20261209-2', id: 'mm-shopper-tokens' },
-    { href: 'assets/css/qc-ui.css?v=qc-20261227-11', id: 'qc-ui-styles' },
+    { href: 'assets/css/qc-ui.css?v=qc-20261227-12', id: 'qc-ui-styles' },
     { href: 'assets/css/shopper-experience.css?v=ux-20261209-2', id: 'mm-shopper-experience-styles' }
   ];
   styles.forEach(({ href, id }) => {
