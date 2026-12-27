@@ -914,7 +914,7 @@ function renderNavbar() {
         ${navItem('orders.html?view=customer', 'Orders', file === 'orders.html' || file === 'order.html')}
       </div>
     </div>
-    ${isShopperPage ? (() => {
+    ${isShopperPage && file !== 'index.html' ? (() => {
       const qcCats = [
         { key: '', label: 'All', svg: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' },
         { key: 'Grocery', label: 'Grocery', svg: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>' },
@@ -940,6 +940,40 @@ function renderNavbar() {
       </div>`;
     })() : ''}
   `;
+
+  // On Home page (index.html), place the category icon strip inside "Shop by category" instead of on top of the hero video
+  if (file === 'index.html' && !el('qc-catbar-inner')) {
+    const categoriesSlot = el('categories-list');
+    if (categoriesSlot && categoriesSlot.parentNode) {
+      const qcCatsHome = [
+        { key: '', label: 'All', svg: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' },
+        { key: 'Grocery', label: 'Grocery', svg: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>' },
+        { key: 'Electronics', label: 'Electronics', svg: '<rect x="4" y="3" width="16" height="12" rx="2"/><path d="M8 21h8M12 15v6"/>' },
+        { key: 'Fashion', label: 'Fashion', svg: '<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23Z"/>' },
+        { key: 'Sports', label: 'Sports', svg: '<circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>' },
+        { key: 'Beauty', label: 'Beauty', svg: '<path d="M12 3l1.9 5.8h6.1l-4.9 3.6 1.9 5.8-5-3.6-5 3.6 1.9-5.8-4.9-3.6h6.1z"/>' },
+        { key: 'Home & Living', label: 'Home', svg: '<path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 22V12h6v10"/>' },
+        { key: '__deals__', label: 'Deals', svg: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>' }
+      ];
+      const activeCatHome = String(new URLSearchParams(location.search).get('category') || '').trim();
+      const inlineBar = document.createElement('div');
+      inlineBar.className = 'qc-catbar qc-catbar--inline mt-5';
+      inlineBar.setAttribute('role', 'region');
+      inlineBar.setAttribute('aria-label', 'Shop by category');
+      inlineBar.innerHTML = `<div class="qc-catbar-inner" id="qc-catbar-inner" role="tablist">
+        ${qcCatsHome.map((c) => {
+          const isActive = activeCatHome.toLowerCase() === c.key.toLowerCase();
+          return `<button type="button" role="tab" aria-selected="${isActive ? 'true' : 'false'}" class="qc-cat-tab ${isActive ? 'is-active' : ''}" data-qc-cat="${escapeHtml(c.key)}">
+            <svg viewBox="0 0 24 24" aria-hidden="true">${c.svg}</svg>
+            <span>${escapeHtml(c.label)}</span>
+          </button>`;
+        }).join('')}
+        <span class="qc-cat-indicator" id="qc-cat-indicator" aria-hidden="true"></span>
+      </div>`;
+      categoriesSlot.parentNode.insertBefore(inlineBar, categoriesSlot);
+      categoriesSlot.style.display = 'none';
+    }
+  }
 
   const locWrap = nav.querySelector('.sm-location-wrap');
   const locBtn = el('sm-location-btn');

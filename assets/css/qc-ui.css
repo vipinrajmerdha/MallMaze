@@ -586,6 +586,16 @@ body.mm-shopper-experience .sm-subnav-link.active {
   border-bottom: 1px solid var(--line);
   z-index: var(--z-catbar);
 }
+.qc-catbar.qc-catbar--inline {
+  z-index: 1;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+  padding: 6px 4px 0;
+}
+#shop-categories #categories-list {
+  display: none !important;
+}
 .qc-catbar-inner {
   position: relative;
   display: flex;
