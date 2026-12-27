@@ -284,6 +284,8 @@ body.mm-shopper-experience {
 }
 
 /* Header alignment tweaks — keeps header natural flow so it never covers page content on scroll */
+html body nav,
+html body nav.sm-header,
 html body.mm-shopper-experience nav.sm-header {
   position: relative !important;
   top: auto !important;
