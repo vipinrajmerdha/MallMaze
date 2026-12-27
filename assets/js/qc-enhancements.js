@@ -817,13 +817,14 @@
   }
 
   /* =================================================================
-   * Deals & Local Stores Split Two-Pane Filter Sheet (reuses Step 7 modal)
+   * Deals, Local Stores & Malls Split Two-Pane Filter Sheet (reuses Step 7 modal)
    * ================================================================= */
   function initDealsAndStoresFilterSheet() {
     const file = (location.pathname.split("/").pop() || "").toLowerCase();
     const isDeals = file === "deals.html";
     const isStores = file === "autoshelf.html" && new URLSearchParams(location.search).get("view") === "stores";
-    if (!isDeals && !isStores) return;
+    const isMalls = file === "malls.html";
+    if (!isDeals && !isStores && !isMalls) return;
     if (document.body.dataset.qcAltSheetReady === "1") return;
 
     const dealCat = isDeals ? document.getElementById("deals-category-filter") : null;
@@ -835,8 +836,13 @@
     const storeSort = isStores ? document.getElementById("store-directory-sort") : null;
     const storeChips = isStores ? Array.from(document.querySelectorAll(".sd-filter-chip[data-category-filter]")) : [];
 
+    const mallCity = isMalls ? document.getElementById("mall-city-filter") : null;
+    const mallSort = isMalls ? document.getElementById("mall-sort-filter") : null;
+    const mallClear = isMalls ? document.getElementById("clear-mall-filters") : null;
+
     if (isDeals && (!dealCat || !dealDisc || !dealSort)) return;
     if (isStores && !storeCity && !storeSort && !storeChips.length) return;
+    if (isMalls && (!mallCity || !mallSort)) return;
     document.body.dataset.qcAltSheetReady = "1";
 
     let sec = "sort";
@@ -848,6 +854,9 @@
         if (dealCat?.value) n++;
         if (dealDisc?.value) n++;
         if (dealSort?.value && dealSort.value !== "discount") n++;
+      } else if (isMalls) {
+        if (mallCity?.value) n++;
+        if (mallSort?.value && mallSort.value !== "popular") n++;
       } else {
         if (storeCity?.value && storeCity.value !== "all") n++;
         if (storeSort?.value && storeSort.value !== "name") n++;
@@ -870,7 +879,9 @@
       if (!btn) return;
       const txt = isDeals
         ? (document.getElementById("deals-result-count")?.textContent?.trim() || "offers")
-        : (document.getElementById("store-directory-count")?.textContent?.trim() || "stores");
+        : isMalls
+          ? (document.getElementById("mall-result-count")?.textContent?.trim() || "malls")
+          : (document.getElementById("store-directory-count")?.textContent?.trim() || "stores");
       btn.textContent = `Show ${txt}`;
     };
 
@@ -884,11 +895,16 @@
             { id: "category", label: "Category", active: Boolean(dealCat?.value) },
             { id: "discount", label: "Discount", active: Boolean(dealDisc?.value) }
           ]
-        : [
-            { id: "sort", label: "Sort", active: Boolean(storeSort?.value && storeSort.value !== "name") },
-            { id: "category", label: "Category", active: Boolean(document.querySelector('.sd-filter-chip.active[data-category-filter]:not([data-category-filter="all"])')) },
-            { id: "city", label: "City", active: Boolean(storeCity?.value && storeCity.value !== "all") }
-          ];
+        : isMalls
+          ? [
+              { id: "sort", label: "Sort", active: Boolean(mallSort?.value && mallSort.value !== "popular") },
+              { id: "city", label: "City", active: Boolean(mallCity?.value) }
+            ]
+          : [
+              { id: "sort", label: "Sort", active: Boolean(storeSort?.value && storeSort.value !== "name") },
+              { id: "category", label: "Category", active: Boolean(document.querySelector('.sd-filter-chip.active[data-category-filter]:not([data-category-filter="all"])')) },
+              { id: "city", label: "City", active: Boolean(storeCity?.value && storeCity.value !== "all") }
+            ];
 
       nav.innerHTML = sections.map((s) => `
         <button type="button" role="tab" aria-selected="${sec === s.id}" class="qc-sheet-nav-btn ${sec === s.id ? "is-active" : ""}" data-alt-sec="${s.id}">
@@ -903,6 +919,24 @@
       if (isDeals) {
         const src = sec === "category" ? dealCat : sec === "discount" ? dealDisc : dealSort;
         const opts = Array.from(src.options || []);
+        pane.innerHTML = opts.map((o) => `
+          <label class="qc-sheet-option">
+            <input type="radio" name="qc-alt-${sec}" value="${esc(o.value)}" ${src.value === o.value ? "checked" : ""} />
+            <span>${esc(o.textContent)}</span>
+          </label>
+        `).join("");
+        pane.querySelectorAll(`input[name="qc-alt-${sec}"]`).forEach((r) => {
+          r.addEventListener("change", () => {
+            src.value = r.value;
+            src.dispatchEvent(new Event("change", { bubbles: true }));
+            syncHeaderBtn();
+            render();
+            setTimeout(updateApplyText, 80);
+          });
+        });
+      } else if (isMalls) {
+        const src = sec === "city" ? mallCity : mallSort;
+        const opts = Array.from(src?.options || []);
         pane.innerHTML = opts.map((o) => `
           <label class="qc-sheet-option">
             <input type="radio" name="qc-alt-${sec}" value="${esc(o.value)}" ${src.value === o.value ? "checked" : ""} />
@@ -964,11 +998,11 @@
       overlay.className = "qc-sheet-overlay";
       overlay.setAttribute("role", "dialog");
       overlay.setAttribute("aria-modal", "true");
-      overlay.setAttribute("aria-label", isDeals ? "Filter deals" : "Filter stores");
+      overlay.setAttribute("aria-label", isDeals ? "Filter deals" : isMalls ? "Filter malls" : "Filter stores");
       overlay.innerHTML = `
         <div class="qc-filter-sheet">
           <div class="qc-sheet-head">
-            <h2 class="qc-sheet-title">${isDeals ? "Filter Offers" : "Filter Stores"}</h2>
+            <h2 class="qc-sheet-title">${isDeals ? "Filter Offers" : isMalls ? "Filter Malls" : "Filter Stores"}</h2>
             <button type="button" class="qc-sheet-close" id="qc-alt-sheet-close" aria-label="Close filters">&times;</button>
           </div>
           <div class="qc-sheet-body">
@@ -990,6 +1024,9 @@
         if (isDeals) {
           dealClear?.click();
           if (dealSort) { dealSort.value = "discount"; dealSort.dispatchEvent(new Event("change", { bubbles: true })); }
+        } else if (isMalls) {
+          mallClear?.click();
+          if (mallSort) { mallSort.value = "popular"; mallSort.dispatchEvent(new Event("change", { bubbles: true })); }
         } else {
           document.querySelector('.sd-filter-chip[data-category-filter="all"]')?.click();
           if (storeCity) { storeCity.value = "all"; storeCity.dispatchEvent(new Event("change", { bubbles: true })); }

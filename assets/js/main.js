@@ -606,7 +606,7 @@ function enableShopperExperience(file) {
   document.body.classList.add('mm-shopper-experience');
   const styles = [
     { href: 'assets/css/tokens.css?v=ux-20261209-2', id: 'mm-shopper-tokens' },
-    { href: 'assets/css/qc-ui.css?v=qc-20261227-12', id: 'qc-ui-styles' },
+    { href: 'assets/css/qc-ui.css?v=qc-20261227-13', id: 'qc-ui-styles' },
     { href: 'assets/css/shopper-experience.css?v=ux-20261209-2', id: 'mm-shopper-experience-styles' }
   ];
   styles.forEach(({ href, id }) => {
@@ -903,7 +903,7 @@ function renderNavbar() {
             <input id="sm-nav-search-input" name="search" type="search" placeholder="Search products, brands, or stores..." autocomplete="off" value="${escapeHtml(new URLSearchParams(location.search).get('search') || '')}" />
             <button type="submit">Search</button>
           </form>
-          ${(file === 'products.html' || file === 'deals.html' || isStoreDirectory) ? `<button type="button" id="qc-inline-filters-btn" class="qc-inline-filters-btn" data-sf-open="sort" aria-label="Open filters">
+          ${(file === 'products.html' || file === 'deals.html' || isStoreDirectory || file === 'malls.html') ? `<button type="button" id="qc-inline-filters-btn" class="qc-inline-filters-btn" data-sf-open="sort" aria-label="Open filters">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
             <span>Filters</span>
           </button>` : ''}

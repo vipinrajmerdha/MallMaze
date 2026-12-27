@@ -419,7 +419,8 @@ body.sd-view {
 #deals-discovery-form,
 .deals-quick-filters,
 .sd-toolbar,
-.sd-directory-controls {
+.sd-directory-controls,
+#mall-discovery-form {
   display: none !important;
 }
 .product-discovery-layout {

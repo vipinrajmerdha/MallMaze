@@ -65,7 +65,7 @@
           const matchingStoreCount = (source.stores || data.stores || []).filter(function (store) { return String(store.mallId || store.mall_id || '') === String(mall.id); }).length;
           const storeCount = matchingStoreCount || Number(mall.storeCount || 0);
           return '<article class="storefront-mall-card">' +
-            '<a class="storefront-mall-image" href="mall.html?id=' + mallId + '"><img src="' + esc(mall.image || 'assets/media/hero-mall.jpg') + '" alt="' + esc(mall.name) + '" loading="lazy" decoding="async"></a>' +
+            '<a class="storefront-mall-image" href="mall.html?id=' + mallId + '"><img src="' + esc(mall.image || 'assets/media/hero-mall.jpg') + '" alt="' + esc(mall.name) + '" loading="lazy" decoding="async" onerror="this.onerror=null;this.src=\'assets/media/hero-mall.jpg\'"></a>' +
             '<div class="storefront-mall-copy"><div class="storefront-mall-kicker">' + (mall.rating ? '<span>' + esc(Number(mall.rating).toFixed(1)) + ' rated</span>' : '<span>Local shopping</span>') + '<span>' + storeCount + ' stores</span></div>' +
             '<h2>' + esc(mall.name) + '</h2><p>' + esc(mall.location || mall.description || 'Explore local stores and offers.') + '</p>' +
             '<div class="storefront-card-actions"><a href="mall.html?id=' + mallId + '">Explore mall</a><a href="walkthrough.html?mallId=' + mallId + '">Walkthrough</a></div></div></article>';
