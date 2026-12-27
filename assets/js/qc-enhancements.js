@@ -375,22 +375,21 @@
     const maxInput = document.getElementById("product-max-price");
     const stockCheck = document.getElementById("product-in-stock");
     const brandWrap = document.getElementById("product-brand-options");
-    if (!resultsSection || !catSelect || !sortSelect || document.getElementById("qc-sf-chips")) return;
+    if (!resultsSection || !catSelect || !sortSelect || document.body.dataset.qcSheetReady === "1") return;
+    document.body.dataset.qcSheetReady = "1";
 
-    // Hide duplicate search bar on products.html (coloured header already has the search bar)
+    // Hide bulky duplicate search & popular chips bar on products.html (single-line header search + Filters button handles all)
     const oldSearchForm = document.getElementById("product-search-form");
     if (oldSearchForm) oldSearchForm.style.display = "none";
-
-    // Inject quick chips bar above results
-    const chipsBar = document.createElement("div");
-    chipsBar.id = "qc-sf-chips";
-    chipsBar.className = "qc-sf-chips";
-    chipsBar.setAttribute("aria-label", "Quick sort and filter");
-    resultsSection.prepend(chipsBar);
+    const popularBar = document.getElementById("product-popular-searches");
+    if (popularBar) popularBar.style.display = "none";
+    const oldChipsBar = document.getElementById("qc-sf-chips");
+    if (oldChipsBar) oldChipsBar.remove();
 
     const countActiveFilters = () => {
       let n = 0;
       if (catSelect.value) n += 1;
+      if (sortSelect.value && sortSelect.value !== "rec") n += 1;
       if (minInput?.value) n += 1;
       if (maxInput?.value) n += 1;
       if (stockCheck?.checked) n += 1;
@@ -402,71 +401,22 @@
 
     const renderChipsBar = () => {
       const count = countActiveFilters();
-      const ratingEl = document.querySelector('input[name="product-rating-filter"]:checked');
-      const ratingVal = ratingEl ? Number(ratingEl.value) : 0;
-      chipsBar.innerHTML = `
-        <button type="button" class="qc-sf-chip ${count > 0 ? "is-active" : ""}" data-sf-open="sort">
-          <svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+      const filterBtn = document.getElementById("qc-inline-filters-btn");
+      if (filterBtn) {
+        filterBtn.classList.toggle("is-active", count > 0);
+        filterBtn.innerHTML = `
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
           <span>Filters</span>
           ${count > 0 ? `<span class="qc-sf-badge">${count}</span>` : ""}
-        </button>
-        <button type="button" class="qc-sf-chip ${sortSelect.value !== "rec" ? "is-active" : ""}" data-sf-open="sort">
-          <span>Sort</span>
-        </button>
-        <button type="button" class="qc-sf-chip ${sortSelect.value === "price_asc" ? "is-active" : ""}" data-sf-sort="price_asc">
-          <span>Price: Low–High</span>
-        </button>
-        <button type="button" class="qc-sf-chip ${ratingVal >= 4 ? "is-active" : ""}" data-sf-rating="4">
-          <span>4★ &amp; above</span>
-        </button>
-        <button type="button" class="qc-sf-chip ${stockCheck?.checked ? "is-active" : ""}" data-sf-stock="1">
-          <span>In Stock</span>
-        </button>
-        <button type="button" class="qc-sf-chip ${sortSelect.value === "discount" ? "is-active" : ""}" data-sf-sort="discount">
-          <span>Top Discount</span>
-        </button>
-      `;
-    };
-
-    const applyAndSync = () => {
-      const applyBtn = document.getElementById("apply-product-filters");
-      if (window.matchMedia("(max-width: 767px)").matches && applyBtn) {
-        applyBtn.click();
+        `;
       }
-      renderChipsBar();
     };
 
-    chipsBar.addEventListener("click", (e) => {
+    document.addEventListener("click", (e) => {
       const openBtn = e.target.closest("[data-sf-open]");
-      if (openBtn) {
-        openFilterSheet(openBtn.getAttribute("data-sf-open") || "sort");
-        return;
-      }
-      const sortBtn = e.target.closest("[data-sf-sort]");
-      if (sortBtn) {
-        const val = sortBtn.getAttribute("data-sf-sort");
-        sortSelect.value = sortSelect.value === val ? "rec" : val;
-        sortSelect.dispatchEvent(new Event("change", { bubbles: true }));
-        renderChipsBar();
-        return;
-      }
-      const ratingBtn = e.target.closest("[data-sf-rating]");
-      if (ratingBtn) {
-        const curr = document.querySelector('input[name="product-rating-filter"]:checked');
-        const nextVal = curr && Number(curr.value) === 4 ? "0" : "4";
-        const targetRadio = document.querySelector(`input[name="product-rating-filter"][value="${nextVal}"]`);
-        if (targetRadio) {
-          targetRadio.checked = true;
-          targetRadio.dispatchEvent(new Event("change", { bubbles: true }));
-          applyAndSync();
-        }
-        return;
-      }
-      if (e.target.closest("[data-sf-stock]") && stockCheck) {
-        stockCheck.checked = !stockCheck.checked;
-        stockCheck.dispatchEvent(new Event("change", { bubbles: true }));
-        applyAndSync();
-      }
+      if (!openBtn) return;
+      e.preventDefault();
+      openFilterSheet(openBtn.getAttribute("data-sf-open") || "sort");
     });
 
     function buildFilterSheet() {

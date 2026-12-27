@@ -606,7 +606,7 @@ function enableShopperExperience(file) {
   document.body.classList.add('mm-shopper-experience');
   const styles = [
     { href: 'assets/css/tokens.css?v=ux-20261209-2', id: 'mm-shopper-tokens' },
-    { href: 'assets/css/qc-ui.css?v=qc-20261227-8', id: 'qc-ui-styles' },
+    { href: 'assets/css/qc-ui.css?v=qc-20261227-9', id: 'qc-ui-styles' },
     { href: 'assets/css/shopper-experience.css?v=ux-20261209-2', id: 'mm-shopper-experience-styles' }
   ];
   styles.forEach(({ href, id }) => {
@@ -896,12 +896,18 @@ function renderNavbar() {
 
 
 
-        ${file === 'index.html' ? '' : `<form id="sm-nav-search-form" class="sm-nav-search" role="search" action="products.html" method="get">
-          <label class="visually-hidden" for="sm-nav-search-input">Search products, brands, or stores</label>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"></circle><path d="m20 20-4.2-4.2"></path></svg>
-          <input id="sm-nav-search-input" name="search" type="search" placeholder="Search products, brands, or stores..." autocomplete="off" value="${escapeHtml(new URLSearchParams(location.search).get('search') || '')}" />
-          <button type="submit">Search</button>
-        </form>`}
+        ${file === 'index.html' ? '' : `<div class="qc-nav-search-row">
+          <form id="sm-nav-search-form" class="sm-nav-search" role="search" action="products.html" method="get">
+            <label class="visually-hidden" for="sm-nav-search-input">Search products, brands, or stores</label>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"></circle><path d="m20 20-4.2-4.2"></path></svg>
+            <input id="sm-nav-search-input" name="search" type="search" placeholder="Search products, brands, or stores..." autocomplete="off" value="${escapeHtml(new URLSearchParams(location.search).get('search') || '')}" />
+            <button type="submit">Search</button>
+          </form>
+          ${file === 'products.html' ? `<button type="button" id="qc-inline-filters-btn" class="qc-inline-filters-btn" data-sf-open="sort" aria-label="Open filters">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+            <span>Filters</span>
+          </button>` : ''}
+        </div>`}
 
       <!-- ROW 3: Secondary Desktop Navigation Strip -->
       <div class="sm-subnav-desktop">
@@ -915,31 +921,6 @@ function renderNavbar() {
         ${navItem('orders.html?view=customer', 'Orders', file === 'orders.html' || file === 'order.html')}
       </div>
     </div>
-    ${file === 'products.html' ? (() => {
-      const qcCats = [
-        { key: '', label: 'All', svg: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' },
-        { key: 'Grocery', label: 'Grocery', svg: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>' },
-        { key: 'Electronics', label: 'Electronics', svg: '<rect x="4" y="3" width="16" height="12" rx="2"/><path d="M8 21h8M12 15v6"/>' },
-        { key: 'Fashion', label: 'Fashion', svg: '<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23Z"/>' },
-        { key: 'Sports', label: 'Sports', svg: '<circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>' },
-        { key: 'Beauty', label: 'Beauty', svg: '<path d="M12 3l1.9 5.8h6.1l-4.9 3.6 1.9 5.8-5-3.6-5 3.6 1.9-5.8-4.9-3.6h6.1z"/>' },
-        { key: 'Home & Living', label: 'Home', svg: '<path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 22V12h6v10"/>' },
-        { key: '__deals__', label: 'Deals', svg: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>' }
-      ];
-      const activeCat = file === 'deals.html' ? '__deals__' : String(new URLSearchParams(location.search).get('category') || '').trim();
-      return `<div class="qc-catbar" role="region" aria-label="Shop categories">
-        <div class="qc-catbar-inner" id="qc-catbar-inner" role="tablist">
-          ${qcCats.map((c) => {
-            const isActive = activeCat.toLowerCase() === c.key.toLowerCase();
-            return `<button type="button" role="tab" aria-selected="${isActive ? 'true' : 'false'}" class="qc-cat-tab ${isActive ? 'is-active' : ''}" data-qc-cat="${escapeHtml(c.key)}">
-              <svg viewBox="0 0 24 24" aria-hidden="true">${c.svg}</svg>
-              <span>${escapeHtml(c.label)}</span>
-            </button>`;
-          }).join('')}
-          <span class="qc-cat-indicator" id="qc-cat-indicator" aria-hidden="true"></span>
-        </div>
-      </div>`;
-    })() : ''}
   `;
 
   // On Home page (index.html), place the category icon strip inside "Shop by category" instead of on top of the hero video
