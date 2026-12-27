@@ -38,6 +38,8 @@
     <link rel="stylesheet" href="assets/css/home-refresh.css?v=marketplace-20261222-1">
     <link rel="stylesheet" href="assets/css/storefront-ux.css?v=marketplace-20261209-2">
       <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
+        <link rel="stylesheet" href="assets/css/tokens.css?v=qc-20261226-1">
+    <link rel="stylesheet" href="assets/css/qc-ui.css?v=qc-20261227-2">
     <link rel="stylesheet" href="assets/css/responsive.css?v=mallmaze-responsive-20261226-2">
 </head>
   <body class="bg-white mm-homepage">
@@ -61,10 +63,11 @@
             <span class="block text-amber-400">One Platform.</span>
           </h1>
           <p class="mx-auto max-w-2xl text-white/90 text-base sm:text-lg md:text-xl mb-8 drop-shadow">Shop from verified local stores in your city. Smart search finds the best size, fit, color and price &mdash; reserve at the store or get fast delivery.</p>
-          <form class="mx-auto max-w-2xl flex items-center gap-2 rounded-2xl bg-white/10 border border-white/20 p-2 backdrop-blur-md shadow-lg" role="search">
-            <svg class="ml-3 h-4 w-4 text-slate-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <input type="text" id="search-hero" placeholder="Search products, brands, or nearby stores..." class="flex-1 bg-transparent border-none text-white placeholder:text-slate-300 focus:outline-none px-2 text-sm sm:text-base font-medium" />
-            <button type="submit" class="rounded-xl bg-amber-400 px-6 py-2.5 text-xs sm:text-sm font-extrabold text-slate-900 shadow hover:bg-amber-300 transition shrink-0">Search</button>
+          <form id="qc-hero-search-form" class="qc-hero-search" role="search" action="products.html" method="get">
+            <label class="visually-hidden" for="search-hero">Search products, brands, or nearby stores</label>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="search" id="search-hero" name="search" placeholder="Search products, brands, or nearby stores..." autocomplete="off" />
+            <button type="submit">Search</button>
           </form>
           <div class="mm-hero-actions" aria-label="Quick actions">
             <a class="mm-hero-primary" href="products.html">Explore products <span aria-hidden="true">→</span></a>
@@ -399,5 +402,6 @@
     <script src="assets/js/marketplace.js" defer></script>
     <script src="assets/js/home-video-guard.js?v=video-guard-20261210-1" defer></script>
     <script src="assets/js/main.js?v=auth-secure-20261219-4" defer></script>
+    <script src="assets/js/qc-enhancements.js?v=qc-20261227-2" defer></script>
   </body>
 </html>

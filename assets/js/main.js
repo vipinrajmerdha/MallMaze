@@ -895,24 +895,10 @@ function renderNavbar() {
 
 
 
-        ${[
-          'index.html',
-          'products.html',
-          'compare.html',
-          'deals.html',
-          'malls.html',
-          'store.html',
-          'autoshelf.html',
-          'reservations.html',
-          'scan.html',
-          'login.html',
-          'register-store.html',
-          'admin-stores.html',
-          'admin-delivery-partners.html'
-        ].includes(file) ? '' : `<form id="sm-nav-search-form" class="sm-nav-search" role="search" action="products.html" method="get">
+        ${file === 'index.html' ? '' : `<form id="sm-nav-search-form" class="sm-nav-search" role="search" action="products.html" method="get">
           <label class="visually-hidden" for="sm-nav-search-input">Search products, brands, or stores</label>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"></circle><path d="m20 20-4.2-4.2"></path></svg>
-          <input id="sm-nav-search-input" name="search" type="search" placeholder="Search products, brands, stores" autocomplete="off" />
+          <input id="sm-nav-search-input" name="search" type="search" placeholder="Search products, brands, or stores..." autocomplete="off" value="${escapeHtml(new URLSearchParams(location.search).get('search') || '')}" />
           <button type="submit">Search</button>
         </form>`}
 
@@ -924,8 +910,35 @@ function renderNavbar() {
         ${navItem('autoshelf.html?view=stores', 'Local Stores', isStoreDirectory || file === 'store.html')}
         ${navItem('scan.html', 'Scan & Go', file === 'scan.html')}
         ${navItem('compare.html', 'Compare Prices', file === 'compare.html')}
+        <button type="button" class="sm-subnav-link" data-qc-open-buyagain="1" style="background:transparent;border:0;cursor:pointer;">Buy again</button>
+        ${navItem('orders.html?view=customer', 'Orders', file === 'orders.html' || file === 'order.html')}
       </div>
     </div>
+    ${isShopperPage ? (() => {
+      const qcCats = [
+        { key: '', label: 'All', svg: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' },
+        { key: 'Grocery', label: 'Grocery', svg: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>' },
+        { key: 'Electronics', label: 'Electronics', svg: '<rect x="4" y="3" width="16" height="12" rx="2"/><path d="M8 21h8M12 15v6"/>' },
+        { key: 'Fashion', label: 'Fashion', svg: '<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23Z"/>' },
+        { key: 'Sports', label: 'Sports', svg: '<circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>' },
+        { key: 'Beauty', label: 'Beauty', svg: '<path d="M12 3l1.9 5.8h6.1l-4.9 3.6 1.9 5.8-5-3.6-5 3.6 1.9-5.8-4.9-3.6h6.1z"/>' },
+        { key: 'Home & Living', label: 'Home', svg: '<path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 22V12h6v10"/>' },
+        { key: '__deals__', label: 'Deals', svg: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>' }
+      ];
+      const activeCat = file === 'deals.html' ? '__deals__' : String(new URLSearchParams(location.search).get('category') || '').trim();
+      return `<div class="qc-catbar" role="region" aria-label="Shop categories">
+        <div class="qc-catbar-inner" id="qc-catbar-inner" role="tablist">
+          ${qcCats.map((c) => {
+            const isActive = activeCat.toLowerCase() === c.key.toLowerCase();
+            return `<button type="button" role="tab" aria-selected="${isActive ? 'true' : 'false'}" class="qc-cat-tab ${isActive ? 'is-active' : ''}" data-qc-cat="${escapeHtml(c.key)}">
+              <svg viewBox="0 0 24 24" aria-hidden="true">${c.svg}</svg>
+              <span>${escapeHtml(c.label)}</span>
+            </button>`;
+          }).join('')}
+          <span class="qc-cat-indicator" id="qc-cat-indicator" aria-hidden="true"></span>
+        </div>
+      </div>`;
+    })() : ''}
   `;
 
   const locWrap = nav.querySelector('.sm-location-wrap');
@@ -974,21 +987,17 @@ function renderNavbar() {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
       <span>Home</span>
     </a>
-    <a href="index.html#shop-categories" class="mm-bottom-nav-item ${file === 'index.html' && location.hash === '#shop-categories' ? 'active' : ''}">
+    <a href="products.html" class="mm-bottom-nav-item ${file === 'products.html' || file === 'product.html' ? 'active' : ''}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
       <span>Categories</span>
     </a>
-    <a href="deals.html" class="mm-bottom-nav-item ${file === 'deals.html' ? 'active' : ''}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-      <span>Deals</span>
-    </a>
-    <a href="autoshelf.html?view=stores" class="mm-bottom-nav-item ${(isStoreDirectory || file === 'store.html') ? 'active' : ''}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18l-1.5-6h-15L3 10Z"/><path d="M5 10v10h14V10M9 20v-6h6v6"/><path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/></svg>
-      <span>Stores</span>
-    </a>
-    <a href="${state.user ? 'orders.html?view=customer' : `login.html?next=${encodeURIComponent(`${file}${location.search || ''}`)}`}" class="mm-bottom-nav-item ${file === 'login.html' || file === 'orders.html' || file === 'reservations.html' ? 'active' : ''}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-      <span>Account</span>
+    <button type="button" class="mm-bottom-nav-item" data-qc-open-buyagain="1" aria-label="Buy again">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+      <span>Buy again</span>
+    </button>
+    <a href="${state.user ? 'orders.html?view=customer' : `login.html?next=${encodeURIComponent('orders.html?view=customer')}`}" class="mm-bottom-nav-item ${file === 'orders.html' || file === 'order.html' || file === 'reservations.html' ? 'active' : ''}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+      <span>Orders</span>
     </a>
   `;
 
@@ -1058,6 +1067,112 @@ function renderNavbar() {
 
   document.addEventListener('click', window.__smLocOutsideClick);
   document.addEventListener('keydown', window.__smLocEscapeKey);
+
+  // Step 3: Animated underline + in-place category filtering without reload
+  const catbarInner = el('qc-catbar-inner');
+  const catIndicator = el('qc-cat-indicator');
+  const positionCatIndicator = (activeTab) => {
+    if (!catbarInner || !catIndicator || !activeTab) return;
+    const width = Math.max(24, Math.round(activeTab.offsetWidth - 20));
+    const offset = Math.round(activeTab.offsetLeft + (activeTab.offsetWidth - width) / 2);
+    catIndicator.style.width = `${width}px`;
+    catIndicator.style.transform = `translateX(${offset}px)`;
+  };
+  const applyHomeCategoryFilter = (catKey) => {
+    const rails = ['mallmaze-products-list', 'top-deals-rail', 'products-list'];
+    const norm = String(catKey || '').trim().toLowerCase();
+    let totalShown = 0;
+    rails.forEach((railId) => {
+      const rail = el(railId);
+      if (!rail) return;
+      rail.querySelectorAll('.mm-card-product[data-product-id]').forEach((card) => {
+        const pid = String(card.dataset.productId || '');
+        const prod = (window.appData?.products || []).find((item) => String(item.id) === pid);
+        const prodCat = String(prod?.category || '').trim().toLowerCase();
+        const match = !norm || (norm === '__deals__' ? Number(prod?.originalPrice || 0) > Number(prod?.price || 0) : prodCat.includes(norm) || norm.includes(prodCat));
+        card.style.display = match ? '' : 'none';
+        if (match) totalShown += 1;
+      });
+    });
+    const host = el('shop-categories') || document.querySelector('main');
+    let banner = document.getElementById('qc-cat-filter-banner');
+    if (norm) {
+      const label = norm === '__deals__' ? 'Deals' : catKey;
+      if (!banner && host) {
+        banner = document.createElement('div');
+        banner.id = 'qc-cat-filter-banner';
+        banner.className = 'qc-cat-filter-banner';
+        host.prepend(banner);
+      }
+      if (banner) {
+        banner.innerHTML = `<span>Showing <strong>${escapeHtml(label)}</strong>${totalShown === 0 ? ' — no matching items yet' : ` (${totalShown} picks)`}</span><button type="button" id="qc-cat-clear-btn">Show all</button>`;
+        el('qc-cat-clear-btn')?.addEventListener('click', () => {
+          const allTab = catbarInner?.querySelector('[data-qc-cat=""]');
+          allTab?.click();
+        });
+      }
+    } else if (banner) {
+      banner.remove();
+    }
+  };
+
+  if (catbarInner) {
+    const initialActive = catbarInner.querySelector('.qc-cat-tab.is-active') || catbarInner.querySelector('.qc-cat-tab');
+    requestAnimationFrame(() => positionCatIndicator(initialActive));
+    window.addEventListener('resize', () => {
+      const curr = catbarInner.querySelector('.qc-cat-tab.is-active');
+      if (curr) positionCatIndicator(curr);
+    }, { passive: true });
+
+    catbarInner.querySelectorAll('.qc-cat-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const key = tab.getAttribute('data-qc-cat') || '';
+        catbarInner.querySelectorAll('.qc-cat-tab').forEach((t) => {
+          const active = t === tab;
+          t.classList.toggle('is-active', active);
+          t.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        positionCatIndicator(tab);
+        tab.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+
+        if (file === 'products.html') {
+          if (key === '__deals__') {
+            location.href = 'deals.html';
+            return;
+          }
+          const sel = el('product-category-filter');
+          if (sel) {
+            const matchOpt = Array.from(sel.options).find((o) => o.value.toLowerCase() === key.toLowerCase());
+            if (!matchOpt && key) {
+              const opt = document.createElement('option');
+              opt.value = key;
+              opt.textContent = key;
+              sel.appendChild(opt);
+            }
+            sel.value = matchOpt ? matchOpt.value : key;
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+            if (window.matchMedia('(max-width: 767px)').matches) {
+              el('apply-product-filters')?.click();
+            }
+          }
+          const url = new URL(location.href);
+          if (key) url.searchParams.set('category', key);
+          else url.searchParams.delete('category');
+          history.replaceState(null, '', url.toString());
+        } else if (file === 'index.html' || file === '') {
+          const url = new URL(location.href);
+          if (key) url.searchParams.set('category', key);
+          else url.searchParams.delete('category');
+          history.replaceState(null, '', url.toString());
+          applyHomeCategoryFilter(key);
+        } else {
+          location.href = key === '__deals__'
+            ? 'deals.html'
+            : (key ? `products.html?category=${encodeURIComponent(key)}` : 'products.html');
+        }
+      });
+    });
+  }
 
   el('sm-choose-area-btn')?.addEventListener('click', () => {
     closePanel();
