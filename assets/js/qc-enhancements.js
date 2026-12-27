@@ -816,12 +816,214 @@
     });
   }
 
+  /* =================================================================
+   * Deals & Local Stores Split Two-Pane Filter Sheet (reuses Step 7 modal)
+   * ================================================================= */
+  function initDealsAndStoresFilterSheet() {
+    const file = (location.pathname.split("/").pop() || "").toLowerCase();
+    const isDeals = file === "deals.html";
+    const isStores = file === "autoshelf.html" && new URLSearchParams(location.search).get("view") === "stores";
+    if (!isDeals && !isStores) return;
+    if (document.body.dataset.qcAltSheetReady === "1") return;
+
+    const dealCat = isDeals ? document.getElementById("deals-category-filter") : null;
+    const dealDisc = isDeals ? document.getElementById("deals-discount-filter") : null;
+    const dealSort = isDeals ? document.getElementById("deals-sort-filter") : null;
+    const dealClear = isDeals ? document.getElementById("clear-deal-filters") : null;
+
+    const storeCity = isStores ? document.getElementById("store-directory-city") : null;
+    const storeSort = isStores ? document.getElementById("store-directory-sort") : null;
+    const storeChips = isStores ? Array.from(document.querySelectorAll(".sd-filter-chip[data-category-filter]")) : [];
+
+    if (isDeals && (!dealCat || !dealDisc || !dealSort)) return;
+    if (isStores && !storeCity && !storeSort && !storeChips.length) return;
+    document.body.dataset.qcAltSheetReady = "1";
+
+    let sec = "sort";
+    let overlay = null;
+
+    const activeCount = () => {
+      let n = 0;
+      if (isDeals) {
+        if (dealCat?.value) n++;
+        if (dealDisc?.value) n++;
+        if (dealSort?.value && dealSort.value !== "discount") n++;
+      } else {
+        if (storeCity?.value && storeCity.value !== "all") n++;
+        if (storeSort?.value && storeSort.value !== "name") n++;
+        const activeChip = document.querySelector(".sd-filter-chip.active[data-category-filter]");
+        if (activeChip && activeChip.getAttribute("data-category-filter") !== "all") n++;
+      }
+      return n;
+    };
+
+    const syncHeaderBtn = () => {
+      const btn = document.getElementById("qc-inline-filters-btn");
+      if (!btn) return;
+      const c = activeCount();
+      btn.classList.toggle("is-active", c > 0);
+      btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>Filters</span>${c > 0 ? `<span class="qc-sf-badge">${c}</span>` : ""}`;
+    };
+
+    const updateApplyText = () => {
+      const btn = overlay?.querySelector("#qc-alt-sheet-apply");
+      if (!btn) return;
+      const txt = isDeals
+        ? (document.getElementById("deals-result-count")?.textContent?.trim() || "offers")
+        : (document.getElementById("store-directory-count")?.textContent?.trim() || "stores");
+      btn.textContent = `Show ${txt}`;
+    };
+
+    const render = () => {
+      if (!overlay) return;
+      const nav = overlay.querySelector("#qc-alt-sheet-nav");
+      const pane = overlay.querySelector("#qc-alt-sheet-pane");
+      const sections = isDeals
+        ? [
+            { id: "sort", label: "Sort", active: Boolean(dealSort?.value && dealSort.value !== "discount") },
+            { id: "category", label: "Category", active: Boolean(dealCat?.value) },
+            { id: "discount", label: "Discount", active: Boolean(dealDisc?.value) }
+          ]
+        : [
+            { id: "sort", label: "Sort", active: Boolean(storeSort?.value && storeSort.value !== "name") },
+            { id: "category", label: "Category", active: Boolean(document.querySelector('.sd-filter-chip.active[data-category-filter]:not([data-category-filter="all"])')) },
+            { id: "city", label: "City", active: Boolean(storeCity?.value && storeCity.value !== "all") }
+          ];
+
+      nav.innerHTML = sections.map((s) => `
+        <button type="button" role="tab" aria-selected="${sec === s.id}" class="qc-sheet-nav-btn ${sec === s.id ? "is-active" : ""}" data-alt-sec="${s.id}">
+          <span>${esc(s.label)}</span>
+          ${s.active ? `<span class="qc-sheet-dot" aria-hidden="true"></span>` : ""}
+        </button>
+      `).join("");
+      nav.querySelectorAll("[data-alt-sec]").forEach((b) => {
+        b.addEventListener("click", () => { sec = b.getAttribute("data-alt-sec"); render(); });
+      });
+
+      if (isDeals) {
+        const src = sec === "category" ? dealCat : sec === "discount" ? dealDisc : dealSort;
+        const opts = Array.from(src.options || []);
+        pane.innerHTML = opts.map((o) => `
+          <label class="qc-sheet-option">
+            <input type="radio" name="qc-alt-${sec}" value="${esc(o.value)}" ${src.value === o.value ? "checked" : ""} />
+            <span>${esc(o.textContent)}</span>
+          </label>
+        `).join("");
+        pane.querySelectorAll(`input[name="qc-alt-${sec}"]`).forEach((r) => {
+          r.addEventListener("change", () => {
+            src.value = r.value;
+            src.dispatchEvent(new Event("change", { bubbles: true }));
+            syncHeaderBtn();
+            render();
+            setTimeout(updateApplyText, 80);
+          });
+        });
+      } else if (sec === "category") {
+        const chips = Array.from(document.querySelectorAll(".sd-filter-chip[data-category-filter]"));
+        pane.innerHTML = chips.map((ch) => `
+          <label class="qc-sheet-option">
+            <input type="radio" name="qc-alt-scat" value="${esc(ch.getAttribute("data-category-filter"))}" ${ch.classList.contains("active") ? "checked" : ""} />
+            <span>${esc(ch.textContent.trim())}</span>
+          </label>
+        `).join("");
+        pane.querySelectorAll('input[name="qc-alt-scat"]').forEach((r) => {
+          r.addEventListener("change", () => {
+            const target = document.querySelector(`.sd-filter-chip[data-category-filter="${CSS.escape(r.value)}"]`);
+            target?.click();
+            syncHeaderBtn();
+            render();
+            setTimeout(updateApplyText, 80);
+          });
+        });
+      } else {
+        const src = sec === "city" ? storeCity : storeSort;
+        const opts = Array.from(src?.options || []);
+        pane.innerHTML = opts.map((o) => `
+          <label class="qc-sheet-option">
+            <input type="radio" name="qc-alt-${sec}" value="${esc(o.value)}" ${src.value === o.value ? "checked" : ""} />
+            <span>${esc(o.textContent)}</span>
+          </label>
+        `).join("");
+        pane.querySelectorAll(`input[name="qc-alt-${sec}"]`).forEach((r) => {
+          r.addEventListener("change", () => {
+            src.value = r.value;
+            src.dispatchEvent(new Event("change", { bubbles: true }));
+            syncHeaderBtn();
+            render();
+            setTimeout(updateApplyText, 80);
+          });
+        });
+      }
+      updateApplyText();
+    };
+
+    const ensureOverlay = () => {
+      if (overlay) return overlay;
+      overlay = document.createElement("div");
+      overlay.id = "qc-alt-filter-overlay";
+      overlay.className = "qc-sheet-overlay";
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
+      overlay.setAttribute("aria-label", isDeals ? "Filter deals" : "Filter stores");
+      overlay.innerHTML = `
+        <div class="qc-filter-sheet">
+          <div class="qc-sheet-head">
+            <h2 class="qc-sheet-title">${isDeals ? "Filter Offers" : "Filter Stores"}</h2>
+            <button type="button" class="qc-sheet-close" id="qc-alt-sheet-close" aria-label="Close filters">&times;</button>
+          </div>
+          <div class="qc-sheet-body">
+            <div class="qc-sheet-nav" id="qc-alt-sheet-nav" role="tablist"></div>
+            <div class="qc-sheet-pane" id="qc-alt-sheet-pane"></div>
+          </div>
+          <div class="qc-sheet-foot">
+            <button type="button" class="qc-btn qc-btn-outline" id="qc-alt-sheet-clear">Clear all</button>
+            <button type="button" class="qc-btn qc-btn-primary" id="qc-alt-sheet-apply">Show results</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(overlay);
+      const close = () => { overlay.classList.remove("is-open"); document.body.classList.remove("qc-overlay-open"); };
+      overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+      overlay.querySelector("#qc-alt-sheet-close").addEventListener("click", close);
+      overlay.querySelector("#qc-alt-sheet-apply").addEventListener("click", close);
+      overlay.querySelector("#qc-alt-sheet-clear").addEventListener("click", () => {
+        if (isDeals) {
+          dealClear?.click();
+          if (dealSort) { dealSort.value = "discount"; dealSort.dispatchEvent(new Event("change", { bubbles: true })); }
+        } else {
+          document.querySelector('.sd-filter-chip[data-category-filter="all"]')?.click();
+          if (storeCity) { storeCity.value = "all"; storeCity.dispatchEvent(new Event("change", { bubbles: true })); }
+          if (storeSort) { storeSort.value = "name"; storeSort.dispatchEvent(new Event("change", { bubbles: true })); }
+        }
+        syncHeaderBtn();
+        render();
+        setTimeout(updateApplyText, 80);
+      });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && overlay.classList.contains("is-open")) close(); });
+      return overlay;
+    };
+
+    document.addEventListener("click", (e) => {
+      const openBtn = e.target.closest("[data-sf-open]");
+      if (!openBtn) return;
+      e.preventDefault();
+      sec = "sort";
+      ensureOverlay();
+      render();
+      overlay.classList.add("is-open");
+      document.body.classList.add("qc-overlay-open");
+    });
+
+    syncHeaderBtn();
+  }
+
   function boot() {
     bindHeaderSearchTrigger();
     bindBuyAgainTriggers();
-    // Wait briefly so products.html async renderer builds #product-category-filter options first
-    setTimeout(initSortFilterSheet, 350);
-    setTimeout(initSortFilterSheet, 1100);
+    // Wait briefly so products/deals/stores async renderers build filter options first
+    setTimeout(() => { initSortFilterSheet(); initDealsAndStoresFilterSheet(); }, 350);
+    setTimeout(() => { initSortFilterSheet(); initDealsAndStoresFilterSheet(); }, 1100);
+    setTimeout(() => { initSortFilterSheet(); initDealsAndStoresFilterSheet(); }, 2200);
   }
 
   if (document.readyState === "loading") {

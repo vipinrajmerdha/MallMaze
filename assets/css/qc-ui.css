@@ -331,7 +331,10 @@ html body.mm-shopper-experience button.sm-subnav-link {
 .product-quick-categories,
 #product-filter-panel,
 #product-filter-backdrop,
-#deals-discovery-form .deals-search-field {
+#deals-discovery-form,
+.deals-quick-filters,
+.sd-toolbar,
+.sd-directory-controls {
   display: none !important;
 }
 .product-discovery-layout {
