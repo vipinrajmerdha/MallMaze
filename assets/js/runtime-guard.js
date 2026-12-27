@@ -70,12 +70,18 @@
     } catch {}
   }
 
+  function isBenignTransitionError(msg) {
+    return /ViewTransition|Transition was aborted|AbortError/i.test(String(msg || ''));
+  }
+
   window.addEventListener('error', function (e) {
     const msg = e?.error?.message || e?.message || 'Script error';
+    if (isBenignTransitionError(msg)) return;
     show(msg);
   });
   window.addEventListener('unhandledrejection', function (e) {
     const msg = e?.reason?.message || String(e?.reason || 'Unhandled promise rejection');
+    if (isBenignTransitionError(msg)) return;
     show(msg);
   });
 })();
