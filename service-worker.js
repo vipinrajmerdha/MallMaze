@@ -1,4 +1,4 @@
-const CACHE = 'mallmaze-static-v65';
+const CACHE = 'mallmaze-static-v78';
 
 const ASSETS = [
   '/',
@@ -32,7 +32,7 @@ const ASSETS = [
   '/assets/js/marketplace.js?v=marketplace-20261210-1',
   '/assets/css/compare-ux.css?v=compare-20261210-1',
   '/assets/css/tokens.css?v=ux-20261209-2',
-  '/assets/css/qc-ui.css?v=qc-20261227-6',
+  '/assets/css/qc-ui.css?v=qc-20261227-17',
   '/assets/css/shopper-experience.css?v=ux-20261209-2',
   '/assets/css/shop-ux.css?v=marketplace-20261209-4',
   '/assets/js/product-search.js?v=marketplace-20261209-3',
@@ -56,14 +56,16 @@ const ASSETS = [
   '/assets/css/merchant-workspace.css?v=merchant-nav-20261219-1',
   '/assets/css/merchant-portal-ui.css?v=merchant-nav-20261219-1',
   '/assets/css/tailwind.css',
-  '/assets/css/react-styles.css?v=marketplace-20261209-3',
+  '/assets/css/react-styles.css?v=marketplace-20261227-1',
   '/assets/css/commerce-premium.css?v=marketplace-20261209-3',
   '/assets/css/reservations-ux.css?v=reservations-ux-20261209-4'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      .then((cache) => Promise.allSettled(ASSETS.map((url) => cache.add(url))))
+      .then(() => self.skipWaiting())
   );
 });
 

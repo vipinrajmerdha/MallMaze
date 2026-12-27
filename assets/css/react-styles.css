@@ -16,8 +16,8 @@
 
 /* SmartMall header final override */
 nav {
-  position: sticky !important;
-  top: 0 !important;
+  position: relative !important;
+  top: auto !important;
   z-index: 60 !important;
   background: #ffffff !important;
   box-shadow: 0 3px 14px rgba(15, 23, 42, 0.08) !important;
@@ -99,8 +99,8 @@ nav .hidden.md\:flex a {
 }
 
 nav.sm-header {
-  position: sticky !important;
-  top: 0;
+  position: relative !important;
+  top: auto;
   z-index: 80;
   background: #fff !important;
   border-bottom: 1px solid rgba(15, 23, 42, 0.08);
@@ -3782,8 +3782,8 @@ html, body {
    MALLMAZE E-COMMERCE HEADER
    ========================================== */
 nav.sm-header {
-  position: sticky !important;
-  top: 0 !important;
+  position: relative !important;
+  top: auto !important;
   z-index: 85 !important;
   background: #ffffff !important;
   border-bottom: 1px solid var(--mm-border) !important;

@@ -1,11 +1,8 @@
 /* MallMaze Quick-Commerce Design System Components
  * Uses variables from assets/css/tokens.css.
  * Safe across all shopper pages without touching merchant/admin portals.
+ * Cross-document @view-transition removed to avoid aborted navigation flashes on slow connections.
  */
-
-@view-transition {
-  navigation: auto;
-}
 
 /* Global icon style: crisp 2px rounded strokes */
 .qc-icon {
@@ -286,131 +283,341 @@ body.mm-shopper-experience {
   color: var(--ink-900);
 }
 
-/* =====================================================================
- * STEP 3: Coloured Sticky Header & Swipeable Category Strip
- * ===================================================================== */
+/* Header alignment tweaks — keeps header natural flow so it never covers page content on scroll */
+html body nav,
+html body nav.sm-header,
 html body.mm-shopper-experience nav.sm-header {
-  position: sticky;
-  top: 0;
-  z-index: var(--z-sticky);
-  width: 100%;
-  border-bottom: 1px solid rgb(180 83 9 / 22%);
-  background: var(--qc-header-bg) !important;
-  box-shadow: 0 2px 12px rgb(15 23 42 / 12%);
-  backdrop-filter: none;
+  position: relative !important;
+  top: auto !important;
 }
-
-html body.mm-shopper-experience .sm-header-shell {
-  width: min(100%, var(--shopper-content-max));
-  margin-inline: auto;
-  padding: 6px 12px 0;
-}
-
-html body.mm-shopper-experience .sm-subnav-link {
-  color: var(--ink-900);
-  font-weight: 700;
-  font-size: 12.5px;
-  border-radius: var(--radius-sm);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  vertical-align: middle;
-  font-family: var(--qc-font);
-  line-height: 1;
-}
-html body.mm-shopper-experience .sm-subnav-link:hover {
-  background: rgb(255 255 255 / 55%);
-}
-html body.mm-shopper-experience .sm-subnav-link.active {
-  background: var(--brand-navy) !important;
-  color: #ffffff !important;
-}
-
-body.mm-shopper-experience .sm-top-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 44px;
-  padding: 2px 0;
-}
-
-body.mm-shopper-experience .sm-brand-icon {
-  background: var(--brand-navy);
-  color: var(--brand-400);
-  border-radius: 10px;
-}
-
-body.mm-shopper-experience .sm-brand-title {
-  color: var(--qc-header-ink);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
-
-/* Location pill: clean two-line stack, never collides "Deliver toHyderabad" */
-body.mm-shopper-experience .sm-location-btn-v2 {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 38px !important;
-  max-width: 210px;
-  padding: 4px 10px;
-  border: 1px solid rgb(15 23 42 / 12%);
-  border-radius: var(--radius-pill);
-  background: rgb(255 255 255 / 86%);
-  color: var(--ink-900);
-  cursor: pointer;
-  transition: background var(--dur-fast) var(--ease-standard);
-}
-body.mm-shopper-experience .sm-location-btn-v2:hover {
-  background: #ffffff;
-}
-body.mm-shopper-experience .sm-loc-copy {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  line-height: 1.15;
+html body.mm-shopper-experience .sm-loc-copy {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  line-height: 1.15 !important;
   min-width: 0;
   text-align: left;
 }
-body.mm-shopper-experience .sm-loc-kicker {
+html body.mm-shopper-experience .sm-loc-kicker {
   font-size: 10px;
   font-weight: 700;
-  color: var(--ink-500);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   white-space: nowrap;
 }
-body.mm-shopper-experience .sm-loc-text {
+html body.mm-shopper-experience .sm-loc-text {
   font-size: 12.5px;
   font-weight: 800;
-  color: var(--ink-900);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 140px;
 }
+html body.mm-shopper-experience .sm-subnav-desktop {
+  display: flex;
+  align-items: center;
+}
+html body.mm-shopper-experience .sm-subnav-desktop .sm-subnav-link,
+html body.mm-shopper-experience button.sm-subnav-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  vertical-align: middle;
+  font-family: var(--qc-font);
+  line-height: 1;
+}
 
-body.mm-shopper-experience .sm-action-icon-link {
-  width: 38px;
-  min-height: 38px !important;
+/* Hide any Gemini AI Copilot elements globally */
+#mm-copilot-trigger,
+#mm-copilot-drawer,
+.mm-copilot-trigger,
+.mm-copilot-drawer {
+  display: none !important;
+}
+
+/* Store Registration Wizard (autoshelf.html?view=create) clean mobile & desktop layout */
+.sr-page {
+  min-height: auto !important;
+  padding: 20px 18px 56px !important;
+}
+.sr-topbar {
+  flex-wrap: wrap !important;
+  gap: 10px !important;
+}
+.sr-stepper {
+  gap: 10px !important;
+  padding-bottom: 6px !important;
+}
+.sr-step-btn {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  padding: 7px 12px !important;
+  border-radius: 999px !important;
+  background: #ffffff !important;
+  border: 1px solid var(--line) !important;
+}
+@media (max-width: 767px) {
+  .sr-page {
+    padding: 14px 12px 32px !important;
+  }
+  .vs-toast {
+    display: none !important;
+  }
+}
+
+/* Prevent mobile scroll lock when bottom-nav Stores (autoshelf.html?view=stores) opens */
+html:has(body.sd-view),
+body.sd-view {
+  overflow-x: clip !important;
+  overflow-y: auto !important;
+  height: auto !important;
+  touch-action: pan-y !important;
+}
+
+/* Home Page quick-action bar (Fast Delivery, Reserve & Try, Scan & Go, Compare Prices, Store POS)
+ * Single-line sleek horizontal scrollable bar on mobile instead of 2-2-1 grid
+ */
+@media (max-width: 767px) {
+  .mm-homepage .floating-glass-bar-wrap {
+    overflow: visible !important;
+    padding-inline: 12px !important;
+  }
+  .mm-homepage .floating-glass-bar {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    gap: 8px !important;
+    padding: 4px 2px 8px !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .mm-homepage .floating-glass-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .mm-homepage .glass-action-btn {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: max-content !important;
+    max-width: none !important;
+    min-height: 42px !important;
+    padding: 6px 12px 6px 7px !important;
+    gap: 7px !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 12px !important;
+    background: #ffffff !important;
+    box-shadow: 0 2px 8px rgb(15 23 42 / 5%) !important;
+    scroll-snap-align: start;
+    overflow: visible !important;
+  }
+  .mm-homepage .glass-btn-icon {
+    width: 28px !important;
+    height: 28px !important;
+    border-radius: 8px !important;
+  }
+  .mm-homepage .glass-btn-icon svg {
+    width: 15px !important;
+    height: 15px !important;
+  }
+  .mm-homepage .glass-btn-title {
+    white-space: nowrap !important;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+  }
+  .mm-homepage .glass-btn-sub,
+  .mm-homepage .glass-btn-arrow {
+    display: none !important;
+  }
+}
+
+/* Fix dark text on dark banners (mall.html & deals.html) */
+html body.mm-shopper-experience .storefront-mall-hero-copy h1,
+html body.mm-shopper-experience .storefront-mall-hero-copy h2,
+html body.mm-shopper-experience .storefront-mall-hero-copy a,
+html body.mm-shopper-experience .deals-hero h1,
+html body.mm-shopper-experience .deals-hero h2,
+html body.mm-shopper-experience .deals-hero-card h2,
+html body.mm-shopper-experience .deals-hero-card h3,
+html body.mm-shopper-experience .deals-info-card h2,
+html body.mm-shopper-experience .deals-info-card h3 {
+  color: #ffffff !important;
+}
+
+/* mall.html Shop by category: single-line horizontal scrollable pills */
+.storefront-category-grid {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  gap: 8px !important;
+  padding: 2px 2px 8px !important;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.storefront-category-grid::-webkit-scrollbar {
+  display: none;
+}
+.storefront-category-tile {
+  flex: 0 0 auto !important;
+  min-width: max-content !important;
+  padding: 7px 12px !important;
+  border-radius: 12px !important;
+}
+.storefront-category-tile span {
+  font-size: 12.5px !important;
+}
+.storefront-category-tile small {
+  font-size: 10.5px !important;
+}
+
+/* Prevent awkward 2-line wraps on compact action buttons (cart Add more, scan Staff verify) */
+.section-action-btn,
+.storefront-header-action {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
+/* Malls & Mall page category/filter chips stay single-line scrollable on mobile */
+@media (max-width: 767px) {
+  .storefront-filter-panel,
+  .category-rail {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    gap: 10px !important;
+    padding-bottom: 8px !important;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .storefront-filter-panel::-webkit-scrollbar,
+  .category-rail::-webkit-scrollbar {
+    display: none;
+  }
+  .storefront-filter-panel > *,
+  .category-rail > * {
+    flex: 0 0 auto !important;
+  }
+}
+
+/* Hide old duplicate search bars & bulky desktop Filters sidebar (DOM kept intact for JS & Filters modal) */
+#product-search-form,
+.product-quick-categories,
+#product-filter-panel,
+#product-filter-backdrop,
+#deals-discovery-form,
+.deals-quick-filters,
+.sd-toolbar,
+.sd-directory-controls,
+#mall-discovery-form {
+  display: none !important;
+}
+.product-discovery-layout {
+  display: block !important;
+  grid-template-columns: 1fr !important;
+}
+.product-discovery-layout .product-results {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+#deals-discovery-form.deals-filter-panel {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)) !important;
+}
+#cmp-form.cmp-search-form {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  height: 48px !important;
+  padding: 0 6px 0 16px !important;
+  border: 1.5px solid var(--line) !important;
+  border-radius: var(--radius-pill) !important;
+  background: #ffffff !important;
+  box-shadow: 0 4px 14px rgb(15 23 42 / 6%) !important;
+}
+#cmp-form.cmp-search-form input {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  border: 0 !important;
+  outline: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 14px !important;
+}
+#cmp-form.cmp-search-form button[type="submit"] {
+  height: 36px !important;
+  padding: 0 18px !important;
+  border: 0 !important;
+  border-radius: var(--radius-pill) !important;
+  background: var(--brand-navy) !important;
+  color: #ffffff !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+}
+
+/* Single-line rounded search bar + inline Filters button inside header */
+.qc-nav-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 4px 0 6px;
+}
+.qc-nav-search-row .sm-nav-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 !important;
+  max-width: none !important;
+}
+.qc-inline-filters-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 42px;
+  padding: 0 14px;
+  border: 1.5px solid var(--line);
   border-radius: var(--radius-pill);
-  background: rgb(255 255 255 / 60%);
-  color: var(--ink-900);
-}
-body.mm-shopper-experience .sm-action-icon-link:hover {
   background: #ffffff;
+  color: var(--ink-900);
+  font-family: var(--qc-font);
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 6%);
+  transition: background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
 }
-
-body.mm-shopper-experience .sm-auth-btn-pill {
-  min-height: 38px !important;
+.qc-inline-filters-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.qc-inline-filters-btn:hover {
+  border-color: var(--brand-navy);
+}
+.qc-inline-filters-btn.is-active {
   background: var(--brand-navy);
+  border-color: var(--brand-navy);
   color: #ffffff;
-  border: 0;
-  font-weight: 700;
+}
+@media (min-width: 768px) {
+  .qc-nav-search-row {
+    max-width: 780px;
+    margin: 4px auto 6px;
+  }
 }
 
-/* Rounded search bar inside coloured header */
+/* Rounded search bar inside header */
 body.mm-shopper-experience .sm-nav-search {
   display: flex;
   align-items: center;
@@ -553,29 +760,10 @@ body.mm-shopper-experience .sm-nav-search button[type="submit"] {
   }
 }
 
-/* Desktop secondary nav links stay subtle on gold header */
+/* Desktop secondary nav alignment */
 body.mm-shopper-experience .sm-subnav-desktop {
   border-top: 0;
   padding: 2px 0 4px;
-}
-body.mm-shopper-experience .sm-subnav-link {
-  color: var(--ink-900);
-  font-weight: 700;
-  font-size: 12.5px;
-  border-radius: var(--radius-sm);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  vertical-align: middle;
-  font-family: var(--qc-font);
-  line-height: 1;
-}
-body.mm-shopper-experience .sm-subnav-link:hover {
-  background: rgb(255 255 255 / 55%);
-}
-body.mm-shopper-experience .sm-subnav-link.active {
-  background: var(--brand-navy);
-  color: #ffffff;
 }
 
 /* Shared shopper category navigation */
@@ -588,10 +776,79 @@ body.mm-shopper-experience .sm-subnav-link.active {
 }
 .qc-catbar.qc-catbar--inline {
   z-index: 1;
-  padding: 6px 4px 0;
-  border: 1px solid var(--line, #e5e7eb);
-  border-radius: var(--radius-lg, 14px);
-  box-shadow: var(--shadow-xs, 0 1px 3px rgb(15 23 42 / 8%));
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.qc-catbar.qc-catbar--inline .qc-catbar-inner {
+  display: flex !important;
+  justify-content: flex-start !important;
+  gap: 8px;
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  padding: 2px 2px 8px;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+.qc-catbar.qc-catbar--inline .qc-cat-indicator {
+  display: none;
+}
+.qc-catbar.qc-catbar--inline .qc-cat-tab {
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  width: auto !important;
+  min-width: max-content !important;
+  min-height: 40px;
+  padding: 5px 12px 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--ink-900);
+  font-size: 12.5px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 4%);
+  scroll-snap-align: start;
+  transition: transform var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);
+}
+.qc-catbar.qc-catbar--inline .qc-cat-tab svg {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  padding: 6px;
+  border-radius: 8px;
+  transform: none;
+}
+.qc-catbar.qc-catbar--inline .qc-cat-tab:nth-child(1) svg { background: #fef3c7; stroke: #b45309; }
+.qc-catbar.qc-catbar--inline .qc-cat-tab:nth-child(2) svg { background: #dcfce7; stroke: #15803d; }
+.qc-catbar.qc-catbar--inline .qc-cat-tab:nth-child(3) svg { background: #e0e7ff; stroke: #4338ca; }
+.qc-catbar.qc-catbar--inline .qc-cat-tab:nth-child(4) svg { background: #fce7f3; stroke: #be185d; }
+.qc-catbar.qc-catbar--inline .qc-cat-tab:nth-child(5) svg { background: #e0f2fe; stroke: #0369a1; }
+.qc-catbar.qc-catbar--inline .qc-cat-tab:nth-child(6) svg { background: #f3e8ff; stroke: #7e22ce; }
+.qc-catbar.qc-catbar--inline .qc-cat-tab:nth-child(7) svg { background: #ffedd5; stroke: #c2410c; }
+.qc-catbar.qc-catbar--inline .qc-cat-tab:nth-child(8) svg { background: #fef9c3; stroke: #a16207; }
+.qc-catbar.qc-catbar--inline .qc-cat-tab:hover {
+  transform: translateY(-2px);
+  border-color: var(--brand-400);
+  box-shadow: 0 8px 20px rgb(15 23 42 / 9%);
+}
+.qc-catbar.qc-catbar--inline .qc-cat-tab.is-active {
+  background: var(--brand-navy);
+  border-color: var(--brand-navy);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgb(15 23 42 / 18%);
+}
+.qc-catbar.qc-catbar--inline .qc-cat-tab.is-active svg {
+  background: var(--brand-400);
+  stroke: var(--brand-navy);
+  transform: none;
 }
 #shop-categories #categories-list { display: none !important; }
 .qc-catbar-inner {
@@ -667,18 +924,21 @@ body.mm-shopper-experience .sm-subnav-link.active {
 
 @media (max-width: 640px) {
   .qc-catbar-inner {
-    display: grid;
+    display: flex;
+    justify-content: flex-start;
     width: 100%;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 2px;
-    padding: 5px 10px 0;
-    overflow: visible;
+    gap: 6px;
+    padding: 4px 10px 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
   }
   .qc-cat-tab {
-    width: 100%;
-    min-width: 0;
-    min-height: 50px;
-    padding: 5px 2px 8px;
+    flex: 0 0 auto;
+    min-width: 62px;
+    min-height: 46px;
+    padding: 4px 6px 8px;
     font-size: 11px;
   }
   .qc-cat-tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }

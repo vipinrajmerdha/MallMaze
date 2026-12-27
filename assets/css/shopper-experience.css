@@ -29,9 +29,9 @@ body.mm-shopper-experience :focus-visible {
 }
 
 body.mm-shopper-experience nav.sm-header {
-  position: sticky;
+  position: relative;
   z-index: 90;
-  top: 0;
+  top: auto;
   width: 100%;
   border-bottom: 1px solid var(--line);
   background: rgb(255 255 255 / 96%);
