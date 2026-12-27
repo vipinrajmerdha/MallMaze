@@ -1229,7 +1229,7 @@ body.qc-overlay-open {
 }
 
 /* =====================================================================
- * STEP 8: Mobile Bottom Nav (4 Tabs) & Buy Again Drawer
+ * STEP 8: Mobile Bottom Nav (5 Tabs) & Buy Again Drawer
  * ===================================================================== */
 @media (max-width: 767px) {
   body.mm-shopper-experience {
@@ -1237,7 +1237,7 @@ body.qc-overlay-open {
   }
   .mm-mobile-bottom-nav {
     display: grid !important;
-    grid-template-columns: repeat(4, 1fr) !important;
+    grid-template-columns: repeat(5, 1fr) !important;
     position: fixed;
     left: 0;
     right: 0;
