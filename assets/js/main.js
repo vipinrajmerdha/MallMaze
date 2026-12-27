@@ -225,7 +225,7 @@ function emptyState(opts) {
         <div class="min-w-0">
           <h2 class="text-xl font-extrabold">${title}</h2>
           ${subtitle ? `<p class="mm-page-sub">${subtitle}</p>` : ''}
-          ${href && cta ? `<a href="${href}" class="inline-flex mt-4 items-center gap-2 rounded-xl bg-primary px-5 py-3 text-white font-semibold">${cta} <span aria-hidden="true">&rarr;</span></a>` : ''}
+          ${href && cta ? `<a href="${href}" class="mm-empty-state-cta inline-flex mt-4 items-center gap-2 rounded-xl bg-primary px-5 py-3 text-white font-semibold">${cta} <span aria-hidden="true">&rarr;</span></a>` : ''}
         </div>
       </div>
     </div>
@@ -606,6 +606,7 @@ function enableShopperExperience(file) {
   document.body.classList.add('mm-shopper-experience');
   const styles = [
     { href: 'assets/css/tokens.css?v=ux-20261209-2', id: 'mm-shopper-tokens' },
+    { href: 'assets/css/qc-ui.css?v=qc-20261227-6', id: 'qc-ui-styles' },
     { href: 'assets/css/shopper-experience.css?v=ux-20261209-2', id: 'mm-shopper-experience-styles' }
   ];
   styles.forEach(({ href, id }) => {
