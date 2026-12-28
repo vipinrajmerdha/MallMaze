@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="assets/css/tailwind.css">
     <link rel="stylesheet" href="assets/css/react-styles.css?v=marketplace-20261227-1">
     <link rel="stylesheet" href="assets/css/styles.css">
-    <link rel="stylesheet" href="assets/css/reservations-ux.css?v=reservations-ux-20261228-1">
+    <link rel="stylesheet" href="assets/css/reservations-ux.css?v=reservations-ux-20261228-2">
     <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -278,6 +278,8 @@
 
       // Load on start
       document.addEventListener("DOMContentLoaded", () => {
+        const pageSearch = document.getElementById("sm-nav-search-input");
+        if (pageSearch) pageSearch.placeholder = "Search products or stores";
         loadReservations();
         loadReservationStores();
       });
@@ -358,7 +360,7 @@
                 <div class="p-3 flex-1 flex flex-col">
                   <p class="text-[11px] font-semibold text-slate-500 truncate">${escapeReservationText(p.storeName || p.store_name || p.category || 'Local Store')}</p>
                   <h3 class="text-xs sm:text-sm font-extrabold text-slate-900 line-clamp-2 mt-0.5">${escapeReservationText(p.name || 'Product')}</h3>
-                  <p class="text-sm font-black text-slate-900 mt-1.5">₹${price.toLocaleString('en-IN')}</p>
+                  <p class="text-sm font-black text-slate-900 mt-1.5">${price > 0 ? `₹${price.toLocaleString('en-IN')}` : 'Confirm price with store'}</p>
                   <button type="button" data-quick-reserve="${idx}" class="mt-auto pt-2 w-full" ${outOfStock ? 'disabled aria-label="Out of stock"' : ''}>
                     <span class="inline-flex w-full min-h-9 items-center justify-center rounded-xl bg-amber-400 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-300 transition">${outOfStock ? 'Out of stock' : 'Reserve &amp; Try'}</span>
                   </button>

@@ -156,7 +156,7 @@ body.mm-account-page:has(.reservation-content) {
   width: min(100% - 32px, 1120px) !important;
   max-width: 1120px !important;
   margin-inline: auto !important;
-  padding: clamp(22px, 3.5vw, 40px) 0 64px !important;
+  padding: clamp(22px, 3.5vw, 40px) 0 calc(64px + env(safe-area-inset-bottom)) !important;
 }
 
 .reservation-page-head {
@@ -290,6 +290,8 @@ body.mm-account-page:has(.reservation-content) {
 }
 #reserve-stores-grid > a:hover { border-color: #dfad3c !important; background: #fffdf7 !important; transform: translateY(-1px); }
 #reserve-stores-grid > a img { width: 44px !important; height: 44px !important; border-radius: 12px !important; }
+#reserve-stores-grid > a .min-w-0 { min-width: 0; }
+#reserve-stores-grid > a p { overflow: visible !important; overflow-wrap: anywhere; text-overflow: clip !important; white-space: normal !important; }
 #reserve-products-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 #reserve-products-grid > article {
   min-width: 0;
@@ -304,7 +306,7 @@ body.mm-account-page:has(.reservation-content) {
 #reserve-products-grid > article > a { display: block; aspect-ratio: 4 / 3; background: #f3f5f6; }
 #reserve-products-grid > article > a img { object-fit: contain; padding: 10px; }
 #reserve-products-grid > article > div { min-height: 145px; padding: 13px !important; }
-#reserve-products-grid > article h3 { min-height: 38px; color: #172833; font-size: 13px; line-height: 1.45; }
+#reserve-products-grid > article h3 { min-height: 38px; color: #172833; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; white-space: normal; }
 #reserve-products-grid > article p:first-child { color: #6d7d85; font-size: 10px; }
 #reserve-products-grid > article p:nth-of-type(2) { margin-top: 7px; color: #172833; font-size: 15px; }
 #reserve-products-grid > article button { padding-top: 10px !important; }
@@ -327,6 +329,7 @@ body.mm-account-page:has(.reservation-content) {
 .reservation-card > div:first-child { padding: 16px !important; }
 .reservation-card .reservation-card-footer { padding: 14px 16px !important; }
 .reservation-card h3 { color: #172833; }
+.reservation-card .truncate { overflow: visible !important; overflow-wrap: anywhere; text-overflow: clip !important; white-space: normal !important; }
 .reservation-card-facts { display: flex; gap: 8px; margin-top: 10px; }
 .reservation-card-facts > span { display: flex; min-width: 0; flex: 1 1 0; flex-direction: column; gap: 3px; padding: 7px 9px; border: 1px solid #edf1f2; border-radius: 9px; background: #fafcfc; }
 .reservation-card-facts small { color: #78878e; font-size: 9px; font-weight: 750; text-transform: uppercase; letter-spacing: .04em; }
@@ -334,12 +337,16 @@ body.mm-account-page:has(.reservation-content) {
 .reservation-expiry { margin-top: 8px; color: #82651e; font-size: 10px; font-weight: 750; }
 .reservation-card-footer { border-top-color: #edf1f2; background: #fbfcfd; }
 
+#toast { position: fixed !important; right: 24px !important; bottom: 24px !important; z-index: 1000 !important; max-width: calc(100vw - 28px); transform: none; }
+#toast.opacity-0 { opacity: 0 !important; pointer-events: none !important; transform: translateY(24px) !important; }
+#toast:not(.opacity-0) { opacity: 1 !important; pointer-events: auto !important; transform: none !important; }
+
 @media (max-width: 800px) {
   #reserve-stores-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #reserve-products-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 620px) {
-  .reservation-content { width: min(100% - 28px, 1120px) !important; padding-top: 20px !important; padding-bottom: 44px !important; }
+  .reservation-content { width: min(100% - 28px, 1120px) !important; padding-top: 20px !important; padding-bottom: calc(88px + env(safe-area-inset-bottom)) !important; }
   .reservation-page-head { align-items: flex-start; flex-direction: column; gap: 13px; margin-bottom: 18px; }
   .reservation-page-head > button, .reservation-browse-link { min-height: 42px; }
   .reservation-howto { grid-template-columns: 1fr; gap: 10px; margin-bottom: 27px; padding: 14px; }
@@ -349,13 +356,13 @@ body.mm-account-page:has(.reservation-content) {
   .reservation-section-heading { align-items: flex-start; }
   .reservation-section-heading p { max-width: 250px; }
   .reservation-text-link { flex: 0 0 auto; font-size: 10px; }
-  #reserve-stores-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  #reserve-stores-grid > a { min-height: 66px; gap: 8px !important; padding: 9px !important; }
-  #reserve-stores-grid > a img { width: 36px !important; height: 36px !important; }
+  #reserve-stores-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  #reserve-stores-grid > a { min-height: 66px; gap: 10px !important; padding: 10px 12px !important; }
+  #reserve-stores-grid > a img { width: 40px !important; height: 40px !important; }
   #reserve-products-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   #reserve-products-grid > article { border-radius: 13px !important; }
   #reserve-products-grid > article > div { min-height: 142px; padding: 10px !important; }
-  #reserve-products-grid > article h3 { font-size: 12px; }
+  #reserve-products-grid > article h3 { min-height: 0; font-size: 12px; overflow: visible !important; display: block !important; -webkit-line-clamp: unset !important; }
   #my-reservations-section { padding: 14px; border-radius: 15px; }
   #my-reservations-section .reservation-filter-row { align-items: stretch; flex-direction: column; }
   #my-reservations-section .reservation-filter-row > div:first-child { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -364,6 +371,7 @@ body.mm-account-page:has(.reservation-content) {
   #reservations-grid { grid-template-columns: 1fr; gap: 10px; }
   .reservation-card-footer > div { align-items: stretch; }
   .reservation-card-footer > div > * { flex: 1 1 auto; }
+  #toast { right: 14px !important; bottom: calc(76px + env(safe-area-inset-bottom)) !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {
