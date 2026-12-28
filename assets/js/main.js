@@ -608,7 +608,8 @@ function enableShopperExperience(file) {
   const styles = [
     { href: 'assets/css/tokens.css?v=ux-20261209-2', id: 'mm-shopper-tokens' },
     { href: 'assets/css/qc-ui.css?v=qc-20261227-16', id: 'qc-ui-styles' },
-    { href: 'assets/css/shopper-experience.css?v=ux-account-20261228-1', id: 'mm-shopper-experience-styles' }
+    { href: 'assets/css/shopper-experience.css?v=ux-account-20261228-1', id: 'mm-shopper-experience-styles' },
+    { href: 'assets/css/catalog-card-sizing.css?v=catalog-cards-20261228-2', id: 'mm-catalog-card-sizing' }
   ];
   styles.forEach(({ href, id }) => {
     if (document.getElementById(id)) return;
@@ -2172,13 +2173,15 @@ function renderIndex(data) {
   }
   if (el('top-malls-rail')) {
     el('top-malls-rail').innerHTML = displayMalls.slice(0, 10).map((m) => `
-      <a href="mall.html?id=${encodeURIComponent(String(m.id))}" class="shrink-0 w-[260px] group overflow-hidden rounded-2xl border border-border bg-card shadow-card hover:shadow-card-hover">
-        <div class="relative aspect-[16/10] overflow-hidden bg-muted">
-          <img src="${m.image}" alt="${escapeHtml(m.name)}" class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
+      <a href="mall.html?id=${encodeURIComponent(String(m.id))}" class="storefront-mall-card group">
+        <div class="storefront-mall-image">
+          <img src="${m.image}" alt="${escapeHtml(m.name)}" loading="lazy" decoding="async" />
         </div>
-        <div class="p-3">
-          <p class="font-extrabold truncate">${escapeHtml(m.name)}</p>
-          <p class="text-xs text-muted-foreground truncate mt-0.5">${escapeHtml(m.location || '')}</p>
+        <div class="storefront-mall-copy">
+          <div class="storefront-mall-kicker"><span>Local shopping</span><span>${escapeHtml(m.location || 'Explore nearby stores')}</span></div>
+          <h2>${escapeHtml(m.name)}</h2>
+          <p>${escapeHtml(m.location || 'Explore stores, products, and local offers.')}</p>
+          <div class="storefront-card-actions"><span>Explore mall <span aria-hidden="true">&rarr;</span></span></div>
         </div>
       </a>
     `).join('');

@@ -120,7 +120,8 @@
     }).join('');
     const storeCards = visibleStores.length ? visibleStores.map(function (store) {
       const storeId = encodeURIComponent(String(store.id || ''));
-      return '<a class="storefront-mall-store" href="store.html?id=' + storeId + '"><span class="storefront-store-category">' + esc(store.category || 'Local store') + '</span><strong>' + esc(store.name) + '</strong><span>' + esc(store.floor || store.address || 'Mall store') + '</span><b>Visit store <span aria-hidden="true">&rarr;</span></b></a>';
+      const image = store.image || store.banner || store.logo || 'assets/media/hero-mall.jpg';
+      return '<a class="storefront-mall-store" href="store.html?id=' + storeId + '"><span class="storefront-mall-store-media"><img src="' + esc(image) + '" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src=\'assets/media/hero-mall.jpg\'"></span><span class="storefront-mall-store-copy"><span class="storefront-store-category">' + esc(store.category || 'Local store') + '</span><strong>' + esc(store.name) + '</strong><span>' + esc(store.floor || store.address || 'Mall store') + '</span><b>Visit store <span aria-hidden="true">&rarr;</span></b></span></a>';
     }).join('') : emptyMarkup(selectedCategory ? 'No stores in this category.' : 'No stores listed yet.', selectedCategory ? 'Choose another category or show all stores.' : 'Check again later for new mall partners.');
     const mallProducts = ((source.products && source.products.length ? source.products : ((data && data.products) || []))).filter(function (product) { return String(product.mallId || product.mall_id || '') === String(mall.id); }).slice(0, 8);
     const clearCategory = 'mall.html?id=' + encodeURIComponent(String(mall.id));

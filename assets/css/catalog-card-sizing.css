@@ -1,0 +1,425 @@
+/* Shared dimensions for shopper facing mall, store, and product cards. */
+body.mm-shopper-experience {
+  --mm-catalog-product-card-width: 220px;
+  --mm-catalog-product-card-body-height: 200px;
+  --mm-catalog-venue-card-width: 280px;
+  --mm-catalog-venue-card-height: 360px;
+}
+
+/* Product cards use the same width, image area, and detail area on every catalog page. */
+body.mm-shopper-experience :is(
+  #products-list,
+  #store-products,
+  #top-deals-list,
+  #rv-rail,
+  #mallmaze-products-list,
+  #smartmall-products-list,
+  .storefront-mall-products
+).product-grid:not(.home-product-rail) {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(0, var(--mm-catalog-product-card-width))) !important;
+  align-items: stretch;
+  justify-content: start;
+  gap: 14px !important;
+}
+
+body.mm-shopper-experience .mm-card-product {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--mm-catalog-product-card-width);
+  height: calc(var(--mm-catalog-product-card-width) + var(--mm-catalog-product-card-body-height)) !important;
+  min-height: 0;
+  justify-self: center;
+}
+
+body.mm-shopper-experience .mm-card-product .mm-card-media,
+body.mm-shopper-experience .mm-card-product .mm-card-media-link {
+  flex: 0 0 auto;
+}
+
+body.mm-shopper-experience .mm-card-product .mm-card-media-link {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  flex: 0 0 auto !important;
+  overflow: hidden;
+}
+
+body.mm-shopper-experience .mm-card-product .mm-card-media {
+  width: 100%;
+  height: calc(var(--mm-catalog-product-card-width) - 2px) !important;
+  min-height: calc(var(--mm-catalog-product-card-width) - 2px) !important;
+  aspect-ratio: 1 / 1 !important;
+}
+
+body.mm-shopper-experience .mm-card-product .mm-card-media-link > .mm-card-media {
+  height: calc(var(--mm-catalog-product-card-width) - 2px) !important;
+  min-height: calc(var(--mm-catalog-product-card-width) - 2px) !important;
+  aspect-ratio: auto !important;
+}
+
+body.mm-shopper-experience #products-list .mm-card-product .mm-card-media-link > .mm-card-media {
+  height: calc(var(--mm-catalog-product-card-width) - 2px) !important;
+  min-height: calc(var(--mm-catalog-product-card-width) - 2px) !important;
+}
+
+body.mm-shopper-experience .mm-card-product .mm-card-body {
+  box-sizing: border-box;
+  height: var(--mm-catalog-product-card-body-height);
+  min-height: var(--mm-catalog-product-card-body-height);
+  max-height: var(--mm-catalog-product-card-body-height);
+  flex: 0 0 var(--mm-catalog-product-card-body-height) !important;
+  overflow: hidden;
+  gap: 6px;
+  padding: 10px;
+}
+
+/* Home rails stay horizontally scrollable, with the same card width as grids. */
+body.mm-shopper-experience.mm-homepage :is(
+  #products-list,
+  #top-deals-rail,
+  #recommended-list,
+  #mallmaze-products-list,
+  #smartmall-products-list,
+  .home-product-rail
+) {
+  display: flex !important;
+  flex-flow: row nowrap !important;
+  align-items: stretch;
+  gap: 14px !important;
+}
+
+body.mm-shopper-experience.mm-homepage :is(
+  #products-list,
+  #top-deals-rail,
+  #recommended-list,
+  #mallmaze-products-list,
+  #smartmall-products-list,
+  .home-product-rail
+) > .mm-card-product {
+  box-sizing: border-box;
+  width: var(--mm-catalog-product-card-width) !important;
+  min-width: var(--mm-catalog-product-card-width) !important;
+  max-width: var(--mm-catalog-product-card-width) !important;
+  flex: 0 0 var(--mm-catalog-product-card-width) !important;
+}
+
+body.mm-shopper-experience.mm-homepage #top-malls-rail .storefront-card-actions > span {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border: 1px solid #e8c46e;
+  border-radius: 8px;
+  background: #fff9eb;
+  color: #735313;
+  font-size: .68rem;
+  font-weight: 750;
+}
+
+/* Mall and store cards share the same vertical card frame in discovery views. */
+body.mm-shopper-experience :is(.mm-mall-card, .storefront-mall-card, .sd-store-card) {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  max-width: var(--mm-catalog-venue-card-width);
+  height: var(--mm-catalog-venue-card-height);
+  min-height: 0;
+  flex-direction: column;
+  justify-self: center;
+  overflow: hidden;
+}
+
+body.mm-shopper-experience :is(.mm-mall-image, .storefront-mall-image, .sd-store-image) {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 0;
+  aspect-ratio: 16 / 10 !important;
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+
+body.mm-shopper-experience :is(.mm-mall-image img, .storefront-mall-image img, .sd-store-image img) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+body.mm-shopper-experience :is(.mm-mall-info, .storefront-mall-copy, .sd-store-body) {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+body.mm-shopper-experience :is(.mm-homepage .mm-malls-grid, #malls-list, .sd-store-grid, #smartmall-stores-list, #mallmaze-stores-list, .storefront-mall-store-grid) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--mm-catalog-venue-card-width)), 1fr));
+  justify-items: center;
+  align-items: stretch;
+}
+
+body.mm-shopper-experience.mm-homepage #top-malls-rail > .storefront-mall-card {
+  width: var(--mm-catalog-venue-card-width);
+  min-width: var(--mm-catalog-venue-card-width);
+  max-width: var(--mm-catalog-venue-card-width);
+  flex: 0 0 var(--mm-catalog-venue-card-width);
+}
+
+body.mm-shopper-experience .storefront-mall-store {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  max-width: var(--mm-catalog-venue-card-width);
+  height: var(--mm-catalog-venue-card-height);
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+body.mm-shopper-experience .storefront-mall-store-media {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  flex: 0 0 auto;
+  overflow: hidden;
+  background: #eef1f5;
+}
+
+body.mm-shopper-experience .storefront-mall-store-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+body.mm-shopper-experience .storefront-mall-store-copy {
+  box-sizing: border-box;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 5px;
+  overflow: hidden;
+  padding: 12px;
+}
+
+body.mm-shopper-experience .storefront-mall-store-copy b { margin-top: auto; }
+
+/* Offer cards keep their offer details but match product card dimensions. */
+body.mm-shopper-experience #deals-list.deals-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(0, var(--mm-catalog-product-card-width))) !important;
+  justify-content: start;
+  align-items: stretch;
+  gap: 14px !important;
+}
+
+body.mm-shopper-experience .storefront-page #deals-list.deals-grid > .storefront-deal-card {
+  box-sizing: border-box;
+  display: flex !important;
+  width: 100%;
+  max-width: var(--mm-catalog-product-card-width);
+  height: calc(var(--mm-catalog-product-card-width) + var(--mm-catalog-product-card-body-height)) !important;
+  min-height: 0;
+  flex-direction: column !important;
+  justify-self: center;
+}
+
+body.mm-shopper-experience .storefront-page #deals-list.deals-grid .storefront-deal-media {
+  width: 100%;
+  height: calc(var(--mm-catalog-product-card-width) - 2px) !important;
+  min-height: calc(var(--mm-catalog-product-card-width) - 2px) !important;
+  aspect-ratio: 1 / 1 !important;
+  flex: 0 0 auto;
+}
+
+body.mm-shopper-experience .storefront-page #deals-list.deals-grid .storefront-deal-copy {
+  box-sizing: border-box;
+  height: var(--mm-catalog-product-card-body-height);
+  min-height: var(--mm-catalog-product-card-body-height);
+  max-height: var(--mm-catalog-product-card-body-height);
+  flex: 0 0 var(--mm-catalog-product-card-body-height) !important;
+  overflow: hidden;
+  padding: 9px 10px;
+}
+
+body.mm-shopper-experience .storefront-page #deals-list.deals-grid .storefront-deal-copy h2 {
+  min-height: 2.5em;
+  max-height: 2.5em;
+  overflow: hidden;
+}
+
+@media (max-width: 767px) {
+  body.mm-shopper-experience {
+    --mm-catalog-product-card-width: calc((100vw - 42px) / 2);
+    --mm-catalog-product-card-body-height: 204px;
+  }
+
+  body.mm-shopper-experience :is(
+    #products-list,
+    #store-products,
+    #top-deals-list,
+    #rv-rail,
+    #mallmaze-products-list,
+    #smartmall-products-list,
+    .storefront-mall-products
+  ).product-grid:not(.home-product-rail),
+  body.mm-shopper-experience #deals-list.deals-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  body.mm-shopper-experience.mm-homepage :is(
+    #products-list,
+    #top-deals-rail,
+    #recommended-list,
+    #mallmaze-products-list,
+    #smartmall-products-list,
+    .home-product-rail
+  ) { gap: 10px !important; }
+
+  body.mm-shopper-experience.mm-homepage :is(
+    #products-list,
+    #top-deals-rail,
+    #recommended-list,
+    #mallmaze-products-list,
+    #smartmall-products-list,
+    .home-product-rail
+  ) > .mm-card-product {
+    width: var(--mm-catalog-product-card-width) !important;
+    min-width: var(--mm-catalog-product-card-width) !important;
+    max-width: var(--mm-catalog-product-card-width) !important;
+    flex-basis: var(--mm-catalog-product-card-width) !important;
+  }
+
+  body.mm-shopper-experience :is(.mm-mall-card, .storefront-mall-card, .sd-store-card, .storefront-mall-store) {
+    width: 100%;
+    max-width: none;
+    height: var(--mm-catalog-venue-card-height);
+  }
+
+  body.mm-shopper-experience.mm-homepage #top-malls-rail > .storefront-mall-card {
+    width: 100%;
+    min-width: 100%;
+    max-width: none;
+    flex-basis: 100%;
+  }
+
+  body.mm-shopper-experience.sd-view #store-directory-list {
+    width: calc(100% + 34px);
+    margin-inline: -17px;
+  }
+
+  body.mm-shopper-experience :is(.mm-homepage .mm-malls-grid, #malls-list, .sd-store-grid, #smartmall-stores-list, #mallmaze-stores-list, .storefront-mall-store-grid) {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
+  }
+
+  body.mm-shopper-experience .storefront-page #deals-list.deals-grid > .storefront-deal-card {
+    max-width: none;
+  }
+}
+
+@media (max-width: 390px) {
+  body.mm-shopper-experience .storefront-page #deals-list.deals-grid { gap: 10px !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.mm-shopper-experience :is(.mm-card-product, .mm-mall-card, .storefront-mall-card, .sd-store-card, .storefront-mall-store, .storefront-deal-card) {
+    transition: none !important;
+  }
+}
+
+/* The dedicated store page has its own product component and gets the same frame. */
+.sb-root:not(.sb-is-preview) {
+  --mm-catalog-product-card-width: 220px;
+  --mm-catalog-product-card-body-height: 200px;
+}
+
+.sb-root:not(.sb-is-preview) .sb-products-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(0, var(--mm-catalog-product-card-width)));
+  justify-content: start;
+  justify-items: stretch;
+  align-items: stretch;
+  gap: 14px;
+}
+
+.sb-root:not(.sb-is-preview) .sb-product-card {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--mm-catalog-product-card-width);
+  height: calc(var(--mm-catalog-product-card-width) + var(--mm-catalog-product-card-body-height));
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid #e3e8ef;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 5%);
+  text-align: left;
+}
+
+.sb-root:not(.sb-is-preview) .sb-product-media {
+  box-sizing: border-box;
+  width: 100%;
+  height: calc(var(--mm-catalog-product-card-width) - 2px);
+  min-height: calc(var(--mm-catalog-product-card-width) - 2px);
+  aspect-ratio: 1 / 1;
+  flex: 0 0 auto;
+  margin: 0;
+  border-radius: 13px 13px 0 0;
+}
+
+.sb-root:not(.sb-is-preview) .sb-product-name {
+  display: -webkit-box;
+  min-height: 40px;
+  max-height: 40px;
+  margin: 10px 12px 2px;
+  overflow: hidden;
+  line-height: 1.4;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.sb-root:not(.sb-is-preview) .sb-product-price {
+  margin: 0 12px auto;
+  color: #172033;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.sb-root:not(.sb-is-preview) .sb-product-card:not(.is-placeholder)::after {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  margin: auto 12px 12px;
+  border: 1px solid #e8c46e;
+  border-radius: 9px;
+  background: #fff9eb;
+  color: #735313;
+  content: "View details  →";
+  font-size: 12px;
+  font-weight: 750;
+}
+
+@media (max-width: 767px) {
+  .sb-root:not(.sb-is-preview) {
+    --mm-catalog-product-card-width: calc((100vw - 42px) / 2);
+    --mm-catalog-product-card-body-height: 204px;
+  }
+
+  .sb-root:not(.sb-is-preview) .sb-products-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
