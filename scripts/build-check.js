@@ -10,6 +10,9 @@ const requiredFiles = [
   "assets/js/config.js",
   "assets/js/api-client.js",
   "assets/js/runtime-guard.js",
+  "assets/js/product-reviews.js",
+  "assets/css/product-reviews.css",
+  "backend/migrations/005_product_reviews.sql",
   "assets/js/main.js",
   "backend/server.js",
   "scripts/static-server.js"
@@ -28,7 +31,7 @@ for (const file of requiredFiles) {
   if (!fs.existsSync(path.join(root, file))) fail(`Missing ${file}`);
 }
 
-for (const file of ["assets/js/config.js", "assets/js/api-client.js", "assets/js/runtime-guard.js", "assets/js/main.js", "backend/server.js", "scripts/static-server.js", "scripts/dev.js"]) {
+for (const file of ["assets/js/config.js", "assets/js/api-client.js", "assets/js/runtime-guard.js", "assets/js/product-reviews.js", "assets/js/main.js", "backend/server.js", "scripts/static-server.js", "scripts/dev.js"]) {
   if (!fs.existsSync(path.join(root, file))) continue;
   try {
     new Function(read(file));

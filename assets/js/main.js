@@ -2735,6 +2735,7 @@ function renderProductDetail(data) {
   }
   el('p-wish')?.addEventListener('click', () => { toggleWishlist(p); toast(wishActive ? 'Removed from wishlist' : 'Saved to wishlist', { type: 'ok', title: 'Wishlist' }); renderProductDetail(data); });
   renderRecentlyViewedRail(s.products || []);
+  window.MM_PRODUCT_REVIEWS?.mount(p);
 }
 
 function renderMallDetail(data) {

@@ -166,6 +166,7 @@ function ensureDb() {
       delivery_jobs: [],
       support_tickets: [],
       feedback: [],
+      product_reviews: [],
       scan_receipts: [],
       stock_events: [],
       stores: [],
@@ -323,6 +324,20 @@ async function getPgPool() {
         created_at timestamptz,
         raw_data jsonb not null
       );
+      create table if not exists mm_product_reviews (
+        id text primary key,
+        product_id text not null,
+        user_id text not null,
+        order_id text not null,
+        rating smallint not null check (rating between 1 and 5),
+        title text not null default '',
+        body text not null,
+        status text not null default 'published',
+        created_at timestamptz,
+        updated_at timestamptz,
+        raw_data jsonb not null,
+        unique (product_id, user_id)
+      );
       create table if not exists mm_otp_challenges (
         id text primary key,
         channel text,
@@ -351,6 +366,8 @@ async function getPgPool() {
       create index if not exists idx_mm_scan_receipts_token on mm_scan_receipts(token);
       create index if not exists idx_mm_support_tickets_user_id on mm_support_tickets(user_id);
       create index if not exists idx_mm_feedback_topic on mm_feedback(topic);
+      create index if not exists idx_mm_product_reviews_product on mm_product_reviews(product_id, status, created_at desc);
+      create index if not exists idx_mm_product_reviews_user on mm_product_reviews(user_id, updated_at desc);
     `);
   } catch (err) {
     await pool.end().catch(() => {});
@@ -362,7 +379,7 @@ async function getPgPool() {
 
 function normalizeDb(db) {
   const safe = db && typeof db === "object" ? db : {};
-  for (const key of ["users", "sessions", "otp_challenges", "orders", "payments", "delivery_jobs", "support_tickets", "feedback", "scan_receipts", "stock_events", "stores", "products", "reservations", "store_payouts", "delivery_partners", "returns"]) {
+  for (const key of ["users", "sessions", "otp_challenges", "orders", "payments", "delivery_jobs", "support_tickets", "feedback", "product_reviews", "scan_receipts", "stock_events", "stores", "products", "reservations", "store_payouts", "delivery_partners", "returns"]) {
     if (!Array.isArray(safe[key])) safe[key] = [];
   }
   if (!safe.user_carts || typeof safe.user_carts !== "object" || Array.isArray(safe.user_carts)) safe.user_carts = {};
@@ -727,6 +744,36 @@ async function syncPgProjection(pool, db) {
       );
     }
 
+    for (const review of data.product_reviews) {
+      if (!review || !String(review.id || "").trim()) continue;
+      await client.query(
+        `insert into mm_product_reviews (id, product_id, user_id, order_id, rating, title, body, status, created_at, updated_at, raw_data)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)
+         on conflict (product_id, user_id) do update set
+           id = excluded.id,
+           order_id = excluded.order_id,
+           rating = excluded.rating,
+           title = excluded.title,
+           body = excluded.body,
+           status = excluded.status,
+           updated_at = excluded.updated_at,
+           raw_data = excluded.raw_data`,
+        [
+          String(review.id),
+          String(review.product_id || ""),
+          String(review.user_id || ""),
+          String(review.order_id || ""),
+          Math.max(1, Math.min(5, Math.round(Number(review.rating || 1)))),
+          String(review.title || ""),
+          String(review.body || ""),
+          review.status || "published",
+          toPgTime(review.created_at),
+          toPgTime(review.updated_at),
+          raw(review)
+        ]
+      );
+    }
+
     for (const challenge of data.otp_challenges) {
       await client.query(
         `insert into mm_otp_challenges (id, channel, value, attempts, consumed, expires_at, created_at, raw_data)
@@ -781,6 +828,7 @@ async function syncPgProjection(pool, db) {
     await pruneProjectionTable(client, "mm_sessions", data.sessions);
     await pruneProjectionTable(client, "mm_otp_challenges", data.otp_challenges);
     await pruneProjectionTable(client, "mm_feedback", data.feedback);
+    await pruneProjectionTable(client, "mm_product_reviews", data.product_reviews);
     await pruneProjectionTable(client, "mm_support_tickets", data.support_tickets);
     await pruneProjectionTable(client, "mm_delivery_jobs", data.delivery_jobs);
     await pruneProjectionTable(client, "mm_stock_events", data.stock_events);
@@ -2506,6 +2554,76 @@ async function invalidateCatalogCache(keys = []) {
   }
 }
 
+function productReviewSummary(rows = []) {
+  const published = rows.filter((row) => String(row?.status || "published") === "published");
+  const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  let total = 0;
+  for (const row of published) {
+    const rating = Number(row.rating);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) continue;
+    distribution[rating] += 1;
+    total += rating;
+  }
+  const count = Object.values(distribution).reduce((sum, value) => sum + value, 0);
+  return {
+    average_rating: count ? Math.round((total / count) * 10) / 10 : 0,
+    review_count: count,
+    rating_distribution: distribution
+  };
+}
+
+function reviewerDisplayName(user) {
+  const parts = String(user?.name || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "MallMaze shopper";
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.` : parts[0];
+}
+
+function publicProductReview(review, db) {
+  const user = (db.users || []).find((item) => String(item.id) === String(review.user_id));
+  return {
+    id: String(review.id || ""),
+    product_id: String(review.product_id || ""),
+    rating: Number(review.rating || 0),
+    title: String(review.title || ""),
+    body: String(review.body || ""),
+    reviewer_name: reviewerDisplayName(user),
+    verified_purchase: true,
+    created_at: review.created_at || "",
+    updated_at: review.updated_at || review.created_at || ""
+  };
+}
+
+function orderItems(order) {
+  return [order?.items, order?.line_items, order?.totals?.lineItems, order?.totals?.line_items]
+    .filter(Array.isArray)
+    .flat();
+}
+
+function itemIncludesProduct(item, productId) {
+  return String(item?.product_id || item?.productId || item?.id || "") === String(productId);
+}
+
+function verifiedPurchaseForProduct(db, userId, productId) {
+  const deliveryJobs = db.delivery_jobs || [];
+  for (const order of db.orders || []) {
+    if (String(order?.customer_id || order?.user_id || "") !== String(userId)) continue;
+    if (!orderItems(order).some((item) => itemIncludesProduct(item, productId))) continue;
+    const status = String(order.status || "").toLowerCase();
+    const paymentStatus = String(order.payment_status || "").toLowerCase();
+    const deliveryStatus = deliveryJobs
+      .filter((job) => String(job.order_id || "") === String(order.id || ""))
+      .map((job) => String(job.status || "").toLowerCase());
+    const received = status === "delivered"
+      || deliveryStatus.some((value) => ["delivered", "completed"].includes(value))
+      || (status === "completed" && ["paid", "completed", "mock_paid"].includes(paymentStatus));
+    const cancelledOrRefunded = ["cancelled", "canceled", "refunded"].includes(status)
+      || ["refunded", "fully_refunded"].includes(paymentStatus);
+    if (received && !cancelledOrRefunded) return { id: String(order.id || ""), source: "order" };
+  }
+
+  return null;
+}
+
 async function catalogResponse(options = {}) {
   const cityKey = String(options.city || "").trim().toLowerCase() || "all";
   const verifiedKey = options.verifiedOnly !== false ? "verified" : "all";
@@ -2523,7 +2641,30 @@ async function catalogResponse(options = {}) {
   const db = await readDb();
   const stores = mergeById(mock.stores, remoteData?.stores, db.stores);
   const rawProducts = mergeById(mock.products, remoteData?.products, db.products);
-  const products = rawProducts.map((p) => publicCatalogProduct(p, stores));
+  const reviewsByProduct = new Map();
+  for (const review of db.product_reviews || []) {
+    if (String(review?.status || "published") !== "published") continue;
+    const id = String(review.product_id || "");
+    if (!id) continue;
+    const current = reviewsByProduct.get(id) || [];
+    current.push(review);
+    reviewsByProduct.set(id, current);
+  }
+  const products = rawProducts.map((product) => {
+    const normalized = publicCatalogProduct(product, stores);
+    const actual = reviewsByProduct.get(String(normalized.id)) || [];
+    if (!actual.length) return normalized;
+    const summary = productReviewSummary(actual);
+    return {
+      ...normalized,
+      rating: summary.average_rating,
+      rating_avg: summary.average_rating,
+      ratingCount: summary.review_count,
+      reviewCount: summary.review_count,
+      review_count: summary.review_count,
+      verified_rating_count: summary.review_count
+    };
+  });
   const filtered = filterPublicCatalog(stores, products, {
     city: options.city || "",
     verifiedOnly: options.verifiedOnly !== false
@@ -2840,7 +2981,11 @@ function publicCatalogProduct(product, stores = []) {
     quality_score: Number(product.quality_score ?? 80),
     sizes: product.sizes || product.variants || [],
     variants: product.variants || product.sizes || [],
-    rating: Number(product.rating || 4.4),
+    rating: Number(product.verified_rating_count ? (product.rating || product.rating_avg || 0) : 0),
+    ratingCount: Math.max(0, Math.round(Number(product.verified_rating_count || 0))),
+    reviewCount: Math.max(0, Math.round(Number(product.verified_rating_count || 0))),
+    review_count: Math.max(0, Math.round(Number(product.verified_rating_count || 0))),
+    verified_rating_count: Math.max(0, Math.round(Number(product.verified_rating_count || 0))),
     verificationStatus: store.verification_status || "verified",
     virtualSource: Boolean(product.virtualSource || store.virtualSource || !store.mallId),
     is_active: product.is_active !== false
@@ -3286,13 +3431,13 @@ const routes = {
     const db = await readDb();
     const gate = requireAdmin(req, db);
     if (gate.error) return send(res, gate.status, { error: gate.error });
-    const tables = ["stores", "products", "orders", "users", "stock_events", "delivery_jobs", "reservations", "support_tickets", "feedback", "scan_receipts"];
+    const tables = ["stores", "products", "orders", "users", "stock_events", "delivery_jobs", "reservations", "support_tickets", "feedback", "product_reviews", "scan_receipts"];
     const counts = {};
     for (const t of tables) counts[t] = Array.isArray(db[t]) ? db[t].length : 0;
     send(res, 200, { ok: true, engine: usePostgres() ? "postgresql" : "local-json", counts });
   },
   "GET /api/db/table": async (req, res, parsed) => {
-    const allowed = new Set(["stores", "products", "orders", "users", "stock_events", "delivery_jobs", "reservations", "support_tickets", "feedback", "scan_receipts"]);
+    const allowed = new Set(["stores", "products", "orders", "users", "stock_events", "delivery_jobs", "reservations", "support_tickets", "feedback", "product_reviews", "scan_receipts"]);
     const name = String(parsed.searchParams.get("name") || "stores").trim();
     if (!allowed.has(name)) return send(res, 400, { error: `Unknown table: ${name}` });
     const db = await readDb();
@@ -5823,6 +5968,87 @@ const routes = {
     db.support_tickets = [ticket, ...(db.support_tickets || [])];
     await writeDb(db);
     send(res, 200, { ok: true, ticket });
+  },
+  "GET /api/product-reviews": async (req, res, parsed) => {
+    const productId = String(parsed.searchParams.get("product_id") || "").trim();
+    if (!productId) return send(res, 400, { error: "product_id is required" });
+    const db = await readDb();
+    const allReviews = (db.product_reviews || [])
+      .filter((review) => String(review.product_id) === productId && String(review.status || "published") === "published");
+    const summary = productReviewSummary(allReviews);
+    const sort = String(parsed.searchParams.get("sort") || "recent").toLowerCase();
+    const sorted = [...allReviews].sort((a, b) => {
+      if (sort === "highest" && Number(a.rating) !== Number(b.rating)) return Number(b.rating) - Number(a.rating);
+      if (sort === "lowest" && Number(a.rating) !== Number(b.rating)) return Number(a.rating) - Number(b.rating);
+      return String(b.created_at || "").localeCompare(String(a.created_at || ""));
+    });
+    const requestedLimit = Number(parsed.searchParams.get("limit") || 8);
+    const requestedOffset = Number(parsed.searchParams.get("offset") || 0);
+    const limit = Number.isFinite(requestedLimit) ? Math.max(1, Math.min(20, Math.floor(requestedLimit))) : 8;
+    const offset = Number.isFinite(requestedOffset) ? Math.max(0, Math.floor(requestedOffset)) : 0;
+    const auth = authUser(req, db);
+    const shopper = auth && !isShopRole(auth.role) ? auth : null;
+    const myReview = shopper
+      ? allReviews.find((review) => String(review.user_id) === String(shopper.id)) || null
+      : null;
+    const purchase = shopper ? verifiedPurchaseForProduct(db, shopper.id, productId) : null;
+    send(res, 200, {
+      ok: true,
+      product_id: productId,
+      ...summary,
+      can_review: Boolean(purchase),
+      signed_in: Boolean(auth),
+      shopper_account: Boolean(shopper),
+      my_review: myReview ? publicProductReview(myReview, db) : null,
+      reviews: sorted.slice(offset, offset + limit).map((review) => publicProductReview(review, db)),
+      pagination: { offset, limit, total: sorted.length, has_more: offset + limit < sorted.length }
+    });
+  },
+  "POST /api/product-reviews": async (req, res) => {
+    const body = await readBody(req);
+    return withDbLock(async () => {
+      const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+      const user = gate.user;
+      if (isShopRole(user.role)) return send(res, 403, { error: "Product reviews are available to shopper accounts." });
+
+      const productId = String(body.product_id || "").trim();
+      const rating = Number(body.rating);
+      const cleanText = (value) => String(value || "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").replace(/\r\n?/g, "\n").trim();
+      const title = cleanText(body.title).slice(0, 100);
+      const reviewBody = cleanText(body.body || body.review).slice(0, 1500);
+      if (!productId || productId.length > 160) return send(res, 400, { error: "A valid product is required." });
+      if (!Number.isInteger(rating) || rating < 1 || rating > 5) return send(res, 400, { error: "Choose a rating from 1 to 5 stars." });
+      if (reviewBody.length < 10) return send(res, 400, { error: "Add at least 10 characters so other shoppers know what you think." });
+
+      const purchase = verifiedPurchaseForProduct(db, user.id, productId);
+      if (!purchase) return send(res, 403, { error: "A review can be posted after a completed purchase of this product." });
+      const now = new Date().toISOString();
+      const reviews = Array.isArray(db.product_reviews) ? db.product_reviews : [];
+      const existing = reviews.find((review) => String(review.product_id) === productId && String(review.user_id) === String(user.id));
+      const saved = {
+        id: existing?.id || `REV-${crypto.randomUUID()}`,
+        product_id: productId,
+        user_id: String(user.id),
+        order_id: purchase.id,
+        rating,
+        title,
+        body: reviewBody,
+        status: "published",
+        created_at: existing?.created_at || now,
+        updated_at: now
+      };
+      db.product_reviews = [saved, ...reviews.filter((review) => review !== existing)];
+      await writeDb(db);
+      await invalidateCatalogCache();
+      send(res, 200, {
+        ok: true,
+        updated: Boolean(existing),
+        review: publicProductReview(saved, db),
+        ...productReviewSummary(db.product_reviews.filter((review) => String(review.product_id) === productId))
+      });
+    });
   },
   "POST /api/feedback": async (req, res) => {
     const auth = verifyToken(requestAuthHeader(req));

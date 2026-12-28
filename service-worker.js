@@ -1,4 +1,4 @@
-const CACHE = 'mallmaze-static-v80';
+const CACHE = 'mallmaze-static-v81';
 
 const ASSETS = [
   '/',
@@ -32,6 +32,9 @@ const ASSETS = [
   '/sw-reset.html',
   '/offline.html',
   '/assets/js/main.js?v=account-ux-20261228-2',
+  '/assets/js/main.js?v=catalog-cards-20261228-2',
+  '/assets/js/product-reviews.js?v=reviews-20261228-1',
+  '/assets/css/product-reviews.css?v=reviews-20261228-1',
   '/assets/js/home-video-guard.js?v=video-guard-20261210-1',
   '/assets/js/marketplace.js?v=marketplace-20261210-1',
   '/assets/css/compare-ux.css?v=compare-20261210-1',
@@ -51,6 +54,7 @@ const ASSETS = [
   '/assets/js/runtime-guard.js',
   '/assets/js/config.js',
   '/assets/js/api-client.js?v=product-photo-studio-20261219-2',
+  '/assets/js/api-client.js?v=reviews-20261228-1',
   '/assets/js/product-camera-studio.js?v=product-photo-studio-20261228-1',
   '/assets/css/product-camera-studio.css?v=product-photo-studio-20261220-2',
   '/assets/js/auth-guard.js?v=store-access-20261214-1',

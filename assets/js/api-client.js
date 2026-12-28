@@ -119,6 +119,14 @@
       const qs = q.toString();
       return request(`/catalog${qs ? `?${qs}` : ""}`);
     },
+    productReviews: (productId, params = {}) => {
+      const q = new URLSearchParams({ product_id: String(productId || "") });
+      if (params.sort) q.set("sort", String(params.sort));
+      if (params.offset != null) q.set("offset", String(params.offset));
+      if (params.limit != null) q.set("limit", String(params.limit));
+      return request(`/product-reviews?${q.toString()}`);
+    },
+    submitProductReview: (payload) => request("/product-reviews", { method: "POST", body: payload }),
     detectLocation: (payload) => request("/location/detect", { method: "POST", body: payload }),
     locationCities: () => request("/location/cities"),
     uploadImage: (payload) => request("/uploads", { method: "POST", body: payload }),
