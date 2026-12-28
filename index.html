@@ -41,7 +41,7 @@
         <link rel="stylesheet" href="assets/css/tokens.css?v=qc-20261226-1">
     <link id="qc-ui-styles" rel="stylesheet" href="assets/css/qc-ui.css?v=qc-20261227-17">
     <link rel="stylesheet" href="assets/css/responsive.css?v=mallmaze-responsive-20261226-2">
-    <link rel="stylesheet" href="assets/css/home-cinematic-hero.css?v=hero-20261228-2">
+    <link rel="stylesheet" href="assets/css/home-cinematic-hero.css?v=hero-20261228-3">
 </head>
   <body class="bg-white mm-homepage">
     <nav></nav>
@@ -54,9 +54,27 @@
         </div>
         <div id="layers"></div>
         <div class="mm-cinematic-promo" id="mm-cinematic-promo" aria-labelledby="mm-cinematic-promo-title" aria-hidden="true" inert>
-          <span class="mm-cinematic-promo-tag">Discover verified local stores</span>
-          <h2 id="mm-cinematic-promo-title">Local Stores,<br><span>One Platform.</span></h2>
-          <p>Compare local finds, reserve to try in store, or get them delivered.</p>
+          <div class="mm-cinematic-promo-layout">
+            <div class="mm-cinematic-promo-copy">
+              <span class="mm-cinematic-promo-tag">One phone for every store</span>
+              <h2 id="mm-cinematic-promo-title">Local Stores,<br><span>One Platform.</span></h2>
+              <p>Manage stores, products, and orders together with MallMaze.</p>
+            </div>
+            <div class="mm-cinematic-phone" aria-hidden="true">
+              <div class="mm-cinematic-phone-screen">
+                <div class="mm-phone-status"><span>9:41</span><span>●●● &nbsp; ▮</span></div>
+                <div class="mm-phone-brand"><span class="mm-phone-mark">M</span><span>MallMaze</span><i></i></div>
+                <div class="mm-phone-heading"><small>STORE MANAGER</small><strong>Your stores</strong></div>
+                <div class="mm-phone-summary"><strong>All in one place</strong><span>Stores · products · orders</span></div>
+                <div class="mm-phone-store-list">
+                  <div><b class="mm-phone-store-icon mm-phone-electronics">E</b><span><strong>Electronics</strong><small>Products &amp; orders</small></span><i></i></div>
+                  <div><b class="mm-phone-store-icon mm-phone-home">H</b><span><strong>Home &amp; Living</strong><small>Products &amp; orders</small></span><i></i></div>
+                  <div><b class="mm-phone-store-icon mm-phone-style">S</b><span><strong>Fashion &amp; Style</strong><small>Products &amp; orders</small></span><i></i></div>
+                </div>
+                <div class="mm-phone-nav"><span class="is-active">Overview</span><span>Orders</span><span>Stores</span></div>
+              </div>
+            </div>
+          </div>
           <form id="qc-hero-search-form" class="qc-hero-search mm-cinematic-search" role="search" action="products.html" method="get">
             <label class="sr-only" for="search-hero">Search products, brands, or nearby stores</label>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
