@@ -3672,6 +3672,7 @@ const routes = {
       application.business_documents_metadata = securedDocuments.map(({ id, name, mime, size, uploaded_at }) => ({ id, name, mime, size, uploaded_at }));
       db.stores = upsertById(db.stores, application);
       await writeDb(db);
+      await invalidateCatalogCache([application.id]);
       send(res, 201, { ok: true, store: publicStore(application), message: "Application submitted for MallMaze review. After approval, reopen the wizard to finish setup and publish the storefront." });
     });
   },
@@ -3845,6 +3846,7 @@ const routes = {
       if (ownerUser && String(ownerUser.role || "").toLowerCase() !== "admin") ownerUser.role = "shop";
       db.stores = upsertById(db.stores, store);
       await writeDb(db);
+      await invalidateCatalogCache([store.id]);
       send(res, 200, { ok: true, store: publicStore({ ...store, products: (db.products || []).filter((p) => p.store_id === store.id) }, { includeBank: true }) });
     });
   },
@@ -3901,6 +3903,7 @@ const routes = {
     }
     db.stores = upsertById(db.stores, store);
     await writeDb(db);
+    await invalidateCatalogCache([store.id]);
     send(res, 200, { ok: true, store: publicStore(store, { includeBank: true }) });
   },
   "POST /api/stores/bank-details": async (req, res) => {
@@ -4968,6 +4971,7 @@ const routes = {
     };
     db.products = upsertById(db.products, product);
     await writeDb(db);
+    await invalidateCatalogCache([product.store_id]);
     send(res, 200, { ok: true, product });
   },
   "POST /api/payments/quote": async (req, res) => {
@@ -6098,6 +6102,7 @@ const routes = {
     if (body.owner_user_id) store.owner_user_id = String(body.owner_user_id);
     db.stores = upsertById(db.stores, store);
     await writeDb(db);
+    await invalidateCatalogCache([store.id]);
     send(res, 200, { ok: true, store: publicStore(store, { includeBank: true }) });
   },
   "POST /api/admin/stores/reject": async (req, res) => {
