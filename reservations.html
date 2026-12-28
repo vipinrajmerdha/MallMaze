@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="assets/css/tailwind.css">
     <link rel="stylesheet" href="assets/css/react-styles.css?v=marketplace-20261227-1">
     <link rel="stylesheet" href="assets/css/styles.css">
-    <link rel="stylesheet" href="assets/css/reservations-ux.css?v=reservations-ux-20261228-3">
+    <link rel="stylesheet" href="assets/css/reservations-ux.css?v=reservations-ux-20261228-4">
     <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -126,13 +126,6 @@
             <div><span class="reservation-section-kicker">SHOP LOCAL</span><h2>Stores near you</h2><p>Reserve &amp; Try is available at every MallMaze store.</p></div>
             <a href="autoshelf.html?view=stores" class="reservation-text-link">Browse all stores <span aria-hidden="true">→</span></a>
           </div>
-          <div class="flex items-center justify-between gap-3 mb-4">
-            <div>
-              <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Stores offering Reserve &amp; Try</h2>
-              <p class="text-xs sm:text-sm text-slate-500">Pick a nearby store or reserve any item below to hold it in store.</p>
-            </div>
-            <a href="autoshelf.html?view=stores" class="text-xs sm:text-sm font-bold text-amber-700 hover:underline whitespace-nowrap">All stores &rarr;</a>
-          </div>
           <div id="reserve-stores-grid" class="flex gap-3 overflow-x-auto pb-2 no-scrollbar"></div>
         </div>
 
@@ -141,14 +134,31 @@
             <div><span class="reservation-section-kicker">PICK A FAVORITE</span><h2>Try it in store</h2><p>Choose a listed item to start a reservation at its store.</p></div>
             <a href="products.html" class="reservation-text-link">See all products <span aria-hidden="true">→</span></a>
           </div>
-          <div class="flex items-center justify-between gap-3 mb-4">
-            <div>
-              <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Products you can hold</h2>
-              <p class="text-xs sm:text-sm text-slate-500">Tap Reserve &amp; Try to hold an item and pick it up in person.</p>
-            </div>
-            <a href="products.html" class="text-xs sm:text-sm font-bold text-amber-700 hover:underline whitespace-nowrap">Browse all &rarr;</a>
+          <div class="reservation-catalog-toolbar" role="search" aria-label="Filter products available to reserve">
+            <label class="reservation-catalog-search">
+              <span class="visually-hidden">Search reservable products</span>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
+              <input id="reserve-product-search" type="search" autocomplete="off" placeholder="Search products, brands, or stores" />
+            </label>
+            <label class="reservation-catalog-store">
+              <span>Store</span>
+              <select id="reserve-store-filter" aria-label="Filter products by store">
+                <option value="all">All stores</option>
+              </select>
+            </label>
+            <label class="reservation-stock-filter">
+              <input id="reserve-in-stock-only" type="checkbox" />
+              <span>In stock</span>
+            </label>
+            <p id="reserve-product-count" class="reservation-product-count" role="status" aria-live="polite"></p>
           </div>
-          <div id="reserve-products-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5"></div>
+          <div id="reserve-products-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5" role="list" aria-label="Products available to reserve"></div>
+          <div id="reserve-products-loading" class="reservation-catalog-loading" role="status">Loading local products…</div>
+          <div id="reserve-products-empty" class="reservation-empty-state" hidden>
+            <strong>No matching products</strong>
+            <p>Try another search or clear the store and stock filters.</p>
+            <button type="button" id="reserve-clear-catalog-filters">Clear filters</button>
+          </div>
         </div>
       </section>
     </main>
@@ -275,11 +285,47 @@
       let pendingCancelReservationId = '';
       let cancelReturnFocus = null;
       let selectedReservationProduct = null;
+      let reservationCatalogStores = [];
+      let reservationCatalogProducts = [];
+      let reservationCatalogLoaded = false;
+      let reservationCatalogLoadFailed = false;
+      let reservationProductQuery = '';
+      let reservationStoreFilter = 'all';
+      let reservationInStockOnly = false;
 
       // Load on start
       document.addEventListener("DOMContentLoaded", () => {
         loadReservations();
         loadReservationStores();
+        document.getElementById('reserve-product-search')?.addEventListener('input', event => {
+          reservationProductQuery = event.target.value.trim().toLowerCase();
+          renderReserveProducts();
+        });
+        document.getElementById('reserve-store-filter')?.addEventListener('change', event => {
+          reservationStoreFilter = event.target.value || 'all';
+          renderReserveProducts();
+        });
+        document.getElementById('reserve-in-stock-only')?.addEventListener('change', event => {
+          reservationInStockOnly = event.target.checked;
+          renderReserveProducts();
+        });
+        document.getElementById('reserve-clear-catalog-filters')?.addEventListener('click', () => {
+          if (reservationCatalogLoadFailed) {
+            reservationCatalogLoaded = false;
+            reservationCatalogLoadFailed = false;
+            renderReserveProducts();
+            loadReserveCatalog();
+            return;
+          }
+          reservationProductQuery = '';
+          reservationStoreFilter = 'all';
+          reservationInStockOnly = false;
+          document.getElementById('reserve-product-search').value = '';
+          document.getElementById('reserve-store-filter').value = 'all';
+          document.getElementById('reserve-in-stock-only').checked = false;
+          renderReserveProducts();
+          document.getElementById('reserve-product-search').focus();
+        });
       });
 
       async function loadReservationStores() {
@@ -328,8 +374,24 @@
         if (!storesWrap || !productsWrap) return;
         try {
           const data = await window.MM_API.catalog();
-          const stores = (data.stores || []).slice(0, 12);
-          const products = (data.products || []).slice(0, 12);
+          reservationCatalogLoadFailed = false;
+          reservationCatalogStores = (data.stores || []).filter(store => store && (store.id || store.store_id));
+          reservationCatalogProducts = (data.products || []).filter(product => product && (product.id || product.name));
+          reservationCatalogLoaded = true;
+          const stores = reservationCatalogStores.slice(0, 12);
+
+          const storeFilter = document.getElementById('reserve-store-filter');
+          if (storeFilter) {
+            const selectedStore = reservationStoreFilter;
+            storeFilter.replaceChildren(new Option('All stores', 'all'));
+            reservationCatalogStores.forEach(store => {
+              const id = String(store.id || store.store_id);
+              const name = store.name || store.store_name || 'Local store';
+              storeFilter.append(new Option(name, id));
+            });
+            storeFilter.value = Array.from(storeFilter.options).some(option => option.value === selectedStore) ? selectedStore : 'all';
+            reservationStoreFilter = storeFilter.value;
+          }
 
           storesWrap.innerHTML = stores.length ? stores.map(st => {
             const slugOrId = encodeURIComponent(String(st.slug || st.id || ''));
@@ -345,19 +407,91 @@
             `;
           }).join('') : '<p class="text-sm text-slate-500">No stores available right now.</p>';
 
-          productsWrap.innerHTML = products.length ? products.map((p, idx) => {
+          renderReserveProducts();
+        } catch {
+          reservationCatalogLoadFailed = true;
+          reservationCatalogLoaded = true;
+          storesWrap.innerHTML = '<p class="text-sm text-slate-500">Could not load stores.</p>';
+          reservationCatalogProducts = [];
+          renderReserveProducts();
+        }
+      }
+
+      function reservationProductStoreId(product) {
+        const explicitId = product.store_id || product.storeId || product.store?.id || '';
+        if (explicitId) return String(explicitId);
+        const productStoreName = String(product.storeName || product.store_name || '').trim().toLowerCase();
+        if (!productStoreName) return '';
+        const store = reservationCatalogStores.find(item => String(item.name || item.store_name || '').trim().toLowerCase() === productStoreName);
+        return store ? String(store.id || store.store_id) : '';
+      }
+
+      function renderReserveProducts() {
+        const productsWrap = document.getElementById('reserve-products-grid');
+        const loading = document.getElementById('reserve-products-loading');
+        const empty = document.getElementById('reserve-products-empty');
+        const count = document.getElementById('reserve-product-count');
+        if (!productsWrap || !loading || !empty || !count) return;
+        loading.hidden = reservationCatalogLoaded;
+        if (!reservationCatalogLoaded) {
+          productsWrap.hidden = true;
+          empty.hidden = true;
+          count.textContent = 'Loading reservable products…';
+          return;
+        }
+        loading.hidden = true;
+
+        const filteredProducts = reservationCatalogProducts.filter(product => {
+          const stock = product.stock_qty ?? product.stock ?? product.stockCount;
+          const hasKnownStock = stock !== undefined && stock !== null && Number.isFinite(Number(stock));
+          const inStock = !hasKnownStock || Number(stock) > 0;
+          if (reservationInStockOnly && (!hasKnownStock || !inStock)) return false;
+          if (reservationStoreFilter !== 'all' && reservationProductStoreId(product) !== reservationStoreFilter) return false;
+          const store = reservationCatalogStores.find(item => String(item.id || item.store_id) === reservationProductStoreId(product));
+          const searchable = [product.name, product.brand, product.category, product.storeName, product.store_name, store?.name, store?.city].join(' ').toLowerCase();
+          return !reservationProductQuery || searchable.includes(reservationProductQuery);
+        });
+
+        count.textContent = reservationCatalogProducts.length
+          ? `Showing ${filteredProducts.length} of ${reservationCatalogProducts.length} products`
+          : '';
+        const emptyTitle = empty.querySelector('strong');
+        const emptyCopy = empty.querySelector('p');
+        const clearFiltersButton = empty.querySelector('button');
+        if (emptyTitle && emptyCopy && clearFiltersButton) {
+          if (!reservationCatalogProducts.length) {
+            emptyTitle.textContent = reservationCatalogLoadFailed ? 'Could not load products' : 'No products are available right now';
+            emptyCopy.textContent = reservationCatalogLoadFailed
+              ? 'Check your connection and try loading the catalog again.'
+              : 'Check back after nearby stores add products to their catalog.';
+            clearFiltersButton.hidden = !reservationCatalogLoadFailed;
+            clearFiltersButton.textContent = reservationCatalogLoadFailed ? 'Try again' : 'Clear filters';
+          } else {
+            emptyTitle.textContent = 'No matching products';
+            emptyCopy.textContent = 'Try another search or clear the store and stock filters.';
+            clearFiltersButton.hidden = false;
+          }
+        }
+        empty.hidden = filteredProducts.length > 0;
+        productsWrap.hidden = filteredProducts.length === 0;
+        productsWrap.innerHTML = filteredProducts.map((p, idx) => {
             const img = safeReservationImage(p.image || p.image_url);
             const price = Math.round(Number(p.price ?? p.price_inr ?? 0));
             const stock = p.stock_qty ?? p.stock ?? p.stockCount;
-            const outOfStock = stock !== undefined && Number(stock) <= 0;
+            const hasKnownStock = stock !== undefined && stock !== null && Number.isFinite(Number(stock));
+            const outOfStock = hasKnownStock && Number(stock) <= 0;
+            const store = reservationCatalogStores.find(item => String(item.id || item.store_id) === reservationProductStoreId(p));
+            const storeName = p.storeName || p.store_name || store?.name || p.category || 'Local Store';
+            const availability = outOfStock ? 'Out of stock' : hasKnownStock ? `${Math.floor(Number(stock))} in stock` : 'Check store availability';
             return `
-              <article class="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm flex flex-col">
+              <article class="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm flex flex-col" role="listitem">
                 <a href="product.html?id=${encodeURIComponent(String(p.id || ''))}" class="block aspect-[4/3] bg-slate-100 overflow-hidden">
                   <img src="${escapeReservationText(img)}" onerror="this.onerror=null;this.src='assets/media/hero-mall.jpg'" alt="" class="w-full h-full object-cover" loading="lazy">
                 </a>
                 <div class="p-3 flex-1 flex flex-col">
-                  <p class="text-[11px] font-semibold text-slate-500 truncate">${escapeReservationText(p.storeName || p.store_name || p.category || 'Local Store')}</p>
+                  <p class="text-[11px] font-semibold text-slate-500 truncate">${escapeReservationText(storeName)}</p>
                   <h3 class="text-xs sm:text-sm font-extrabold text-slate-900 line-clamp-2 mt-0.5">${escapeReservationText(p.name || 'Product')}</h3>
+                  <span class="reservation-product-stock ${outOfStock ? 'is-out' : ''}">${escapeReservationText(availability)}</span>
                   <p class="text-sm font-black text-slate-900 mt-1.5">${price > 0 ? `₹${price.toLocaleString('en-IN')}` : 'Confirm price with store'}</p>
                   <button type="button" data-quick-reserve="${idx}" class="mt-auto pt-2 w-full" ${outOfStock ? 'disabled aria-label="Out of stock"' : ''}>
                     <span class="inline-flex w-full min-h-9 items-center justify-center rounded-xl bg-amber-400 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-300 transition">${outOfStock ? 'Out of stock' : 'Reserve &amp; Try'}</span>
@@ -365,18 +499,15 @@
                 </div>
               </article>
             `;
-          }).join('') : '<p class="col-span-full text-sm text-slate-500">No products available right now.</p>';
+          }).join('');
 
           productsWrap.querySelectorAll('[data-quick-reserve]').forEach(btn => {
             btn.addEventListener('click', () => {
-              const p = products[Number(btn.getAttribute('data-quick-reserve'))];
+              const p = filteredProducts[Number(btn.getAttribute('data-quick-reserve'))];
               if (!p) return;
               openNewReservationModal(p);
             });
           });
-        } catch {
-          storesWrap.innerHTML = '<p class="text-sm text-slate-500">Could not load stores.</p>';
-        }
       }
 
       async function loadReservations() {

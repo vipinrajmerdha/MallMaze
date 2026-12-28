@@ -270,7 +270,72 @@ body.mm-account-page:has(.reservation-content) {
 
 #reserve-catalog-section { display: grid; gap: 34px; }
 #reserve-catalog-section > div + div { margin-top: 0 !important; }
-#reserve-catalog-section > div > .flex.items-center.justify-between { display: none !important; }
+.reservation-catalog-toolbar {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(190px, 230px) auto;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 10px;
+  border: 1px solid #e2e9ec;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgb(20 33 43 / 3%);
+}
+.reservation-catalog-search {
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px;
+  border: 1px solid #dfe6e9;
+  border-radius: 11px;
+  background: #fbfcfd;
+}
+.reservation-catalog-search:focus-within,
+.reservation-catalog-store:focus-within {
+  border-color: #d9a92f;
+  outline: 3px solid rgb(245 185 66 / 18%);
+  outline-offset: 1px;
+}
+.reservation-catalog-search svg { width: 17px; height: 17px; flex: 0 0 auto; color: #78878e; stroke: currentColor; stroke-width: 1.8; }
+.reservation-catalog-search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #172833;
+  font-size: 13px;
+}
+.reservation-catalog-search input::placeholder { color: #8b989e; }
+.reservation-catalog-store {
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid #dfe6e9;
+  border-radius: 11px;
+  background: #fbfcfd;
+}
+.reservation-catalog-store > span { flex: 0 0 auto; color: #66757e; font-size: 11px; font-weight: 800; }
+.reservation-catalog-store select { width: 100%; min-width: 0; min-height: 40px; border: 0; outline: 0; background: transparent; color: #253741; font-size: 12px; font-weight: 750; }
+.reservation-stock-filter { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid #dfe6e9; border-radius: 11px; color: #354750; font-size: 12px; font-weight: 800; white-space: nowrap; cursor: pointer; }
+.reservation-stock-filter input { width: 17px; min-height: 17px; height: 17px; margin: 0; accent-color: #d99b18; }
+.reservation-product-count { grid-column: 1 / -1; min-height: 16px; margin: -2px 2px 0; color: #71818a; font-size: 11px; font-weight: 700; }
+.reservation-product-stock { display: inline-flex; width: fit-content; max-width: 100%; align-items: center; gap: 5px; margin-top: 7px; padding: 4px 7px; border: 1px solid #d8eee2; border-radius: 999px; background: #effaf3; color: #267047; font-size: 9px; font-weight: 850; line-height: 1.2; }
+.reservation-product-stock::before { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: currentColor; content: ""; }
+.reservation-product-stock.is-out { border-color: #f4dcdc; background: #fff5f5; color: #a33b3b; }
+.reservation-catalog-loading,
+.reservation-empty-state { display: grid; grid-column: 1 / -1; justify-items: start; gap: 7px; padding: 20px; border: 1px dashed #d5dfe3; border-radius: 14px; background: #fff; color: #71818a; font-size: 12px; }
+.reservation-catalog-loading { min-height: 74px; align-content: center; }
+.reservation-empty-state strong { color: #223640; font-size: 14px; }
+.reservation-empty-state p { margin: 0; line-height: 1.45; }
+.reservation-empty-state button { min-height: 38px; margin-top: 4px; padding: 0 12px; border: 1px solid #e1be63; border-radius: 10px; background: #fff8e7; color: #72520d; font-size: 11px; font-weight: 850; }
 #reserve-stores-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -360,6 +425,12 @@ body.mm-account-page:has(.reservation-content) {
   .reservation-section-heading { align-items: flex-start; }
   .reservation-section-heading p { max-width: 250px; }
   .reservation-text-link { flex: 0 0 auto; font-size: 10px; }
+  .reservation-catalog-toolbar { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 9px; }
+  .reservation-catalog-search { grid-column: 1 / -1; }
+  .reservation-catalog-store { min-width: 0; }
+  .reservation-stock-filter { justify-content: center; padding-inline: 9px; }
+  .reservation-product-count { grid-column: 1 / -1; }
+  .reservation-catalog-loading, .reservation-empty-state { padding: 16px; }
   #reserve-stores-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   #reserve-stores-grid > a { min-height: 66px; gap: 10px !important; padding: 10px 12px !important; }
   #reserve-stores-grid > a img { width: 40px !important; height: 40px !important; }
