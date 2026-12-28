@@ -57,13 +57,13 @@ const look=(tab,f)=>{if(f<=0)return tab[0];const i=Math.floor(f);if(i>=tab.lengt
 const INTRO_END=(STREET.length-1)/FPS;
 
 const $=id=>document.getElementById(id);
-const hero=$('hero'),world=$('world'),dayEl=$('day'),nightEl=$('night'),band=$('band'),title=$('title'),layersEl=$('layers'),promoEl=$('mm-cinematic-promo');
+const hero=$('hero'),world=$('world'),dayEl=$('day'),nightEl=$('night'),band=$('band'),title=$('title'),managerEl=$('mm-band-manager'),layersEl=$('layers'),promoEl=$('mm-cinematic-promo');
 const hl=$('hl'),hr=$('hr'),fl=$('fl'),fr=$('fr');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FIX=null, FIXS=null;
 
 const load=src=>new Promise((res,rej)=>{const i=new Image();i.crossOrigin='anonymous';i.decoding='async';i.onload=()=>res(i);i.onerror=rej;i.src=src});
-let G={}, pieces=[], dayImg=null, nightImg=null, started=0, done=false, raf=0, fallback=false;
+let G={}, pieces=[], dayImg=null, nightImg=null, started=0, done=false, raf=0, fallback=false, managerBaseOffset=0;
 
 function layout(){
   const W=hero.clientWidth,Hh=hero.clientHeight;
@@ -76,7 +76,8 @@ function layout(){
   const fs=Math.min(Hh*.118,W*.105);title.style.fontSize=fs+'px';
   const mobileBottomNav=$("mm-mobile-bottom-nav");
   const bottomSafe=mobileBottomNav&&getComputedStyle(mobileBottomNav).display!=='none'?mobileBottomNav.getBoundingClientRect().height:0;
-  title.style.top=((1-LEDGE_END)*Hh*.56-fs*.5-bottomSafe)+'px';
+  managerBaseOffset=-(bottomSafe*.75+(bottomSafe?0:8));
+  managerEl.style.transform=`translate3d(0,${managerBaseOffset}px,0)`;
   // facade blocks: cover the frame, building centred, split at its seam, resting with a thin sand gap
   let fh=Hh, fw=fh*FACADE_AR; if(fw<W){fw=W;fh=fw/FACADE_AR}
   const gap=SEAM_GAP*W;
@@ -250,6 +251,16 @@ function render(now){
     layersEl.style.setProperty('--night',night);
   }
   band.style.transform=`translate3d(0,${look(LEDGE,k-LEDGE_K0)*G.H}px,0)`;
+  const mobileBottomNav=$("mm-mobile-bottom-nav");
+  if(mobileBottomNav&&getComputedStyle(mobileBottomNav).display!=='none'){
+    const bandTop=band.getBoundingClientRect().top, navTop=mobileBottomNav.getBoundingClientRect().top;
+    let managerOffset=managerBaseOffset;
+    if(bandTop<navTop){
+      const phone=managerEl.querySelector('.mm-band-phone');
+      if(phone){const phoneBottom=bandTop+managerBaseOffset+phone.offsetTop+phone.offsetHeight;managerOffset+=Math.min(0,navTop-8-phoneBottom)}
+    }
+    managerEl.style.transform=`translate3d(0,${managerOffset}px,0)`;
+  }
 
   if(FIX!==null){running=false;return}
   if(T>INTRO_END+.5)done=true;
