@@ -382,7 +382,32 @@ body.mm-shopper-experience .mm-field-error { margin: -7px 0 0; color: #b42318; f
 body.mm-shopper-experience [aria-invalid="true"] { border-color: #d92d20 !important; box-shadow: 0 0 0 3px rgb(217 45 32 / 12%); }
 
 @media (max-width: 767px) {
-  body.mm-shopper-experience .sm-auth-btn-pill { display: none !important; }
+  body.mm-shopper-experience .sm-account-wrap .sm-auth-btn-pill,
+  body.mm-shopper-experience .sm-actions-group > .sm-auth-btn-pill {
+    display: inline-flex !important;
+    width: 44px !important;
+    min-width: 44px !important;
+    max-width: 44px !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    flex: 0 0 44px !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0 !important;
+    padding: 0 !important;
+    border-radius: 14px !important;
+    overflow: visible !important;
+  }
+  body.mm-shopper-experience .sm-account-btn-label,
+  body.mm-shopper-experience .sm-auth-btn-pill > svg { display: none !important; }
+  body.mm-shopper-experience .sm-account-btn-icon {
+    display: inline-flex !important;
+    width: 21px !important;
+    height: 21px !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+  body.mm-shopper-experience .sm-account-btn-icon svg { width: 21px !important; height: 21px !important; }
   body.mm-shopper-experience .sm-loc-copy { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; line-height: 1.15; }
   body.mm-shopper-experience .sm-loc-kicker { color: var(--ink-500); font-size: 11px; font-weight: 500; }
   body.mm-shopper-experience .sm-loc-text { max-width: 100px; font-size: 13px; font-weight: 700; }

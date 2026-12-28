@@ -571,6 +571,7 @@ function icon(name) {
     heart: '<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="m12 21-1.1-1C5.1 14.8 2 12 2 8.5A4.5 4.5 0 0 1 6.5 4c1.7 0 3.3.8 4.5 2.1A6.1 6.1 0 0 1 15.5 4 4.5 4.5 0 0 1 20 8.5c0 3.5-3.1 6.3-8.9 11.5z"/></svg>',
     pin: '<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 21s-7-5.2-7-11a7 7 0 1 1 14 0c0 5.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
     chevronDown: '<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="m6 9 6 6 6-6"/></svg>',
+    account: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>',
     catFashion: '<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l-1 12H7L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
     catElectronics: '<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg>',
     catBeauty: '<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.5 3.3L17 7.5l-2.5 2.4.6 3.5-3.1-1.6-3.1 1.6.6-3.5L7 7.5l3.5-1.2z"/></svg>',
@@ -607,7 +608,7 @@ function enableShopperExperience(file) {
   const styles = [
     { href: 'assets/css/tokens.css?v=ux-20261209-2', id: 'mm-shopper-tokens' },
     { href: 'assets/css/qc-ui.css?v=qc-20261227-16', id: 'qc-ui-styles' },
-    { href: 'assets/css/shopper-experience.css?v=ux-20261209-2', id: 'mm-shopper-experience-styles' }
+    { href: 'assets/css/shopper-experience.css?v=ux-account-20261228-1', id: 'mm-shopper-experience-styles' }
   ];
   styles.forEach(({ href, id }) => {
     if (document.getElementById(id)) return;
@@ -865,15 +866,20 @@ function renderNavbar() {
           </a>
           ${state.user ? `
             <div class="sm-account-wrap">
-              <button type="button" id="sm-account-btn" class="sm-auth-btn-pill" aria-haspopup="true" aria-expanded="false" title="Account &amp; Orders">
-                <span>Hello, ${escapeHtml(String(state.user.name || 'Account').trim().split(/\s+/)[0])}</span>
+              <button type="button" id="sm-account-btn" class="sm-auth-btn-pill" aria-label="Open account menu" aria-haspopup="true" aria-expanded="false" title="Account &amp; Orders">
+                <span class="sm-account-btn-icon" aria-hidden="true">${icon('account')}</span>
+                <span class="sm-account-btn-label">Hello, ${escapeHtml(String(state.user.name || 'Account').trim().split(/\s+/)[0])}</span>
                 ${icon('chevronDown')}
               </button>
               <div id="sm-account-panel" class="sm-account-panel" role="menu" aria-hidden="true">
                 <div class="sm-account-head">
-                  <p class="sm-account-name">${escapeHtml(state.user.name || 'MallMaze Member')}</p>
-                  <p class="sm-account-sub">${escapeHtml(state.user.phone || state.user.email || 'Verified Session')}</p>
-                <span class="sm-account-role">${state.user.role === 'admin' ? 'Platform Admin' : (state.user.role === 'shop' || state.user.role === 'shop_owner' || state.user.role === 'merchant') ? 'Store Manager' : 'Shopper'}</span>
+                  <div class="sm-account-head-copy">
+                    <span class="sm-account-heading">Your account</span>
+                    <p class="sm-account-name">${escapeHtml(state.user.name || 'MallMaze Member')}</p>
+                    <p class="sm-account-sub">${escapeHtml(state.user.phone || state.user.email || 'Verified Session')}</p>
+                    <span class="sm-account-role">${state.user.role === 'admin' ? 'Platform Admin' : (state.user.role === 'shop' || state.user.role === 'shop_owner' || state.user.role === 'merchant') ? 'Store Manager' : 'Shopper'}</span>
+                  </div>
+                  <button type="button" id="sm-account-close" class="sm-account-close" role="menuitem" aria-label="Close account menu" title="Close account menu">&times;</button>
                 </div>
                 <a href="orders.html?view=customer" class="sm-account-link" role="menuitem"><span>My Orders</span><span>&rarr;</span></a>
                 <a href="wishlist.html" class="sm-account-link" role="menuitem"><span>Saved Wishlist</span><span>&rarr;</span></a>
@@ -887,8 +893,9 @@ function renderNavbar() {
               </div>
             </div>
           ` : `
-            <a href="${file === 'login.html' ? 'login.html' : `login.html?next=${encodeURIComponent(`${file}${location.search || ''}`)}`}" class="sm-auth-btn-pill" title="Sign In">
-              <span>Sign In</span>
+            <a href="${file === 'login.html' ? 'login.html' : `login.html?next=${encodeURIComponent(`${file}${location.search || ''}`)}`}" class="sm-auth-btn-pill" aria-label="Sign in" title="Sign In">
+              <span class="sm-account-btn-icon" aria-hidden="true">${icon('account')}</span>
+              <span class="sm-account-btn-label">Sign In</span>
             </a>
           `}
         </div>
@@ -1047,18 +1054,41 @@ function renderNavbar() {
     acctPanel?.classList.remove('open');
     acctBtn?.setAttribute('aria-expanded', 'false');
     acctPanel?.setAttribute('aria-hidden', 'true');
+    ['position', 'top', 'right', 'left', 'max-height'].forEach((property) => acctPanel?.style.removeProperty(property));
+  };
+  const positionAcctPanel = () => {
+    if (!acctPanel || !acctBtn) return;
+    const headerRect = nav.querySelector('.sm-header-shell')?.getBoundingClientRect();
+    const buttonRect = acctBtn.getBoundingClientRect();
+    const top = Math.max(8, Math.min((headerRect?.bottom ?? buttonRect.bottom) + 8, window.innerHeight - 160));
+    const right = Math.max(8, window.innerWidth - buttonRect.right);
+    acctPanel.style.setProperty('position', 'fixed', 'important');
+    acctPanel.style.setProperty('top', `${top}px`, 'important');
+    acctPanel.style.setProperty('right', `${right}px`, 'important');
+    acctPanel.style.setProperty('left', 'auto', 'important');
+    acctPanel.style.setProperty('max-height', `${Math.max(140, window.innerHeight - top - 12)}px`, 'important');
   };
   const openAcctPanel = () => {
     acctPanel?.classList.add('open');
     acctBtn?.setAttribute('aria-expanded', 'true');
     acctPanel?.setAttribute('aria-hidden', 'false');
+    positionAcctPanel();
   };
+  el('sm-account-close')?.addEventListener('click', () => {
+    closeAcctPanel();
+    acctBtn?.focus();
+  });
   acctBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
     closePanel();
     if (acctPanel?.classList.contains('open')) closeAcctPanel();
     else openAcctPanel();
   });
+  if (window.__smAccountResize) window.removeEventListener('resize', window.__smAccountResize);
+  window.__smAccountResize = () => {
+    if (acctPanel?.classList.contains('open')) positionAcctPanel();
+  };
+  window.addEventListener('resize', window.__smAccountResize, { passive: true });
   el('sm-account-signout')?.addEventListener('click', () => {
     window.MM_API?.logout?.().catch(() => {});
     window.MM_API?.setToken?.('');
@@ -4130,6 +4160,11 @@ function renderLogin() {
             <p class="mm-auth-hint mt-2">Your account permissions are checked securely when you sign in.</p>
           </div>
 
+          <div id="google-signin-wrap" class="mm-google-signin" hidden>
+            <div class="mm-auth-divider"><span>or</span></div>
+            <div id="google-signin-button" class="mm-google-signin-button"></div>
+          </div>
+
           <div class="mm-auth-field" id="field-login-identifier">
             <div class="mm-auth-label-row">
               <label class="mm-auth-label" for="login-identifier">Email, username, or mobile number <span aria-hidden="true">*</span></label>
@@ -4237,11 +4272,6 @@ function renderLogin() {
             <button type="button" id="show-login-btn" class="mm-auth-link-btn">Sign in</button>
           </div>
         </form>
-
-        <div id="google-signin-wrap" class="mt-4" hidden>
-          <div class="mm-auth-divider"><span>or</span></div>
-          <div id="google-signin-button" class="flex justify-center min-h-10"></div>
-        </div>
 
         <!-- STEP 2: VERIFY OTP OR PASSWORD -->
         <form id="otp-verify-form" method="POST" action="/api/auth/otp/verify" novalidate hidden aria-labelledby="auth-verify-heading">
@@ -4451,8 +4481,8 @@ function renderLogin() {
 
   const syncGoogleSignInVisibility = () => {
     if (!googleSignInWrap) return;
-    const isStep1Visible = Boolean(verifyForm?.hidden ?? true);
-    googleSignInWrap.hidden = !googleClientId || !isStep1Visible;
+    const isSignInStepVisible = Boolean(reqForm && !reqForm.hidden && signupForm?.hidden && verifyForm?.hidden);
+    googleSignInWrap.hidden = !googleClientId || !isSignInStepVisible;
   };
   const syncSignupVisibility = () => {
     if (showSignupBtn) showSignupBtn.hidden = requiresAdminPortal;
@@ -4547,12 +4577,13 @@ function renderLogin() {
         gsiState.initializedKey = nextInitKey;
       }
       googleSignInButton.replaceChildren();
+      googleSignInWrap.hidden = false;
       window.google.accounts.id.renderButton(googleSignInButton, {
         theme: 'outline',
         size: 'large',
         shape: 'rectangular',
         text: 'continue_with',
-        width: Math.max(240, Math.min(340, window.innerWidth - 40))
+        width: Math.max(220, Math.min(340, googleSignInButton.clientWidth || window.innerWidth - 48))
       });
       syncGoogleSignInVisibility();
     };

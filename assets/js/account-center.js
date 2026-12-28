@@ -27,6 +27,7 @@
     if (!main || main.querySelector('.mm-account-nav')) return;
     document.body.classList.add('mm-account-page');
     if (file === 'login.html') {
+      document.body.classList.add('mm-account-login-page');
       main.classList.add('mm-account-center-main');
       main.insertBefore(nav, main.firstChild);
       return;

@@ -4,7 +4,7 @@
   --mm-account-line: #e3e9ec;
   --mm-account-surface: #ffffff;
   --mm-account-canvas: #f4f7f8;
-  --mm-account-accent: #0b766e;
+  --mm-account-accent: #142b4a;
 }
 
 .mm-account-center-main {
@@ -18,14 +18,15 @@
 }
 
 .mm-account-nav {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(180px, .72fr) minmax(0, 2.28fr);
   align-items: center;
-  justify-content: space-between;
-  gap: 18px;
+  gap: 14px;
   width: 100%;
-  margin: 0 0 24px;
+  margin: 0 0 4px;
   padding: 12px;
-  overflow: hidden;
+  min-width: 0;
+  overflow: visible;
   border: 1px solid var(--mm-account-line);
   border-radius: 18px;
   background: var(--mm-account-surface);
@@ -55,27 +56,27 @@
 }
 
 .mm-account-nav-links {
-  display: flex;
-  align-items: center;
-  gap: 5px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 6px;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: thin;
 }
 
 .mm-account-nav-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 40px;
-  padding: 0 13px;
-  flex: 0 0 auto;
+  min-height: 48px;
+  padding: 8px 10px;
   border: 1px solid transparent;
-  border-radius: 11px;
+  border-radius: 12px;
   color: #485c66;
   font-size: 12px;
   font-weight: 750;
+  line-height: 1.25;
   text-decoration: none;
+  text-align: center;
   transition: background-color .16s ease, color .16s ease, border-color .16s ease;
 }
 
@@ -86,8 +87,9 @@
 }
 
 .mm-account-nav-link[aria-current="page"] {
-  background: #e8f4f2;
-  color: #075e58;
+  border-color: #f2d98d;
+  background: #fff8e5;
+  color: var(--mm-account-accent);
 }
 
 .mm-account-page .mm-page,
@@ -168,10 +170,32 @@ body.mm-shopper-orders-view #orders-container {
   border: 1px solid var(--mm-account-line);
   border-radius: 24px;
   box-shadow: 0 18px 50px rgba(20, 33, 43, .11);
+  margin-bottom: 0;
 }
 
 .mm-account-page .mm-auth-heading {
   letter-spacing: -.04em;
+}
+
+.mm-account-page .mm-google-signin {
+  margin: -2px 0 16px;
+  padding: 1px 0 2px;
+}
+
+.mm-account-page .mm-google-signin .mm-auth-divider {
+  margin: 0 0 10px;
+}
+
+.mm-account-page .mm-google-signin-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+}
+
+.mm-account-page .mm-google-signin-button iframe {
+  max-width: 100%;
 }
 
 .mm-account-page .mm-account-quick-grid {
@@ -228,7 +252,7 @@ body.mm-account-page:has(.reservation-content) .reservation-content {
 @media (max-width: 760px) {
   .mm-account-nav {
     display: block;
-    margin-bottom: 18px;
+    margin-bottom: 0;
     padding: 10px;
   }
 
@@ -237,7 +261,9 @@ body.mm-account-page:has(.reservation-content) .reservation-content {
   }
 
   .mm-account-nav-copy span {
-    display: none;
+    display: block;
+    font-size: 10px;
+    line-height: 1.3;
   }
 
   .mm-account-nav-links {
@@ -250,18 +276,47 @@ body.mm-account-page:has(.reservation-content) .reservation-content {
   }
 
   .mm-account-nav-link {
-    min-height: 40px;
-    padding-inline: 7px;
-    font-size: 11px;
+    min-height: 44px;
+    padding: 8px 7px;
+    font-size: 12px;
     line-height: 1.2;
     text-align: center;
     white-space: normal;
+  }
+
+  .mm-account-nav-link:last-child {
+    grid-column: 1 / -1;
   }
 
   .mm-account-page .mm-page,
   body.mm-shopper-orders-view .mm-page,
   .mm-account-center-main {
     width: min(100% - 24px, 1120px);
+    padding-bottom: calc(30px + env(safe-area-inset-bottom)) !important;
+  }
+
+  .mm-account-login-page .mm-mobile-bottom-nav {
+    display: none !important;
+  }
+
+  .mm-account-login-page .mm-account-nav {
+    display: none;
+  }
+
+  .mm-account-page .mm-auth-aside {
+    display: none;
+  }
+
+  .mm-account-page .mm-auth-shell {
+    border-radius: 17px;
+  }
+
+  .mm-account-page .mm-auth-panel {
+    padding: 1.15rem 1rem;
+  }
+
+  .mm-account-page .mm-google-signin {
+    margin-bottom: 12px;
   }
 
   body.mm-shopper-orders-view #orders-container .mm-order-card-head {
