@@ -266,7 +266,7 @@
     <script src="assets/js/config.js"></script>
     <script src="assets/js/api-client.js?v=auth-secure-20261211-2"></script>
     <script src="assets/js/runtime-guard.js" defer></script>
-    <script src="assets/js/main.js?v=auth-secure-20261227-6" defer></script>
+    <script src="assets/js/main.js?v=auth-secure-20261228-1" defer></script>
     <script src="assets/js/qr.js"></script>
     <script>
       let reservationsList = [];
@@ -278,8 +278,6 @@
 
       // Load on start
       document.addEventListener("DOMContentLoaded", () => {
-        const pageSearch = document.getElementById("sm-nav-search-input");
-        if (pageSearch) pageSearch.placeholder = "Search products or stores";
         loadReservations();
         loadReservationStores();
       });
