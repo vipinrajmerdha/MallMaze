@@ -29,9 +29,9 @@ body.mm-shopper-experience :focus-visible {
 }
 
 body.mm-shopper-experience nav.sm-header {
-  position: sticky;
+  position: relative;
   z-index: 90;
-  top: 0;
+  top: auto;
   width: 100%;
   border-bottom: 1px solid var(--line);
   background: rgb(255 255 255 / 96%);
@@ -414,6 +414,8 @@ body.mm-shopper-experience main :is(h2, .mm-section-title) {
   letter-spacing: -.025em;
   line-height: 1.25;
 }
+body.mm-shopper-experience main .mm-auth-aside :is(h1, h2),
+body.mm-shopper-experience main .sd-page-head h1 { color: #fff; }
 body.mm-shopper-experience :is(button, .mm-btn, .section-action-btn, .sm-subnav-link) { border-radius: 11px; }
 body.mm-shopper-experience :is(a, button, input, select, textarea):focus-visible {
   outline: 3px solid rgb(183 121 5 / 45%);

@@ -348,8 +348,8 @@ html, body {
    MALLMAZE E-COMMERCE HEADER
    ========================================== */
 nav.sm-header {
-  position: sticky !important;
-  top: 0 !important;
+  position: relative !important;
+  top: auto !important;
   z-index: 85 !important;
   background: #ffffff !important;
   border-bottom: 1px solid var(--mm-border) !important;

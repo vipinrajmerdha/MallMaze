@@ -1,4 +1,4 @@
-const CACHE = 'mallmaze-static-v59';
+const CACHE = 'mallmaze-static-v79';
 
 const ASSETS = [
   '/',
@@ -32,6 +32,7 @@ const ASSETS = [
   '/assets/js/marketplace.js?v=marketplace-20261210-1',
   '/assets/css/compare-ux.css?v=compare-20261210-1',
   '/assets/css/tokens.css?v=ux-20261209-2',
+  '/assets/css/qc-ui.css?v=qc-20261227-17',
   '/assets/css/shopper-experience.css?v=ux-20261209-2',
   '/assets/css/shop-ux.css?v=marketplace-20261209-4',
   '/assets/js/product-search.js?v=marketplace-20261209-3',
@@ -46,7 +47,7 @@ const ASSETS = [
   '/assets/js/runtime-guard.js',
   '/assets/js/config.js',
   '/assets/js/api-client.js?v=product-photo-studio-20261219-2',
-  '/assets/js/product-camera-studio.js?v=product-photo-studio-20261220-2',
+  '/assets/js/product-camera-studio.js?v=product-photo-studio-20261228-1',
   '/assets/css/product-camera-studio.css?v=product-photo-studio-20261220-2',
   '/assets/js/auth-guard.js?v=store-access-20261214-1',
   '/assets/js/merchant-workspace.js?v=merchant-workspace-20261213-2',
@@ -55,14 +56,16 @@ const ASSETS = [
   '/assets/css/merchant-workspace.css?v=merchant-nav-20261219-1',
   '/assets/css/merchant-portal-ui.css?v=merchant-nav-20261219-1',
   '/assets/css/tailwind.css',
-  '/assets/css/react-styles.css?v=marketplace-20261209-3',
+  '/assets/css/react-styles.css?v=marketplace-20261227-1',
   '/assets/css/commerce-premium.css?v=marketplace-20261209-3',
   '/assets/css/reservations-ux.css?v=reservations-ux-20261209-4'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      .then((cache) => Promise.allSettled(ASSETS.map((url) => cache.add(url))))
+      .then(() => self.skipWaiting())
   );
 });
 

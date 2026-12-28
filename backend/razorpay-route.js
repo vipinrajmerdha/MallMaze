@@ -80,13 +80,25 @@ function publicBankDetails(store) {
 function publicStore(store, { includeBank = false } = {}) {
   if (!store) return store;
   const {
-    bank, account_number, account_number_masked, bank_name, ifsc_code, pan, owner_email, owner_phone, owner_user_id, verification_doc, payout_account_ref, payout_bank_fingerprint,
+    bank, account_number, account_number_masked, bank_name, ifsc_code, pan, owner_email, owner_phone, owner_user_id, verification_doc, business_documents, business_documents_metadata,
+    legal_business_name, business_type, business_email, business_phone, gstin, gst_verification_status, gst_verification_checked_at, gst_verification_result,
+    gst_name_match, google_place_id, google_place_name, formatted_address, representative_name, representative_email, representative_phone,
+    representative_relationship, representative_email_verified, representative_phone_verified, application_status, duplicate_review,
+    potential_duplicates, application_audit, access_requests, additional_information_request, rejected_at, rejection_reason,
+    suspended_at, suspension_reason, submitted_at, registration_source, payout_account_ref, payout_bank_fingerprint,
     payout_status, bank_verification_status, payout_provider_status, payout_verified_at, payout_updated_at,
     payout_error, payout_mock, ...rest
   } = store;
   if (!includeBank) return rest;
   return {
     ...rest,
+    legal_business_name, business_type, business_email, business_phone, gstin, gst_verification_status, gst_verification_checked_at,
+    gst_verification_result, gst_name_match, google_place_id, google_place_name, formatted_address, representative_name, representative_email,
+    representative_phone, representative_relationship, representative_email_verified, representative_phone_verified,
+    application_status, duplicate_review, potential_duplicates, application_audit,
+    access_requests: Array.isArray(access_requests) ? access_requests : [],
+    additional_information_request, rejected_at, rejection_reason, suspended_at, suspension_reason, submitted_at, registration_source,
+    business_documents_metadata: Array.isArray(store.business_documents_metadata) ? store.business_documents_metadata : [],
     payout_status,
     bank_verification_status,
     payout_provider_status,

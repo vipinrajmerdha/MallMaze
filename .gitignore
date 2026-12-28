@@ -10,5 +10,8 @@ scripts/__pycache__/
 /export/
 dist-pages/
 .qa-screens/
+.cursor/
+demo-video/
+ui-check-*.png
 
 *.bak

@@ -39,6 +39,8 @@ const { emitOrderEvent, subscribeUserOrders } = require("./src/realtime/events")
 const { checkPublicApiLimit } = require("./src/cache/rate-limit");
 const { parseOrCreateTraceparent, recordLatency, getLatencySnapshot } = require("./src/observability/tracing");
 const { CircuitBreaker } = require("./src/resilience/circuit-breaker");
+const { isValidGstin, findStoreDuplicates, normalizeBusinessName } = require("./src/business-verification");
+const { encryptDocument, decryptDocument } = require("./src/document-vault");
 
 const dbBreaker = new CircuitBreaker("database", { failureThreshold: 4, resetTimeoutMs: 25_000 });
 const smsBreaker = new CircuitBreaker("sms_otp", { failureThreshold: 4, resetTimeoutMs: 30_000 });
@@ -130,7 +132,11 @@ const env = {
   storeCommissionBps: Number(process.env.STORE_COMMISSION_BPS || 1000),
   payoutHoldHours: Number(process.env.PAYOUT_HOLD_HOURS || 0),
   allowMockPayments: !IS_PRODUCTION && String(process.env.ALLOW_MOCK_PAYMENTS || "false").toLowerCase() === "true",
-  shiprocketWebhookSecret: String(process.env.SHIPROCKET_WEBHOOK_SECRET || "").trim()
+  shiprocketWebhookSecret: String(process.env.SHIPROCKET_WEBHOOK_SECRET || "").trim(),
+  googlePlacesApiKey: String(process.env.GOOGLE_PLACES_API_KEY || "").trim(),
+  gstVerificationUrl: String(process.env.GST_VERIFICATION_URL || "").trim(),
+  gstVerificationToken: String(process.env.GST_VERIFICATION_TOKEN || "").trim(),
+  businessDocEncryptionKey: String(process.env.BUSINESS_DOC_ENCRYPTION_KEY || "")
 };
 
 if (env.isProduction && env.jwtSecret.length < 32) {
@@ -790,6 +796,29 @@ function withDbLock(task) {
   return next;
 }
 
+async function withBusinessRegistrationLock(task) {
+  return withDbLock(async () => {
+    if (!usePostgres()) return task();
+    let client;
+    try {
+      client = await (await getPgPool()).connect();
+      await client.query("select pg_advisory_lock(hashtext('mallmaze:store-registration'))");
+    } catch (err) {
+      if (client) client.release();
+      warnPgFallback(err);
+      return task();
+    }
+    try {
+      return await task();
+    } finally {
+      if (client) {
+        try { await client.query("select pg_advisory_unlock(hashtext('mallmaze:store-registration'))"); } catch { /* connection may have failed */ }
+        client.release();
+      }
+    }
+  });
+}
+
 async function readDb() {
   if (usePostgres()) {
     try {
@@ -840,16 +869,40 @@ async function writeDb(db) {
   fs.renameSync(tmpFile, DB_FILE);
 }
 
+function isTrustedCloudflarePagesOrigin(originUrl) {
+  if (!originUrl || originUrl.protocol !== "https:") return false;
+  const host = String(originUrl.hostname || "").toLowerCase();
+  return host === "mallmaze.pages.dev" || host.endsWith(".mallmaze.pages.dev");
+}
+
+function configuredTrustedOrigins() {
+  const extra = String(process.env.TRUSTED_ORIGINS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return [
+    env.appOrigin,
+    process.env.RENDER_EXTERNAL_URL,
+    "https://mallmaze.pages.dev",
+    ...extra
+  ].filter(Boolean);
+}
+
 function resolveCorsOrigin(reqOrigin, reqHost = "") {
   if (env.appOrigin === "*") return "*";
   const origin = String(reqOrigin || "").trim();
   if (!origin) return env.appOrigin;
   if (origin === env.appOrigin) return origin;
-  if (reqHost) {
-    try {
-      if (new URL(origin).host === reqHost) return origin;
-    } catch { /* ignore invalid origin */ }
-  }
+  try {
+    const parsedOrigin = new URL(origin);
+    if (isTrustedCloudflarePagesOrigin(parsedOrigin)) return parsedOrigin.origin;
+    for (const candidate of configuredTrustedOrigins()) {
+      try {
+        if (parsedOrigin.origin === new URL(candidate).origin) return parsedOrigin.origin;
+      } catch { /* ignore invalid origin */ }
+    }
+    if (reqHost && parsedOrigin.host === reqHost) return origin;
+  } catch { /* ignore invalid origin */ }
   if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin)) {
     return origin;
   }
@@ -940,8 +993,8 @@ function isTrustedOrigin(req) {
   if (!origin) return false;
   try {
     const parsedOrigin = new URL(origin);
-    const trustedOrigins = [env.appOrigin, process.env.RENDER_EXTERNAL_URL].filter(Boolean);
-    for (const candidate of trustedOrigins) {
+    if (isTrustedCloudflarePagesOrigin(parsedOrigin)) return true;
+    for (const candidate of configuredTrustedOrigins()) {
       try {
         if (parsedOrigin.origin === new URL(candidate).origin) return true;
       } catch { /* ignore invalid configured origin */ }
@@ -2397,6 +2450,11 @@ function filterPublicCatalog(stores, products, options = {}) {
 function publicCatalogStore(store) {
   const {
     bank, account_number, pan, owner_email, owner_phone, owner_user_id, verification_doc,
+    business_documents, business_documents_metadata, legal_business_name, business_type, business_email, business_phone,
+    gstin, gst_verification_status, gst_verification_checked_at, gst_verification_result, gst_name_match, google_place_id, google_place_name,
+    formatted_address, representative_name, representative_email, representative_phone, representative_relationship,
+    representative_email_verified, representative_phone_verified, application_status, duplicate_review, potential_duplicates, application_audit,
+    access_requests, additional_information_request, rejected_at, rejection_reason, suspended_at, suspension_reason, submitted_at, registration_source,
     payout_account_ref, payout_bank_fingerprint, payout_status, bank_verification_status,
     payout_provider_status, payout_verified_at, payout_error, payout_mock, ...publicFields
   } = store || {};
@@ -2610,6 +2668,30 @@ function normalizeStorePayload(input) {
     payout_verified_at: input.payout_verified_at || null,
     payout_error: String(input.payout_error || "").trim(),
     payout_updated_at: input.payout_updated_at || null,
+    legal_business_name: String(input.legal_business_name || "").trim().slice(0, 200),
+    business_type: String(input.business_type || "").trim().slice(0, 60),
+    business_email: String(input.business_email || "").trim().toLowerCase().slice(0, 254),
+    business_phone: String(input.business_phone || "").trim().slice(0, 30),
+    gstin: String(input.gstin || "").trim().toUpperCase().slice(0, 15) || null,
+    gst_verification_status: String(input.gst_verification_status || (input.gstin ? "manual_review_required" : "not_applicable")).trim(),
+    gst_verification_checked_at: input.gst_verification_checked_at || null,
+    gst_verification_result: input.gst_verification_result && typeof input.gst_verification_result === "object" ? input.gst_verification_result : null,
+    gst_name_match: input.gst_name_match === true,
+    google_place_id: String(input.google_place_id || "").trim().slice(0, 200) || null,
+    google_place_name: String(input.google_place_name || "").trim().slice(0, 200),
+    formatted_address: String(input.formatted_address || input.address || "").trim().slice(0, 300),
+    representative_name: String(input.representative_name || "").trim().slice(0, 100),
+    representative_email: String(input.representative_email || "").trim().toLowerCase().slice(0, 254),
+    representative_phone: String(input.representative_phone || "").trim().slice(0, 30),
+    representative_relationship: String(input.representative_relationship || "").trim().slice(0, 80),
+    representative_email_verified: input.representative_email_verified === true,
+    representative_phone_verified: input.representative_phone_verified === true,
+    application_status: String(input.application_status || "").trim(),
+    duplicate_review: input.duplicate_review === true,
+    potential_duplicates: Array.isArray(input.potential_duplicates) ? input.potential_duplicates.slice(0, 20) : [],
+    application_audit: Array.isArray(input.application_audit) ? input.application_audit.slice(-100) : [],
+    business_documents: Array.isArray(input.business_documents) ? input.business_documents : [],
+    business_documents_metadata: Array.isArray(input.business_documents_metadata) ? input.business_documents_metadata.slice(0, 5) : [],
     created_at: input.created_at || now,
     updated_at: now
   };
@@ -3415,7 +3497,214 @@ const routes = {
   // OTP-protected store registration flow below.
   "POST /api/stores/onboard": async (req, res) => {
     send(res, 410, { ok: false, error: "This onboarding route is retired. Use the verified store registration page." });
-  },  "POST /api/stores/register/bank-otp": async (req, res) => {
+  },
+  "POST /api/business/places/autocomplete": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    if (!env.googlePlacesApiKey) return send(res, 503, { error: "Google Places search is not configured. Enter the address manually." });
+    const body = await readBody(req);
+    const input = String(body.input || "").trim().slice(0, 180);
+    if (input.length < 3) return send(res, 400, { error: "Enter at least 3 characters to search." });
+    try {
+      const response = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
+        method: "POST",
+        headers: { "content-type": "application/json", "X-Goog-Api-Key": env.googlePlacesApiKey },
+        body: JSON.stringify({ input, includedRegionCodes: ["in"], includeQueryPredictions: false, sessionToken: String(body.session_token || "").slice(0, 128) })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) return send(res, 502, { error: "Google Places search is temporarily unavailable." });
+      const predictions = (payload.suggestions || []).map((item) => item.placePrediction).filter(Boolean).map((item) => ({
+        place_id: item.placeId,
+        text: item.text?.text || "",
+        primary_text: item.structuredFormat?.mainText?.text || item.text?.text || "",
+        secondary_text: item.structuredFormat?.secondaryText?.text || ""
+      })).filter((item) => item.place_id && item.text).slice(0, 5);
+      send(res, 200, { predictions, attribution: "Powered by Google" });
+    } catch {
+      send(res, 502, { error: "Google Places search is temporarily unavailable." });
+    }
+  },
+  "POST /api/business/places/details": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    if (!env.googlePlacesApiKey) return send(res, 503, { error: "Google Places is not configured. Enter the address manually." });
+    const body = await readBody(req);
+    const placeId = String(body.place_id || "").trim().slice(0, 200);
+    if (!placeId) return send(res, 400, { error: "Select a place from the search results." });
+    try {
+      const response = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
+        headers: { "X-Goog-Api-Key": env.googlePlacesApiKey, "X-Goog-FieldMask": "id,displayName,formattedAddress,location,addressComponents" }
+      });
+      const place = await response.json().catch(() => ({}));
+      if (!response.ok) return send(res, 502, { error: "Could not load the selected Google place." });
+      const checkedPlace = {
+        user_id: gate.user.id,
+        place_id: place.id || placeId,
+        name: place.displayName?.text || "",
+        formatted_address: place.formattedAddress || "",
+        latitude: Number.isFinite(place.location?.latitude) ? place.location.latitude : null,
+        longitude: Number.isFinite(place.location?.longitude) ? place.location.longitude : null,
+        address_components: Array.isArray(place.addressComponents) ? place.addressComponents : [],
+        checked_at: new Date().toISOString()
+      };
+      db.business_place_checks = [checkedPlace, ...(db.business_place_checks || []).filter((item) => !(item.user_id === checkedPlace.user_id && item.place_id === checkedPlace.place_id))].slice(0, 5000);
+      await writeDb(db);
+      send(res, 200, { ...checkedPlace, attribution: "Powered by Google" });
+    } catch {
+      send(res, 502, { error: "Could not load the selected Google place." });
+    }
+  },
+  "POST /api/business/gst/verify": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const body = await readBody(req);
+    const gstin = String(body.gstin || "").trim().toUpperCase();
+    if (!isValidGstin(gstin)) return send(res, 400, { error: "Enter a structurally valid 15-character GSTIN." });
+    if (!env.gstVerificationUrl || !env.gstVerificationToken) {
+      const check = { user_id: gate.user.id, gstin, verification_status: "manual_review_required", provider: "manual", checked_at: new Date().toISOString() };
+      db.business_gst_checks = [check, ...(db.business_gst_checks || []).filter((item) => !(item.user_id === check.user_id && item.gstin === gstin))].slice(0, 5000);
+      await writeDb(db);
+      return send(res, 200, { ok: true, ...check, message: "No authorised GST provider is configured. An administrator must review the submitted GSTIN and documents." });
+    }
+    try {
+      const response = await fetch(env.gstVerificationUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${env.gstVerificationToken}` },
+        body: JSON.stringify({ gstin })
+      });
+      if (!response.ok) return send(res, 502, { error: "GST provider is unavailable. The application can still be submitted for manual review." });
+      const result = await response.json();
+      const rawStatus = String(result.registration_status || result.status || "unavailable").toLowerCase();
+      const verificationStatus = ["active", "cancelled", "suspended", "unavailable"].includes(rawStatus) ? rawStatus : "unavailable";
+      const check = {
+        user_id: gate.user.id, gstin,
+        ok: true,
+        verification_status: verificationStatus,
+        legal_name: String(result.legal_name || result.legalBusinessName || "").slice(0, 200),
+        trade_name: String(result.trade_name || result.tradeName || "").slice(0, 200),
+        principal_place_of_business: String(result.principal_place_of_business || result.address || "").slice(0, 500),
+        checked_at: new Date().toISOString(),
+        provider: "authorised_api"
+      };
+      db.business_gst_checks = [check, ...(db.business_gst_checks || []).filter((item) => !(item.user_id === check.user_id && item.gstin === gstin))].slice(0, 5000);
+      await writeDb(db);
+      send(res, 200, check);
+    } catch {
+      send(res, 502, { error: "GST provider is unavailable. The application can still be submitted for manual review." });
+    }
+  },
+  "POST /api/store-applications": async (req, res) => {
+    return withBusinessRegistrationLock(async () => {
+      const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+      const body = await readBody(req, 28 * 1024 * 1024);
+      const user = (db.users || []).find((item) => item.id === gate.user.id);
+      const representativeName = String(body.representative_name || "").trim();
+      const representativeEmail = String(body.representative_email || "").trim().toLowerCase();
+      const representativePhone = normalizePhoneValue(body.representative_phone);
+      const relationship = String(body.representative_relationship || "").trim().slice(0, 80);
+      const legalName = String(body.legal_business_name || "").trim().slice(0, 200);
+      const displayName = String(body.name || "").trim().slice(0, 100);
+      const businessType = String(body.business_type || "").trim().slice(0, 60);
+      const category = String(body.category || "").trim().slice(0, 80);
+      const address = String(body.address || body.formatted_address || "").trim().slice(0, 300);
+      const gstin = String(body.gstin || "").trim().toUpperCase();
+      const email = String(body.business_email || "").trim().toLowerCase();
+      const phone = normalizePhoneValue(body.business_phone || body.phone);
+      if (!user?.email_verified_at || !user?.phone_verified_at) return send(res, 403, { error: "Verify both your account email and mobile number in Account Settings before submitting a business application." });
+      if (representativeEmail !== String(user.email || "").toLowerCase() || representativePhone !== normalizePhoneValue(user.phone)) {
+        return send(res, 403, { error: "The representative email and mobile must match the OTP-verified account contacts." });
+      }
+      if (representativeName.length < 2 || !relationship || legalName.length < 2 || displayName.length < 2 || !businessType || !category || address.length < 8 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || !/^\+[1-9]\d{7,14}$/.test(phone)) {
+        return send(res, 400, { error: "Complete the legal business, store, location, and representative details." });
+      }
+      if (gstin && !isValidGstin(gstin)) return send(res, 400, { error: "Enter a structurally valid GSTIN or leave it blank if the business is not GST registered." });
+      const submittedDocuments = Array.isArray(body.documents) ? body.documents : [];
+      if (submittedDocuments.length > 5) return send(res, 400, { error: "Upload no more than five supporting documents." });
+      if (submittedDocuments.length && !env.businessDocEncryptionKey) return send(res, 503, { error: "Private document storage is not configured. Contact MallMaze support before uploading documents." });
+      let securedDocuments = [];
+      try {
+        securedDocuments = submittedDocuments.map((document) => encryptDocument({ dataUrl: document.data_url, name: document.name, encryptionSecret: env.businessDocEncryptionKey }));
+      } catch (error) {
+        return send(res, 400, { error: error.message || "A supporting document is invalid." });
+      }
+      const placeId = String(body.google_place_id || "").trim().slice(0, 200);
+      const placeCheck = placeId ? (db.business_place_checks || []).find((item) => item.user_id === user.id && item.place_id === placeId) : null;
+      if (placeId && !placeCheck) return send(res, 400, { error: "Select your business through the Google Places search before submitting its place ID." });
+      const gstCheck = (db.business_gst_checks || []).find((item) => item.user_id === user.id && item.gstin === gstin);
+      const candidate = { gstin, google_place_id: placeId, legal_business_name: legalName, name: displayName, address, business_phone: phone };
+      const duplicates = findStoreDuplicates(db.stores, candidate);
+      const exactDuplicate = duplicates.find((item) => {
+        const matched = (db.stores || []).find((store) => String(store.id) === item.id);
+        return Boolean((placeId && String(matched?.google_place_id || "") === placeId)
+          || (String(matched?.legal_business_name || "").toLowerCase() === legalName.toLowerCase()
+            && String(matched?.address || matched?.address_line || "").toLowerCase() === address.toLowerCase()));
+      });
+      if (exactDuplicate) return send(res, 409, { error: `A store application or listing already exists for this location (${exactDuplicate.name}). If this is a separate branch, contact MallMaze support for review.`, duplicate: exactDuplicate });
+      const now = new Date().toISOString();
+      const application = normalizeStorePayload({
+        id: `store-${Date.now()}-${crypto.randomBytes(5).toString("hex")}`,
+        name: displayName, category, address, address_line: address, city: String(body.city || "").trim() || "Hyderabad",
+        state: String(body.state || "").trim() || "Telangana", postal_code: String(body.postal_code || "").trim(),
+        latitude: placeCheck?.latitude ?? null, longitude: placeCheck?.longitude ?? null, phone, owner_name: representativeName,
+        owner_user_id: user.id, owner_email: representativeEmail, owner_phone: representativePhone,
+        verification_status: "pending", status: "pending", is_published: false,
+        application_status: "pending_review", legal_business_name: legalName, business_type: businessType,
+        business_email: email, business_phone: phone, gstin: gstin || null,
+        gst_verification_status: gstin ? String(gstCheck?.verification_status || "manual_review_required") : "not_applicable",
+        gst_verification_checked_at: gstCheck?.checked_at || null,
+        gst_verification_result: gstCheck ? { provider: gstCheck.provider, legal_name: gstCheck.legal_name || "", trade_name: gstCheck.trade_name || "", principal_place_of_business: gstCheck.principal_place_of_business || "" } : null,
+        gst_name_match: Boolean(gstCheck && (normalizeBusinessName(gstCheck.legal_name) === normalizeBusinessName(legalName) || normalizeBusinessName(gstCheck.trade_name) === normalizeBusinessName(displayName))),
+        google_place_id: placeId || null, google_place_name: String(placeCheck?.name || "").slice(0, 200),
+        formatted_address: String(address || placeCheck?.formatted_address || "").slice(0, 300),
+        representative_name: representativeName, representative_email: representativeEmail,
+        representative_phone: representativePhone, representative_relationship: relationship,
+        representative_email_verified: true, representative_phone_verified: true,
+        duplicate_review: duplicates.length > 0, potential_duplicates: duplicates,
+        registration_source: "business_verification_wizard", submitted_at: now,
+        application_audit: [{ action: "submitted", actor_user_id: user.id, at: now }]
+      });
+      application.business_documents = securedDocuments;
+      application.business_documents_metadata = securedDocuments.map(({ id, name, mime, size, uploaded_at }) => ({ id, name, mime, size, uploaded_at }));
+      db.stores = upsertById(db.stores, application);
+      await writeDb(db);
+      send(res, 201, { ok: true, store: publicStore(application), message: "Application submitted for MallMaze review. After approval, reopen the wizard to finish setup and publish the storefront." });
+    });
+  },
+  "POST /api/stores/access-requests": async (req, res) => {
+    return withBusinessRegistrationLock(async () => {
+      const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { error: gate.error });
+      const body = await readBody(req);
+      const store = (db.stores || []).find((item) => String(item.id) === String(body.store_id || ""));
+      if (!store) return send(res, 404, { error: "Store not found." });
+      const userId = String(gate.user.id || gate.user.sub || "");
+      if (storeOwnedBy(db, store.id, userId)) return send(res, 409, { error: "You already have owner access to this store." });
+      store.access_requests = Array.isArray(store.access_requests) ? store.access_requests : [];
+      const existing = store.access_requests.find((item) => item.user_id === userId && item.status === "pending");
+      if (existing) return send(res, 200, { ok: true, request_id: existing.id, status: existing.status, message: "Your access request is already waiting for review." });
+      const request = {
+        id: `access-${Date.now()}-${crypto.randomBytes(5).toString("hex")}`,
+        user_id: userId,
+        user_name: String(gate.user.name || "").slice(0, 100),
+        user_email: String(gate.user.email || "").slice(0, 254),
+        user_phone: String(gate.user.phone || "").slice(0, 30),
+        message: String(body.message || "").trim().slice(0, 500),
+        status: "pending",
+        created_at: new Date().toISOString()
+      };
+      store.access_requests.push(request);
+      store.application_audit = [...(Array.isArray(store.application_audit) ? store.application_audit : []), { action: "access_requested", actor_user_id: userId, at: request.created_at }];
+      await writeDb(db);
+      send(res, 201, { ok: true, request_id: request.id, status: request.status, message: "Access request submitted. The current owner or MallMaze review team must approve it; ownership was not changed." });
+    });
+  },
+  "POST /api/stores/register/bank-otp": async (req, res) => {
     const db = await readDb();
     const gate = requireAuth(req, db);
     if (gate.error) return send(res, gate.status, { error: gate.error });
@@ -3449,6 +3738,9 @@ const routes = {
     const db = await readDb();
     const gate = requireAuth(req, db);
     if (gate.error) return send(res, gate.status, { error: gate.error });
+    if (String(gate.user.role || "").toLowerCase() !== "admin") {
+      return send(res, 410, { error: "Use the business verification wizard to register a store.", registration_url: "/autoshelf.html?view=create" });
+    }
     const auth = gate.user;
     const body = await readBody(req);
     const name = String(body.name || "").trim();
@@ -3510,6 +3802,9 @@ const routes = {
       const gate = requireAuth(req, db);
       if (gate.error) return send(res, gate.status, { error: gate.error });
       const existing = (db.stores || []).find((s) => String(s.id) === String(body.id || ""));
+      if (!existing && String(gate.user.role || "").toLowerCase() !== "admin") {
+        return send(res, 410, { error: "New store registrations must use the business verification wizard.", registration_url: "/autoshelf.html?view=create" });
+      }
       const cleanSlugInput = body.slug
         ? String(body.slug).toLowerCase().replace(/^\/?store\/?/i, "").replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64)
         : "";
@@ -5738,10 +6033,36 @@ const routes = {
       return {
         ...store,
         owner_email: String(record.owner_email || ""),
-        owner_phone: String(record.owner_phone || "")
+        owner_phone: String(record.owner_phone || ""),
+        business_documents_metadata: Array.isArray(record.business_documents_metadata) ? record.business_documents_metadata : []
       };
     });
     send(res, 200, { stores: storeRows });
+  },
+  "GET /api/admin/stores/document": async (req, res, parsed) => {
+    const db = await readDb();
+    const gate = requireAdmin(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const storeId = String(parsed.searchParams.get("store_id") || "");
+    const documentId = String(parsed.searchParams.get("document_id") || "");
+    const store = (db.stores || []).find((item) => String(item.id) === storeId);
+    const document = (store?.business_documents || []).find((item) => item.id === documentId);
+    if (!document) return send(res, 404, { error: "Document not found." });
+    if (!env.businessDocEncryptionKey) return send(res, 503, { error: "Private document decryption is not configured." });
+    try {
+      const bytes = decryptDocument(document, env.businessDocEncryptionKey);
+      const safeName = String(document.name || "business-document").replace(/[\r\n"\\]/g, "_");
+      res.writeHead(200, {
+        "content-type": document.mime,
+        "content-length": bytes.length,
+        "content-disposition": `attachment; filename="${safeName}"`,
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff"
+      });
+      res.end(bytes);
+    } catch {
+      send(res, 500, { error: "Document could not be decrypted." });
+    }
   },
   "POST /api/admin/stores/verify": async (req, res) => {
     const db = await readDb();
@@ -5751,9 +6072,29 @@ const routes = {
     const id = String(body.store_id || body.id || "");
     const store = (db.stores || []).find((s) => String(s.id) === id);
     if (!store) return send(res, 404, { error: "Store not found" });
+    const businessApplication = store.registration_source === "business_verification_wizard";
+    if (businessApplication && store.duplicate_review && body.duplicate_review_confirmed !== true) {
+      return send(res, 409, { error: "Review the potential duplicate records and explicitly confirm before approval." });
+    }
+    if (businessApplication && (store.representative_email_verified !== true || store.representative_phone_verified !== true)) {
+      return send(res, 409, { error: "The representative must verify both email and mobile before approval." });
+    }
+    if (businessApplication && store.gstin && ["cancelled", "suspended"].includes(String(store.gst_verification_status || "").toLowerCase())) {
+      return send(res, 409, { error: `GST registration is ${store.gst_verification_status}. Resolve this with the applicant or reject the application before approval.` });
+    }
+    if (businessApplication && store.gstin && String(store.gst_verification_status || "") !== "active" && body.gst_review_confirmed !== true) {
+      return send(res, 409, { error: "GST verification is manual or unavailable. Review it and explicitly confirm before approval." });
+    }
+    if (businessApplication && store.gstin && store.gst_verification_result?.legal_name && !store.gst_name_match && body.gst_review_confirmed !== true) {
+      return send(res, 409, { error: "The GST provider name differs from the submitted business details. Review and explicitly confirm before approval." });
+    }
     store.verification_status = "verified";
+    store.status = "active";
+    store.application_status = businessApplication ? "approved_pending_publish" : "approved";
+    store.is_published = !businessApplication;
     store.verified_at = new Date().toISOString();
     store.updated_at = new Date().toISOString();
+    store.application_audit = [...(Array.isArray(store.application_audit) ? store.application_audit : []), { action: "approved", actor_user_id: gate.user.id, at: store.verified_at }];
     if (body.owner_user_id) store.owner_user_id = String(body.owner_user_id);
     db.stores = upsertById(db.stores, store);
     await writeDb(db);
@@ -5768,12 +6109,53 @@ const routes = {
     const store = (db.stores || []).find((s) => String(s.id) === id);
     if (!store) return send(res, 404, { error: "Store not found" });
     store.verification_status = "rejected";
+    store.status = "rejected";
+    store.application_status = "rejected";
     store.rejected_at = new Date().toISOString();
     store.rejection_reason = String(body.reason || "Did not pass verification").trim();
     store.updated_at = new Date().toISOString();
+    store.application_audit = [...(Array.isArray(store.application_audit) ? store.application_audit : []), { action: "rejected", actor_user_id: gate.user.id, reason: store.rejection_reason, at: store.rejected_at }];
     db.stores = upsertById(db.stores, store);
     await writeDb(db);
     send(res, 200, { ok: true, store });
+  },
+  "POST /api/admin/stores/request-info": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAdmin(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const body = await readBody(req);
+    const store = (db.stores || []).find((item) => String(item.id) === String(body.store_id || body.id || ""));
+    if (!store) return send(res, 404, { error: "Store application not found." });
+    const reason = String(body.reason || "").trim().slice(0, 500);
+    if (reason.length < 4) return send(res, 400, { error: "Explain what additional information is required." });
+    const now = new Date().toISOString();
+    store.application_status = "needs_information";
+    store.additional_information_request = reason;
+    store.updated_at = now;
+    store.application_audit = [...(Array.isArray(store.application_audit) ? store.application_audit : []), { action: "requested_information", actor_user_id: gate.user.id, reason, at: now }];
+    await writeDb(db);
+    send(res, 200, { ok: true, store: publicStore(store, { includeBank: true }) });
+  },
+  "POST /api/admin/stores/suspend": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAdmin(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const body = await readBody(req);
+    const store = (db.stores || []).find((item) => String(item.id) === String(body.store_id || body.id || ""));
+    if (!store) return send(res, 404, { error: "Store not found." });
+    const reason = String(body.reason || "").trim().slice(0, 500);
+    if (reason.length < 4) return send(res, 400, { error: "A suspension reason is required." });
+    const now = new Date().toISOString();
+    store.verification_status = "suspended";
+    store.status = "suspended";
+    store.application_status = "suspended";
+    store.is_published = false;
+    store.suspension_reason = reason;
+    store.suspended_at = now;
+    store.updated_at = now;
+    store.application_audit = [...(Array.isArray(store.application_audit) ? store.application_audit : []), { action: "suspended", actor_user_id: gate.user.id, reason, at: now }];
+    await writeDb(db);
+    send(res, 200, { ok: true, store: publicStore(store, { includeBank: true }) });
   },
   "GET /api/stores/mine": async (req, res) => {
     const db = await readDb();

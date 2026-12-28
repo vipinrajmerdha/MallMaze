@@ -291,6 +291,10 @@
           </section>`;
         setTimeout(() => { window.location.href = `dashboard.html?store=${encodeURIComponent(storeId)}`; }, 1600);
       } catch (error) {
+        if (error?.data?.registration_url) {
+          window.location.href = error.data.registration_url;
+          return;
+        }
         toast?.(error.message || String(error), { type: "bad", title: "Registration" });
         if (submit) { submit.disabled = false; submit.textContent = "Create store and open POS"; }
       }

@@ -781,7 +781,9 @@
 
   <link rel="stylesheet" href="assets/css/portal-refresh.css?v=portal-refresh-20261211-2">
   <script src="assets/js/store-portal-nav.js?v=merchant-nav-20261219-1" defer></script>
-  <link rel="stylesheet" href="assets/css/responsive.css?v=mallmaze-responsive-20261226-2">
+      <link rel="stylesheet" href="assets/css/tokens.css?v=qc-20261226-1">
+    <link rel="stylesheet" href="assets/css/qc-ui.css?v=qc-20261227-17">
+    <link rel="stylesheet" href="assets/css/responsive.css?v=mallmaze-responsive-20261226-2">
 </head>
 <body>
 
@@ -1753,13 +1755,13 @@
       const style = document.createElement('style');
       style.textContent = `body.mm-shopper-orders-view{display:block!important;align-items:initial!important;justify-content:initial!important;min-height:100vh!important;height:auto!important;max-height:none!important;padding:0!important;overflow-x:hidden!important;overflow-y:auto!important;background:#f8fafc!important;color:#0f172a!important}body.mm-shopper-orders-view .app-container,body.mm-shopper-orders-view .mobile-bottom-nav,body.mm-shopper-orders-view .pos-backdrop{display:none!important;visibility:hidden!important;pointer-events:none!important}body.mm-shopper-orders-view #mm-shopper-orders-shell{display:block!important;max-width:100%;min-height:100vh}`;
       document.head.appendChild(style);
-      ['assets/css/tailwind.css','assets/css/react-styles.css?v=marketplace-20261209-3','assets/css/styles.css','assets/css/shop-ux.css?v=shop-ux-20261209-5','assets/css/account-center.css?v=account-center-20261211-2'].forEach((href) => {
+      ['assets/css/tailwind.css','assets/css/react-styles.css?v=marketplace-20261227-1','assets/css/styles.css','assets/css/shop-ux.css?v=shop-ux-20261209-5','assets/css/account-center.css?v=account-center-20261211-2'].forEach((href) => {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
         link.href = href;
         document.head.appendChild(link);
       });
-      const scripts = ['assets/js/runtime-guard.js','assets/js/account-center.js?v=account-center-20261211-2','assets/js/main.js?v=auth-secure-20261211-5'];
+      const scripts = ['assets/js/runtime-guard.js','assets/js/account-center.js?v=account-center-20261211-2','assets/js/main.js?v=auth-secure-20261227-6'];
       const loadNext = (index) => {
         if (index >= scripts.length) return;
         const script = document.createElement('script');
@@ -1771,5 +1773,6 @@
       loadNext(0);
     })();
   </script>
-</body>
+    <script src="assets/js/qc-enhancements.js?v=qc-20261227-13" defer></script>
+  </body>
 </html>

@@ -33,20 +33,44 @@
 
   // Open model/runtime are loaded only when a store owner asks for a cutout.
   // Inference stays in the browser; source photos are never uploaded to an AI API.
-  const PHOTO_AI_RUNTIME_VERSION = '1.23.2';
+  const PHOTO_AI_RUNTIME_VERSION = '1.31.1';
   const PHOTO_AI_RUNTIME_URL = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${PHOTO_AI_RUNTIME_VERSION}/dist/ort.min.js`;
+  const PHOTO_AI_WEBGPU_RUNTIME_URL = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${PHOTO_AI_RUNTIME_VERSION}/dist/ort.webgpu.min.js`;
   const PHOTO_AI_WASM_URL = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${PHOTO_AI_RUNTIME_VERSION}/dist/`;
-  const PHOTO_AI_MODEL_URL = 'https://huggingface.co/nfa04/u2netp-onnx/resolve/8e72726f035efc3d1918c96b020d536f2b69ba0c/u2netp.onnx';
-  const PHOTO_AI_MODEL_SHA256 = '309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8';
+  const PHOTO_AI_MODELS = {
+    highDetail: {
+      id: 'birefnet-lite-512',
+      label: 'High-detail cleanup',
+      inputSize: 512,
+      maskMode: 'sigmoid',
+      executionProvider: 'webgpu',
+      url: 'https://huggingface.co/studioludens/birefnet-lite-512/resolve/962e67969ec6acec9c19fab76acee4f5e22e990c/onnx/model_fp16.onnx',
+      bytes: 98484532,
+      sha256: 'eff9216bb2f9d3f023d9c2b7196845a7485739ab1f231593633e4d2344ffc516'
+    },
+    fast: {
+      id: 'u2netp',
+      label: 'Quick cleanup',
+      inputSize: 320,
+      maskMode: 'minmax',
+      executionProvider: 'wasm',
+      url: 'https://huggingface.co/nfa04/u2netp-onnx/resolve/8e72726f035efc3d1918c96b020d536f2b69ba0c/u2netp.onnx',
+      bytes: 4574861,
+      sha256: '309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8'
+    }
+  };
   let photoAiRuntimePromise = null;
-  let photoAiSessionPromise = null;
+  let photoAiRuntimeUsesWebGpu = false;
+  const photoAiSessionPromises = new Map();
 
-  function loadPhotoAiRuntime() {
-    if (window.ort) return Promise.resolve(window.ort);
-    if (photoAiRuntimePromise) return photoAiRuntimePromise;
+  function loadPhotoAiRuntime(useWebGpu = false) {
+    if (window.ort && photoAiRuntimeUsesWebGpu === useWebGpu) return Promise.resolve(window.ort);
+    if (photoAiRuntimePromise && photoAiRuntimeUsesWebGpu === useWebGpu) return photoAiRuntimePromise;
+    if (window.ort || photoAiRuntimePromise) return Promise.reject(new Error('The photo cleanup runtime is already active. Close and reopen the photo studio to change modes.'));
+    photoAiRuntimeUsesWebGpu = useWebGpu;
     photoAiRuntimePromise = new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = PHOTO_AI_RUNTIME_URL;
+      script.src = useWebGpu ? PHOTO_AI_WEBGPU_RUNTIME_URL : PHOTO_AI_RUNTIME_URL;
       script.async = true;
       script.onload = () => window.ort
         ? resolve(window.ort)
@@ -55,36 +79,53 @@
       document.head.appendChild(script);
     }).catch((error) => {
       photoAiRuntimePromise = null;
+      photoAiRuntimeUsesWebGpu = false;
       throw error;
     });
     return photoAiRuntimePromise;
   }
 
-  function loadPhotoAiSession(onProgress) {
-    if (photoAiSessionPromise) return photoAiSessionPromise;
-    photoAiSessionPromise = (async () => {
-      onProgress?.('Loading photo cleanup…');
-      const ort = await loadPhotoAiRuntime();
+  function loadPhotoAiSession(profile, useWebGpu, onProgress) {
+    if (photoAiSessionPromises.has(profile.id)) return photoAiSessionPromises.get(profile.id);
+    const sessionPromise = (async () => {
+      onProgress?.(profile.id === 'birefnet-lite-512'
+        ? 'Loading sharper cleanup (about 95 MB the first time)…'
+        : 'Loading quick photo cleanup…');
+      const ort = await loadPhotoAiRuntime(useWebGpu || photoAiRuntimeUsesWebGpu);
       ort.env.wasm.wasmPaths = PHOTO_AI_WASM_URL;
       ort.env.wasm.numThreads = 1;
-      const cachedResponse = await fetch(PHOTO_AI_MODEL_URL, { cache: 'force-cache' });
+      const cachedResponse = await fetch(profile.url, { cache: 'force-cache' });
       if (!cachedResponse.ok) throw new Error('The free image model could not be downloaded. Try again when you are online.');
       const model = await cachedResponse.arrayBuffer();
-      if (model.byteLength !== 4574861) throw new Error('The downloaded model has an unexpected size. No image was changed.');
+      if (model.byteLength !== profile.bytes) throw new Error('The downloaded model has an unexpected size. No image was changed.');
       if (!window.crypto?.subtle) throw new Error('Secure browser image processing is unavailable on this connection. Open MallMaze over HTTPS and try again.');
       const digest = new Uint8Array(await window.crypto.subtle.digest('SHA-256', model));
       const modelHash = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
-      if (modelHash !== PHOTO_AI_MODEL_SHA256) throw new Error('The downloaded model did not pass its safety check. No image was changed.');
+      if (modelHash !== profile.sha256) throw new Error('The downloaded model did not pass its safety check. No image was changed.');
       onProgress?.('Getting photo cleanup ready…');
-      return ort.InferenceSession.create(model, {
-        executionProviders: ['wasm'],
+      const session = await ort.InferenceSession.create(model, {
+        executionProviders: [profile.executionProvider],
         graphOptimizationLevel: 'all'
       });
+      return { ort, session };
     })().catch((error) => {
-      photoAiSessionPromise = null;
+      photoAiSessionPromises.delete(profile.id);
       throw error;
     });
-    return photoAiSessionPromise;
+    photoAiSessionPromises.set(profile.id, sessionPromise);
+    return sessionPromise;
+  }
+
+  async function releasePhotoAiSession(modelId) {
+    const sessionPromise = photoAiSessionPromises.get(modelId);
+    photoAiSessionPromises.delete(modelId);
+    if (!sessionPromise) return;
+    try {
+      const { session } = await sessionPromise;
+      await session.release();
+    } catch (_error) {
+      // A model that failed while loading has no session to release.
+    }
   }
 
   function loadImage(dataUrl) {
@@ -97,10 +138,18 @@
   }
 
   async function removePhotoBackgroundOnDevice(dataUrl, onProgress) {
-    const ort = await loadPhotoAiRuntime();
-    const session = await loadPhotoAiSession(onProgress);
     const image = await loadImage(dataUrl);
-    const inputSize = 320;
+    let useWebGpu = false;
+    try {
+      useWebGpu = Boolean(navigator.gpu && await navigator.gpu.requestAdapter());
+    } catch (_error) {
+      useWebGpu = false;
+    }
+    let profile = useWebGpu ? PHOTO_AI_MODELS.highDetail : PHOTO_AI_MODELS.fast;
+
+    const runModel = async (modelProfile, modelUsesWebGpu) => {
+      const { ort, session } = await loadPhotoAiSession(modelProfile, modelUsesWebGpu, onProgress);
+      const inputSize = modelProfile.inputSize;
     const inputCanvas = document.createElement('canvas');
     inputCanvas.width = inputSize;
     inputCanvas.height = inputSize;
@@ -117,7 +166,7 @@
       tensorData[planeSize * 2 + i] = (pixels[i * 4 + 2] / 255 - means[2]) / deviations[2];
     }
 
-    onProgress?.('Cleaning around the product…');
+    onProgress?.(modelProfile.id === 'birefnet-lite-512' ? 'Cleaning fine product edges…' : 'Cleaning around the product…');
     const inputName = session.inputNames[0];
     const outputName = session.outputNames[0];
     const result = await session.run({
@@ -130,13 +179,14 @@
 
     let min = Infinity;
     let max = -Infinity;
-    for (let i = 0; i < prediction.length; i += 1) {
-      if (prediction[i] < min) min = prediction[i];
-      if (prediction[i] > max) max = prediction[i];
-    }
-    const span = max - min;
-    if (!Number.isFinite(span) || span < 1e-7) {
-      throw new Error('The product edges were too unclear to isolate. Try a photo with stronger contrast.');
+    if (modelProfile.maskMode === 'minmax') {
+      for (let i = 0; i < prediction.length; i += 1) {
+        if (prediction[i] < min) min = prediction[i];
+        if (prediction[i] > max) max = prediction[i];
+      }
+      if (!Number.isFinite(max - min) || max - min < 1e-7) {
+        throw new Error('The product edges were too unclear to isolate. Try a photo with stronger contrast.');
+      }
     }
 
     const maskCanvas = document.createElement('canvas');
@@ -145,7 +195,11 @@
     const maskContext = maskCanvas.getContext('2d');
     const maskPixels = maskContext.createImageData(inputSize, inputSize);
     for (let i = 0; i < planeSize; i += 1) {
-      const value = Math.round(Math.max(0, Math.min(1, (prediction[i] - min) / span)) * 255);
+      const raw = prediction[i];
+      const probability = modelProfile.maskMode === 'sigmoid'
+        ? (raw >= 0 ? 1 / (1 + Math.exp(-raw)) : Math.exp(raw) / (1 + Math.exp(raw)))
+        : (raw - min) / (max - min);
+      const value = Math.round(Math.max(0, Math.min(1, probability)) * 255);
       const offset = i * 4;
       maskPixels.data[offset] = 255;
       maskPixels.data[offset + 1] = 255;
@@ -178,7 +232,18 @@
     context.drawImage(alphaCanvas, 0, 0);
     context.globalCompositeOperation = 'source-over';
     onProgress?.('Framing your product photo…');
-    return { dataUrl: output.toDataURL('image/png'), width, height };
+    return { dataUrl: output.toDataURL('image/png'), width, height, model: modelProfile.id, modelLabel: modelProfile.label };
+    };
+
+    try {
+      return await runModel(profile, useWebGpu);
+    } catch (error) {
+      if (profile.id !== 'birefnet-lite-512') throw error;
+      await releasePhotoAiSession(profile.id);
+      profile = PHOTO_AI_MODELS.fast;
+      onProgress?.('Switching to quick cleanup for this device…');
+      return runModel(profile, false);
+    }
   }
 
   class ProductCameraStudio {
@@ -206,6 +271,7 @@
       this.originalPhotoDataUrl = null;
       this.backgroundRemovedDataUrl = null;
       this.aiStudioDataUrl = null;
+      this.activeAiModel = null;
       this.currentSource = 'camera';
       this.currentFile = null;
       this.currentDimensions = { width: 1200, height: 1200 };
@@ -347,11 +413,11 @@
                     <div class="pcs-ai-studio-copy"><strong>${ICONS.sparkles} Make this photo store-ready</strong><span>One tap cleans the background and fits the product into a neat square. No editing skills needed.</span></div>
                     <span class="pcs-ai-request-badge">ONE-TAP CLEANUP</span>
                   </div>
-                  <p class="pcs-ai-studio-hint" id="pcsAiStudioHint" aria-live="polite">One tap removes the background and makes a clean square image. Compare it with your original before saving.</p>
+                  <p class="pcs-ai-studio-hint" id="pcsAiStudioHint" aria-live="polite">One tap makes a clean square. Supported devices get sharper edges; the first use downloads about 95 MB. Other devices use quick cleanup.</p>
                   <button type="button" class="pcs-btn-ai-studio" id="pcsBtnAiStudio">Make this photo store-ready</button>
                   <details class="pcs-local-ai-info">
                     <summary>Free and private photo cleanup</summary>
-                    <p id="pcsAiModelInfo">Open-source U²-NetP and ONNX Runtime clean up the background in your browser. Your photo stays here while you edit and is sent to MallMaze when you save the product. The first use needs internet to download the model and runtime.</p>
+                    <p id="pcsAiModelInfo">For sharper edges, supported devices use open-source BiRefNet-Lite (about 95 MB on first use). Other devices use the quicker 4.6 MB U²-NetP model. Cleanup stays in your browser; your photo is sent to MallMaze only when you save the product.</p>
                   </details>
                 </section>
                 <details class="pcs-more-edits">
@@ -737,6 +803,7 @@
       this.aiStudioDataUrl = null;
       this.backgroundRemovedDataUrl = null;
       this.bgRemoved = false;
+      this.activeAiModel = null;
 
       mainImg.src = this.currentEnhancedDataUrl;
       if (beforeImg) beforeImg.src = this.originalPhotoDataUrl || this.capturedRawDataUrl || this.currentEnhancedDataUrl;
@@ -916,8 +983,8 @@
       if (shadow) shadow.disabled = !this.bgRemoved;
       if (scale) scale.disabled = !this.bgRemoved;
       if (hint) hint.textContent = this.bgRemoved
-        ? 'Your clean square is ready. Compare it with the original and retake if any product edges look wrong.'
-        : 'One tap removes the background and makes a clean square image. Compare it with your original before saving.';
+        ? `${this.activeAiModel === 'birefnet-lite-512' ? 'Sharper cleanup' : 'Quick cleanup'} is ready. Compare the preview and retake if product edges look wrong.`
+        : 'One tap makes a clean square. Supported devices get sharper edges; first use downloads about 95 MB. Other devices use quick cleanup.';
       document.querySelector('.pcs-ai-studio-card')?.classList.toggle('pcs-disabled-control', false);
       document.getElementById('pcsAiShadow')?.classList.toggle('pcs-disabled-control', noShadow);
     }
@@ -939,6 +1006,7 @@
         this.aiStudioDataUrl = null;
         this.backgroundRemovedDataUrl = cutout.dataUrl;
         this.bgRemoved = true;
+        this.activeAiModel = cutout.model;
         this.enhanceApplied = false;
         this.autoAdjustmentsApplied = false;
         this.adjustments = { brightness: 100, contrast: 100, saturation: 100 };
@@ -949,9 +1017,11 @@
         if (beforeImg) beforeImg.src = this.capturedRawDataUrl;
         button?.classList.add('pcs-active');
         const compareBadge = document.querySelector('.pcs-compare-badge-right');
-        if (compareBadge) compareBadge.textContent = 'Clean preview';
+        if (compareBadge) compareBadge.textContent = cutout.model === 'birefnet-lite-512' ? 'Sharper preview' : 'Quick preview';
         this.syncAiStudioControls();
-        this.toast('Your product photo is cleaned up. Compare it with the original before saving.');
+        this.toast(cutout.model === 'birefnet-lite-512'
+          ? 'Sharper product edges are ready. Compare the preview before saving.'
+          : 'Quick background cleanup is ready. Compare the preview before saving.');
       } catch (error) {
         this.toast(error.message || 'Free AI cutout failed. Your original photo is unchanged.');
       } finally {
@@ -971,6 +1041,7 @@
       if (this.bgRemoved) {
         this.bgRemoved = false;
         this.backgroundRemovedDataUrl = null;
+        this.activeAiModel = null;
         if (btnRemoveBg) btnRemoveBg.classList.remove('pcs-active');
         this.renderProcessedCanvas();
         this.toast('Original background restored in the preview.');
@@ -990,10 +1061,13 @@
         });
         this.backgroundRemovedDataUrl = result.dataUrl;
         this.bgRemoved = true;
+        this.activeAiModel = result.model;
         this.currentDimensions = { width: result.width, height: result.height };
         if (btnRemoveBg) btnRemoveBg.classList.add('pcs-active');
         await new Promise((resolve) => this.renderProcessedCanvas(true, resolve));
-        this.toast('Background cleaned up. Compare the preview before saving.');
+        this.toast(result.model === 'birefnet-lite-512'
+          ? 'Sharper product edges are ready. Compare the preview before saving.'
+          : 'Quick background cleanup is ready. Compare the preview before saving.');
       } catch (error) {
         this.toast(error.message || 'Free AI cutout failed. Your original photo is unchanged.');
       } finally {

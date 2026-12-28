@@ -144,28 +144,53 @@ async function runMigration() {
           ]
         );
       }
+      const prodColsRes = await client.query(
+        `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'products'`
+      );
+      const prodCols = new Set(prodColsRes.rows.map((r) => r.column_name));
+      const hasPriceInr = prodCols.has("price_inr");
+      const hasStockQty = prodCols.has("stock_qty");
+
       for (const raw of products) {
         const p = mapProductRow(raw);
         if (!p.id || !p.store_id) continue;
+        const cols = [
+          "id", "store_id", "name", "category", "price_paise", "original_price_paise",
+          "stock_count", "image_url", "sizes", "is_active"
+        ];
+        const vals = [
+          p.id, p.store_id, p.name, p.category, p.price_paise, p.original_price_paise,
+          p.stock_count, p.image_url, JSON.stringify(p.sizes), p.is_active
+        ];
+        const placeholders = ["$1", "$2", "$3", "$4", "$5", "$6", "$7", "$8", "$9::jsonb", "$10"];
+        const updates = [
+          "name = excluded.name",
+          "category = excluded.category",
+          "price_paise = excluded.price_paise",
+          "original_price_paise = excluded.original_price_paise",
+          "stock_count = excluded.stock_count",
+          "image_url = excluded.image_url",
+          "sizes = excluded.sizes",
+          "is_active = excluded.is_active",
+          "updated_at = now()"
+        ];
+        if (hasPriceInr) {
+          cols.push("price_inr");
+          vals.push(Math.round(p.price_paise / 100));
+          placeholders.push(`$${vals.length}`);
+          updates.push("price_inr = excluded.price_inr");
+        }
+        if (hasStockQty) {
+          cols.push("stock_qty");
+          vals.push(p.stock_count);
+          placeholders.push(`$${vals.length}`);
+          updates.push("stock_qty = excluded.stock_qty");
+        }
         await client.query(
-          `INSERT INTO products (
-             id, store_id, name, category, price_paise, original_price_paise,
-             stock_count, image_url, sizes, is_active
-           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)
-           ON CONFLICT (id) DO UPDATE SET
-             name = excluded.name,
-             category = excluded.category,
-             price_paise = excluded.price_paise,
-             original_price_paise = excluded.original_price_paise,
-             stock_count = excluded.stock_count,
-             image_url = excluded.image_url,
-             sizes = excluded.sizes,
-             is_active = excluded.is_active,
-             updated_at = now()`,
-          [
-            p.id, p.store_id, p.name, p.category, p.price_paise, p.original_price_paise,
-            p.stock_count, p.image_url, JSON.stringify(p.sizes), p.is_active
-          ]
+          `INSERT INTO products (${cols.join(", ")})
+           VALUES (${placeholders.join(", ")})
+           ON CONFLICT (id) DO UPDATE SET ${updates.join(", ")}`,
+          vals
         );
       }
       await client.query("COMMIT");
