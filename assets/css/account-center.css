@@ -194,8 +194,53 @@ body.mm-shopper-orders-view #orders-container {
   min-height: 44px;
 }
 
+.mm-account-page .mm-google-signin-button[hidden] {
+  display: none !important;
+}
+
 .mm-account-page .mm-google-signin-button iframe {
   max-width: 100%;
+}
+
+.mm-account-page .mm-google-signin-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--mm-account-line);
+  border-radius: 10px;
+  background: #f8fafb;
+  color: #435461;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.mm-account-page .mm-google-signin-status[hidden],
+.mm-account-page .mm-google-signin-retry[hidden] {
+  display: none !important;
+}
+
+.mm-account-page .mm-google-signin-retry {
+  display: block;
+  min-height: 42px;
+  margin: 8px auto 0;
+  padding: 8px 14px;
+  border: 1px solid #d9e1e5;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--mm-account-accent);
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.mm-account-page .mm-google-signin-retry:hover {
+  border-color: #e4bf5d;
+  background: #fff8e5;
 }
 
 .mm-account-page .mm-account-quick-grid {

@@ -4162,7 +4162,9 @@ function renderLogin() {
 
           <div id="google-signin-wrap" class="mm-google-signin" hidden>
             <div class="mm-auth-divider"><span>or</span></div>
-            <div id="google-signin-button" class="mm-google-signin-button"></div>
+            <p id="google-signin-status" class="mm-google-signin-status" role="status" aria-live="polite" hidden></p>
+            <button type="button" id="google-signin-retry" class="mm-google-signin-retry" hidden>Try Google sign-in again</button>
+            <div id="google-signin-button" class="mm-google-signin-button" hidden></div>
           </div>
 
           <div class="mm-auth-field" id="field-login-identifier">
@@ -4475,9 +4477,19 @@ function renderLogin() {
   const stepPill2 = el('auth-step-pill-2');
   const googleSignInWrap = el('google-signin-wrap');
   const googleSignInButton = el('google-signin-button');
+  const googleSignInStatus = el('google-signin-status');
+  const googleSignInRetry = el('google-signin-retry');
   let googleClientId = '';
   let googleNonce = '';
   let authConfigState = { email_otp_enabled: false, sms_otp_enabled: false, google_enabled: false };
+
+  const updateGoogleSignInStatus = (message = '', allowRetry = false) => {
+    if (googleSignInStatus) {
+      googleSignInStatus.textContent = message;
+      googleSignInStatus.hidden = !message;
+    }
+    if (googleSignInRetry) googleSignInRetry.hidden = !allowRetry;
+  };
 
   const syncGoogleSignInVisibility = () => {
     if (!googleSignInWrap) return;
@@ -4526,20 +4538,27 @@ function renderLogin() {
       };
       googleClientId = String(authConfig?.google_client_id || '').trim();
       if (googleClientId) {
+        syncGoogleSignInVisibility();
+        updateGoogleSignInStatus('Preparing secure Google sign-in…');
         if (gsiState.clientId === googleClientId && gsiState.nonce.length >= 22) {
           googleNonce = gsiState.nonce;
         } else {
           const nonceChallenge = await window.MM_API?.googleNonce?.();
           googleNonce = String(nonceChallenge?.nonce || '');
+          if (googleNonce.length < 22) throw new Error('Google sign-in could not prepare a secure session.');
           gsiState.clientId = googleClientId;
           gsiState.nonce = googleNonce;
         }
       }
     } catch {
-      if (googleSignInWrap) googleSignInWrap.hidden = true;
+      if (googleClientId && googleSignInWrap) {
+        syncGoogleSignInVisibility();
+        updateGoogleSignInStatus('Google sign-in could not connect. Try again.', true);
+      } else if (googleSignInWrap) googleSignInWrap.hidden = true;
       return;
     }
     if (!googleClientId || googleNonce.length < 22 || !googleSignInWrap || !googleSignInButton) return;
+    updateGoogleSignInStatus('Loading Google sign-in…');
     gsiState.callback = async (response) => {
       if (!response?.credential) {
         showServerError('Google did not return a sign-in credential. Please try again.');
@@ -4564,6 +4583,7 @@ function renderLogin() {
     const renderGoogleButton = () => {
       if (!window.google?.accounts?.id) {
         if (retries++ < 40) setTimeout(renderGoogleButton, 150);
+        else updateGoogleSignInStatus('Google sign-in is taking too long. Try again.', true);
         return;
       }
       const nextInitKey = `${googleClientId}:${googleNonce}`;
@@ -4577,6 +4597,7 @@ function renderLogin() {
         gsiState.initializedKey = nextInitKey;
       }
       googleSignInButton.replaceChildren();
+      googleSignInButton.hidden = false;
       googleSignInWrap.hidden = false;
       window.google.accounts.id.renderButton(googleSignInButton, {
         theme: 'outline',
@@ -4585,10 +4606,15 @@ function renderLogin() {
         text: 'continue_with',
         width: Math.max(220, Math.min(340, googleSignInButton.clientWidth || window.innerWidth - 48))
       });
+      updateGoogleSignInStatus('');
       syncGoogleSignInVisibility();
     };
     renderGoogleButton();
   };
+  googleSignInRetry?.addEventListener('click', () => {
+    updateGoogleSignInStatus('Preparing secure Google sign-in…');
+    initializeGoogleSignIn();
+  });
   initializeGoogleSignIn();
 
   let challengeId = '';
