@@ -1,10 +1,33 @@
 {
-  "name": "MallMaze Scan & Go",
+  "id": "/scan.html",
+  "name": "MallMaze - Local Shopping",
   "short_name": "MallMaze",
-  "start_url": "/scan.html",
+  "description": "Shop products from nearby stores, discover malls, and use Scan & Go.",
+  "start_url": "/index.html",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
-  "icons": []
+  "background_color": "#f8fafc",
+  "theme_color": "#101a35",
+  "categories": ["shopping"],
+  "icons": [
+    {
+      "src": "/assets/media/mallmaze-app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/media/mallmaze-app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/media/mallmaze-app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
 }
 

@@ -1,8 +1,12 @@
-const CACHE = 'mallmaze-static-v79';
+const CACHE = 'mallmaze-static-v80';
 
 const ASSETS = [
   '/',
   '/index.html',
+  '/manifest.webmanifest',
+  '/assets/media/mallmaze-app-icon-180.png',
+  '/assets/media/mallmaze-app-icon-192.png',
+  '/assets/media/mallmaze-app-icon-512.png',
   '/reservations.html',
   '/malls.html',
   '/mall.html',
@@ -27,13 +31,13 @@ const ASSETS = [
   '/verify-receipt.html',
   '/sw-reset.html',
   '/offline.html',
-  '/assets/js/main.js?v=marketplace-20261210-2',
+  '/assets/js/main.js?v=account-ux-20261228-2',
   '/assets/js/home-video-guard.js?v=video-guard-20261210-1',
   '/assets/js/marketplace.js?v=marketplace-20261210-1',
   '/assets/css/compare-ux.css?v=compare-20261210-1',
   '/assets/css/tokens.css?v=ux-20261209-2',
   '/assets/css/qc-ui.css?v=qc-20261227-17',
-  '/assets/css/shopper-experience.css?v=ux-20261209-2',
+  '/assets/css/shopper-experience.css?v=ux-account-20261228-1',
   '/assets/css/shop-ux.css?v=marketplace-20261209-4',
   '/assets/js/product-search.js?v=marketplace-20261209-3',
   '/assets/js/storefront-pages.js?v=marketplace-20261209-2',
@@ -57,7 +61,9 @@ const ASSETS = [
   '/assets/css/merchant-portal-ui.css?v=merchant-nav-20261219-1',
   '/assets/css/tailwind.css',
   '/assets/css/react-styles.css?v=marketplace-20261227-1',
-  '/assets/css/commerce-premium.css?v=marketplace-20261209-3',
+  '/assets/css/commerce-premium.css?v=account-menu-20261228-1',
+  '/assets/css/account-center.css?v=account-center-20261228-2',
+  '/assets/js/account-center.js?v=account-center-20261228-1',
   '/assets/css/reservations-ux.css?v=reservations-ux-20261209-4'
 ];
 
