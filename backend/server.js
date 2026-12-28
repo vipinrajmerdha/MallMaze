@@ -2488,7 +2488,7 @@ function publicCatalogStore(store) {
     payout_account_ref, payout_bank_fingerprint, payout_status, bank_verification_status,
     payout_provider_status, payout_verified_at, payout_error, payout_mock, ...publicFields
   } = store || {};
-  return applyDefaultStoreBranding(publicFields);
+  return applyDefaultStoreBranding({ ...publicFields, offers_reserve: true });
 }
 
 async function getCatalogVersion() {
@@ -2671,7 +2671,7 @@ function normalizeStorePayload(input) {
       ? String(input.style_preset || input.stylePreset || "bold").toLowerCase()
       : "bold",
     offers_delivery: input.offers_delivery !== false && input.offersDelivery !== false,
-    offers_reserve: input.offers_reserve !== false && input.offersReserve !== false,
+    offers_reserve: true,
     offers_scan_go: input.offers_scan_go !== false && input.offersScanGo !== false,
     show_hours: input.show_hours !== false && input.showHours !== false,
     is_published: input.is_published !== undefined ? Boolean(input.is_published) : true,

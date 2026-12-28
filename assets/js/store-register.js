@@ -159,7 +159,7 @@
               brand_color: T.safeHex(data.store.brand_color, "#d91f26"),
               style_preset: data.store.style_preset || "bold",
               offers_delivery: data.store.offers_delivery !== false,
-              offers_reserve: data.store.offers_reserve !== false,
+              offers_reserve: true,
               offers_scan_go: Boolean(data.store.offers_scan_go),
               show_hours: data.store.show_hours !== false
             };
@@ -400,10 +400,6 @@
           <label class="sr-toggle-row ${s.offers_delivery ? "is-on" : ""}">
             <span>Delivery</span>
             <input id="sr-opt-delivery" type="checkbox" ${s.offers_delivery ? "checked" : ""} />
-          </label>
-          <label class="sr-toggle-row ${s.offers_reserve ? "is-on" : ""}">
-            <span>Reserve and try</span>
-            <input id="sr-opt-reserve" type="checkbox" ${s.offers_reserve ? "checked" : ""} />
           </label>
           <label class="sr-toggle-row ${s.offers_scan_go ? "is-on" : ""}">
             <span>Scan &amp; Go</span>
@@ -777,7 +773,6 @@
           });
         };
         wireCheck("#sr-opt-delivery", "offers_delivery");
-        wireCheck("#sr-opt-reserve", "offers_reserve");
         wireCheck("#sr-opt-scango", "offers_scan_go");
         container.querySelector("#sr-slug")?.addEventListener("input", (e) => {
           state.store.slug = T.slugify(String(e.target.value).replace(/^\/?store\/?/i, ""));
