@@ -5,10 +5,10 @@ const PLATE_AR=2048/1360, FACADE_AR=2496/1664;
 const PLATE_H=1.26;  // the street is 1.26x the frame height: the least that keeps its outer columns covered until the ledge arrives (max of ledge + 0.32 x rise over the scroll = 1.252)
 // request only as many pixels as the screen needs (street plates are 2048 wide, facade 2496)
 const need=(cssW)=>{const px=cssW*Math.min(devicePixelRatio||1,2);return [1280,1600,1920,2496].find(w=>w>=px)||2496};
-const vw=innerWidth, vh=innerHeight, plateCss=Math.max(vw,vh*PLATE_H*PLATE_AR), facadeCss=Math.max(vw,vh*FACADE_AR);
+const vw=innerWidth, vh=innerHeight, facadeCss=Math.max(vw,vh*FACADE_AR);
 const SRC={
-  day:  H(CDN+'hf_20261125_123040_f513c6f7-07d8-410f-a6de-4545268d7e1f.png')+Math.min(2048,need(plateCss)),
-  night:H(CDN+'hf_20261125_123132_feb5ca9b-fc48-4930-80a0-a8f2fb824330.png')+Math.min(2048,need(plateCss)),
+  day:'assets/media/mallmaze-hero-street-day.webp?v=storefront-signs-20261228',
+  night:'assets/media/mallmaze-hero-street-night.webp?v=storefront-signs-20261228',
   facade:H(CDN+'hf_20261125_063353_1267b8e6-3e85-4dde-b424-1647f0a4de2e.png')+need(facadeCss),
   band: H(CDN+'hf_20261125_063406_591aa9e3-ad36-4e74-9aa7-01de368920f9.png')+need(vw)
 };
@@ -34,7 +34,7 @@ const SEAM_GAP=8.5/664, WIN_MARGIN=8/664;   // half the resting gap between the 
    go between our signs (no sign is cut). Each piece starts slid toward the centre by 0.93x the distance from the screen
    centre to the middle of its visible part: the reel's measured ratio (A .41 / .44, H .431 / .43, ...). So at the
    start the window between the facade blocks fills with the outer pieces first, exactly like the reel. */
-const PIECES=[[0,.2045],[.2045,.325],[.325,.35],[.35,.372],[.372,.628],[.628,.76],[.76,.805],[.805,1]].map(span=>({span,travel:0}));   // BODEGA | LA HABANERA+SALSA | . | . | CINE..HOTEL (still) | RUMBA | . | PALADAR
+const PIECES=[[0,.2045],[.2045,.325],[.325,.35],[.35,.372],[.372,.628],[.628,.76],[.76,.805],[.805,1]].map(span=>({span,travel:0}));   // electronics | appliances+clothing | . | . | fashion..home (still) | furniture | . | grocery
 const TRAVEL_RATIO=.93;
 function setTravel(){
   for(const P of PIECES){
