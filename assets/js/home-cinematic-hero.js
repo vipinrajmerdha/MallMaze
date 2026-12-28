@@ -229,8 +229,7 @@ function render(now){
   const hw=(SEAM_GAP+fs-WIN_MARGIN)*G.W, inset=Math.max(0,G.W/2-Math.max(0,hw));
   layersEl.style.clipPath=gone?'none':`inset(0 ${inset}px 0 ${inset}px)`;
   const splitReveal=Math.min(1,Math.max(0,(fs-.15)/.4));
-  const scrollFade=1-Math.min(1,Math.max(0,sCur/.2));
-  const promoOpacity=splitReveal*scrollFade;
+  const promoOpacity=splitReveal;
   promoEl.style.clipPath=layersEl.style.clipPath||'none';
   promoEl.style.opacity=String(promoOpacity);
   promoEl.style.visibility=promoOpacity>.01?'visible':'hidden';
