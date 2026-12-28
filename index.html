@@ -41,7 +41,7 @@
         <link rel="stylesheet" href="assets/css/tokens.css?v=qc-20261226-1">
     <link id="qc-ui-styles" rel="stylesheet" href="assets/css/qc-ui.css?v=qc-20261227-17">
     <link rel="stylesheet" href="assets/css/responsive.css?v=mallmaze-responsive-20261226-2">
-    <link rel="stylesheet" href="assets/css/home-cinematic-hero.css?v=hero-20261228-1">
+    <link rel="stylesheet" href="assets/css/home-cinematic-hero.css?v=hero-20261228-2">
 </head>
   <body class="bg-white mm-homepage">
     <nav></nav>
@@ -53,6 +53,18 @@
           <img class="plate night" id="night" alt="" decoding="async">
         </div>
         <div id="layers"></div>
+        <div class="mm-cinematic-promo" id="mm-cinematic-promo" aria-labelledby="mm-cinematic-promo-title" aria-hidden="true" inert>
+          <span class="mm-cinematic-promo-tag">Discover verified local stores</span>
+          <h2 id="mm-cinematic-promo-title">Local Stores,<br><span>One Platform.</span></h2>
+          <p>Compare local finds, reserve to try in store, or get them delivered.</p>
+          <form id="qc-hero-search-form" class="qc-hero-search mm-cinematic-search" role="search" action="products.html" method="get">
+            <label class="sr-only" for="search-hero">Search products, brands, or nearby stores</label>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="search" id="search-hero" name="search" placeholder="Search products, brands, or stores" autocomplete="off" />
+            <button type="submit">Search</button>
+          </form>
+          <div id="hero-popular-searches" class="mm-cinematic-popular" aria-label="Popular searches" hidden></div>
+        </div>
         <div class="band" id="band"><h1 class="title" id="title">MALLMAZE</h1></div>
         <div class="half l" id="hl"><i id="fl"></i></div>
         <div class="half r" id="hr"><i id="fr"></i></div>
@@ -382,7 +394,7 @@
     <script src="assets/js/marketplace.js" defer></script>
     <script src="assets/js/home-video-guard.js?v=video-guard-20261210-1" defer></script>
     <script src="assets/js/main.js?v=auth-secure-20261227-6" defer></script>
-    <script src="assets/js/home-cinematic-hero.js?v=hero-20261228-1" defer></script>
+    <script src="assets/js/home-cinematic-hero.js?v=hero-20261228-2" defer></script>
     <script src="assets/js/qc-enhancements.js?v=qc-20261227-13" defer></script>
   </body>
 </html>

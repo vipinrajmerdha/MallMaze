@@ -57,7 +57,7 @@ const look=(tab,f)=>{if(f<=0)return tab[0];const i=Math.floor(f);if(i>=tab.lengt
 const INTRO_END=(STREET.length-1)/FPS;
 
 const $=id=>document.getElementById(id);
-const hero=$('hero'),world=$('world'),dayEl=$('day'),nightEl=$('night'),band=$('band'),title=$('title'),layersEl=$('layers');
+const hero=$('hero'),world=$('world'),dayEl=$('day'),nightEl=$('night'),band=$('band'),title=$('title'),layersEl=$('layers'),promoEl=$('mm-cinematic-promo');
 const hl=$('hl'),hr=$('hr'),fl=$('fl'),fr=$('fr');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FIX=null, FIXS=null;
@@ -67,6 +67,7 @@ let G={}, pieces=[], dayImg=null, nightImg=null, started=0, done=false, raf=0, f
 
 function layout(){
   const W=hero.clientWidth,Hh=hero.clientHeight;
+  RISE_MAX=W<=640 ? .18 : .32;
   const ph=Math.max(W/PLATE_AR,Hh*PLATE_H), pw=ph*PLATE_AR;
   G={W,H:Hh,pw,ph,px:(W-pw)/2};
   setTravel();
@@ -95,7 +96,8 @@ function layout(){
      it reads as the camera tilting, never as a cut picture.
    - the strips are the picture from first frame to last: nothing is swapped in, so nothing can jump.
    --------------------------------------------------------------------------------------------- */
-const RISE_A=.022, RISE_K=1.02, RISE_P=1.5, RISE_MAX=.32;
+const RISE_A=.022, RISE_K=1.02, RISE_P=1.5;
+let RISE_MAX=.32;
 const riseAt=d=>Math.min(RISE_MAX,RISE_A+RISE_K*Math.pow(Math.abs(d),RISE_P));
 let gl=null, glc=null, glP=null, glU={}, texD=null, texN=null, meshes=[];
 const VS=`#version 300 es
@@ -163,6 +165,7 @@ function sizeGL(){
 function drawGL(T,pan,night){
   gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
   gl.uniform2f(glU.uView,G.W,G.H);gl.uniform3f(glU.uPlate,G.px,G.pw,G.ph);gl.uniform1f(glU.uPan,pan);gl.uniform1f(glU.uNight,night);
+  gl.uniform4f(glU.uRise,RISE_A,RISE_K,RISE_P,RISE_MAX);
   for(const m of meshes){
     const prog=T<0?0:Math.min(1,look(STREET,(T+leadOf(m.P))*FPS));
     gl.uniform1f(glU.uOff,m.dir*(1-prog)*m.P.travel*G.W);
@@ -224,6 +227,17 @@ function render(now){
   // the street shows only in the window between the blocks, a sand margin inside their inner edges
   const hw=(SEAM_GAP+fs-WIN_MARGIN)*G.W, inset=Math.max(0,G.W/2-Math.max(0,hw));
   layersEl.style.clipPath=gone?'none':`inset(0 ${inset}px 0 ${inset}px)`;
+  const splitReveal=Math.min(1,Math.max(0,(fs-.15)/.4));
+  const scrollFade=1-Math.min(1,Math.max(0,sCur/.2));
+  const promoOpacity=splitReveal*scrollFade;
+  promoEl.style.clipPath=layersEl.style.clipPath||'none';
+  promoEl.style.opacity=String(promoOpacity);
+  promoEl.style.visibility=promoOpacity>.01?'visible':'hidden';
+  const openingWidth=gone?G.W:Math.max(0,G.W-2*inset);
+  const promoInteractive=promoOpacity>.65&&openingWidth>=promoEl.offsetWidth+4;
+  promoEl.style.pointerEvents=promoInteractive?'auto':'none';
+  promoEl.inert=!promoInteractive;
+  promoEl.setAttribute('aria-hidden',String(!promoInteractive));
 
   // street: pieces slide out (intro) + the picture rises along the smooth camera-tilt curve (scroll)
   const rise=look(PAN,k-PAN_K0), night=look(NIGHT,k-NIGHT_K0);
@@ -247,6 +261,7 @@ function render(now){
 function useFallback(){
   fallback=true;done=true;dayEl.src=SRC.day;nightEl.src=SRC.night;world.style.display='block';
   hl.style.visibility=hr.style.visibility='hidden';
+  promoEl.style.clipPath='none';promoEl.style.opacity='1';promoEl.style.visibility='visible';promoEl.style.pointerEvents='auto';promoEl.inert=false;promoEl.setAttribute('aria-hidden','false');
   const f=()=>{const k=SCROLL_K0+scrollProg()*(SCROLL_K1-SCROLL_K0);nightEl.style.opacity=look(NIGHT,k-NIGHT_K0);
     world.style.transform=`translate3d(0,${-look(PAN,k-PAN_K0)*.2*G.H}px,0)`;band.style.transform=`translate3d(0,${look(LEDGE,k-LEDGE_K0)*G.H}px,0)`};
   addEventListener('scroll',()=>requestAnimationFrame(f),{passive:true});f();
