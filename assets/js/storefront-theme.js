@@ -88,9 +88,7 @@
     } else if (store?.offers_delivery === undefined) {
       facts.push("Delivery today");
     }
-    if (store?.offers_reserve === true || store?.offers_reserve === undefined) {
-      facts.push("Reserve & try in store");
-    }
+    facts.push("Reserve & try in store");
     if (store?.offers_scan_go === true || store?.offers_scan_go === undefined) {
       facts.push("Scan & Go");
     }
@@ -221,7 +219,7 @@
       ? {
           ...store,
           offers_delivery: opts.includeFulfillment ? store.offers_delivery : false,
-          offers_reserve: opts.includeFulfillment ? store.offers_reserve : false,
+          offers_reserve: true,
           offers_scan_go: opts.includeFulfillment ? store.offers_scan_go : false
         }
       : store;

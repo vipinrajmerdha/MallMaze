@@ -3,13 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Browse your store reservations, view pickup details, and manage holds on MallMaze." />
+    <meta name="description" content="Reserve a product at a local MallMaze store, try it in person, and manage your pickup pass." />
 
-    <title>MallMaze - Reserve & Pick Up</title>
+    <title>MallMaze - Reserve & Try</title>
     <link rel="stylesheet" href="assets/css/tailwind.css">
     <link rel="stylesheet" href="assets/css/react-styles.css?v=marketplace-20261227-1">
     <link rel="stylesheet" href="assets/css/styles.css">
-    <link rel="stylesheet" href="assets/css/reservations-ux.css?v=reservations-ux-20261209-4">
+    <link rel="stylesheet" href="assets/css/reservations-ux.css?v=reservations-ux-20261228-1">
     <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -63,22 +63,34 @@
     <nav aria-label="Main navigation"></nav>
 
     <!-- Main Content Area -->
-    <main class="reservation-content max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex-1 w-full">
-      <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+    <main class="mm-page reservation-content flex-1">
+      <div class="reservation-page-head">
         <div>
           <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-amber-800">
             Reserve Online · Try In Store
           </span>
           <h1 class="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">Reserve &amp; Try</h1>
-          <p class="mt-1 text-sm text-slate-600">Hold an item from a nearby store, try it in person, and pay at pickup.</p>
+          <p class="mt-1 text-sm text-slate-600">Hold an item at a nearby store and see it in person before you decide.</p>
         </div>
         <button type="button" onclick="openNewReservationModal()" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-slate-800 transition">
           <span>+ Reserve an item</span>
         </button>
       </div>
 
+      <div class="reservation-howto" aria-label="How Reserve and Try works">
+        <div class="reservation-howto-step"><span class="reservation-step-number">1</span><span><strong>Choose an item</strong><small>Browse local products and stores</small></span></div>
+        <span class="reservation-step-line" aria-hidden="true"></span>
+        <div class="reservation-howto-step"><span class="reservation-step-number">2</span><span><strong>Reserve it</strong><small>Keep it aside at the store</small></span></div>
+        <span class="reservation-step-line" aria-hidden="true"></span>
+        <div class="reservation-howto-step"><span class="reservation-step-number">3</span><span><strong>Visit and try</strong><small>Show your pickup pass</small></span></div>
+      </div>
+
       <!-- Your Reservations Section (auto-hidden when 0 holds so Stores & Products take center stage) -->
       <section id="my-reservations-section" class="mb-10" hidden>
+        <div class="reservation-section-heading">
+          <div><span class="reservation-section-kicker">YOUR ACTIVITY</span><h2>Your holds</h2><p>Pickup details and status for items you reserved.</p></div>
+          <button type="button" onclick="loadReservations()" class="reservation-refresh" title="Refresh reservations" aria-label="Refresh reservations"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
         <div class="reservation-filter-row flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 pb-3 border-b border-slate-200">
           <div class="flex flex-wrap items-center gap-2">
             <button onclick="filterReservations('all')" id="tab-all" class="tab-btn active px-3.5 py-2 rounded-xl text-xs font-bold transition bg-slate-900 text-white shadow-sm">
@@ -110,6 +122,10 @@
       <!-- Stores & Products to Reserve (always shown, and highlighted first when there are no holds) -->
       <section id="reserve-catalog-section" class="space-y-8">
         <div>
+          <div class="reservation-section-heading">
+            <div><span class="reservation-section-kicker">SHOP LOCAL</span><h2>Stores near you</h2><p>Reserve &amp; Try is available at every MallMaze store.</p></div>
+            <a href="autoshelf.html?view=stores" class="reservation-text-link">Browse all stores <span aria-hidden="true">→</span></a>
+          </div>
           <div class="flex items-center justify-between gap-3 mb-4">
             <div>
               <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Stores offering Reserve &amp; Try</h2>
@@ -121,6 +137,10 @@
         </div>
 
         <div>
+          <div class="reservation-section-heading">
+            <div><span class="reservation-section-kicker">PICK A FAVORITE</span><h2>Try it in store</h2><p>Choose a listed item to start a reservation at its store.</p></div>
+            <a href="products.html" class="reservation-text-link">See all products <span aria-hidden="true">→</span></a>
+          </div>
           <div class="flex items-center justify-between gap-3 mb-4">
             <div>
               <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Products you can hold</h2>
@@ -245,6 +265,8 @@
     <!-- Scripts -->
     <script src="assets/js/config.js"></script>
     <script src="assets/js/api-client.js?v=auth-secure-20261211-2"></script>
+    <script src="assets/js/runtime-guard.js" defer></script>
+    <script src="assets/js/main.js?v=auth-secure-20261227-6" defer></script>
     <script src="assets/js/qr.js"></script>
     <script>
       let reservationsList = [];
@@ -252,6 +274,7 @@
       let reservationQuery = '';
       let pendingCancelReservationId = '';
       let cancelReturnFocus = null;
+      let selectedReservationProduct = null;
 
       // Load on start
       document.addEventListener("DOMContentLoaded", () => {
@@ -286,6 +309,7 @@
           });
           select.disabled = false;
           submit.disabled = false;
+          if (!syncReservationStoreSelection()) return;
           message.textContent = 'Choose a store, then enter the item details.';
         } catch (error) {
           const option = document.createElement('option');
@@ -324,6 +348,8 @@
           productsWrap.innerHTML = products.length ? products.map((p, idx) => {
             const img = safeReservationImage(p.image || p.image_url);
             const price = Math.round(Number(p.price ?? p.price_inr ?? 0));
+            const stock = p.stock_qty ?? p.stock ?? p.stockCount;
+            const outOfStock = stock !== undefined && Number(stock) <= 0;
             return `
               <article class="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm flex flex-col">
                 <a href="product.html?id=${encodeURIComponent(String(p.id || ''))}" class="block aspect-[4/3] bg-slate-100 overflow-hidden">
@@ -333,8 +359,8 @@
                   <p class="text-[11px] font-semibold text-slate-500 truncate">${escapeReservationText(p.storeName || p.store_name || p.category || 'Local Store')}</p>
                   <h3 class="text-xs sm:text-sm font-extrabold text-slate-900 line-clamp-2 mt-0.5">${escapeReservationText(p.name || 'Product')}</h3>
                   <p class="text-sm font-black text-slate-900 mt-1.5">₹${price.toLocaleString('en-IN')}</p>
-                  <button type="button" data-quick-reserve="${idx}" class="mt-auto pt-2 w-full">
-                    <span class="inline-flex w-full min-h-9 items-center justify-center rounded-xl bg-amber-400 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-300 transition">Reserve &amp; Try</span>
+                  <button type="button" data-quick-reserve="${idx}" class="mt-auto pt-2 w-full" ${outOfStock ? 'disabled aria-label="Out of stock"' : ''}>
+                    <span class="inline-flex w-full min-h-9 items-center justify-center rounded-xl bg-amber-400 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-300 transition">${outOfStock ? 'Out of stock' : 'Reserve &amp; Try'}</span>
                   </button>
                 </div>
               </article>
@@ -400,6 +426,34 @@
         } catch { return 'assets/media/hero-mall.jpg'; }
       }
 
+      function syncReservationStoreSelection() {
+        if (!selectedReservationProduct) return true;
+        const storeId = String(selectedReservationProduct.store_id || selectedReservationProduct.storeId || '');
+        if (!storeId) return true;
+        const select = document.getElementById('modal-store-select');
+        const submit = document.getElementById('btn-submit-resv');
+        const message = document.getElementById('reservation-store-message');
+        const option = Array.from(select?.options || []).find(item => item.value === storeId);
+        if (!option) {
+          if (select) { select.value = ''; select.disabled = true; }
+          if (submit) submit.disabled = true;
+          if (message) message.textContent = 'This product’s store is not available right now. Try again in a moment.';
+          return false;
+        }
+        select.value = storeId;
+        select.disabled = true;
+        if (submit) submit.disabled = false;
+        if (message) message.textContent = `This product is listed at ${option.textContent}.`;
+        return true;
+      }
+
+      function formatReservationDate(value) {
+        if (!value) return 'Store pickup';
+        const raw = String(value);
+        const parsed = new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T12:00:00` : raw);
+        return Number.isNaN(parsed.getTime()) ? raw : parsed.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+      }
+
       function renderGrid(items) {
         const grid = document.getElementById('reservations-grid');
         let filtered = items;
@@ -411,11 +465,13 @@
         if (query) filtered = filtered.filter(item => [item.product_name, item.store_name, item.id].some(value => String(value || '').toLowerCase().includes(query)));
 
         if (!filtered.length) {
+          const emptyTitle = query ? 'No matching holds' : currentFilter === 'all' ? 'No reservations yet' : 'No holds in this status';
+          const emptyCopy = query ? 'Try another product name, store, or reservation number.' : currentFilter === 'all' ? 'Your store holds and pickup details will appear here.' : 'Choose another status to see more of your reservations.';
           grid.innerHTML = `
             <div class="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-14 text-center">
               <div class="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-amber-50 text-xl text-amber-700" aria-hidden="true">MM</div>
-              <h3 class="text-base font-bold text-slate-900">${query ? 'No matching holds' : 'No reservations yet'}</h3>
-              <p class="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-slate-600">${query ? 'Try another product name, store, or reservation number.' : 'Your store holds and pickup details will appear here.'}</p>
+              <h3 class="text-base font-bold text-slate-900">${emptyTitle}</h3>
+              <p class="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-slate-600">${emptyCopy}</p>
               ${query ? '<button type="button" data-clear-reservation-search class="mt-4 min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-bold text-slate-700 hover:bg-slate-50">Clear search</button>' : '<a href="products.html" class="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-amber-500 px-5 text-sm font-bold text-slate-950 hover:bg-amber-400">Browse products</a>'}
             </div>
           `;
@@ -437,6 +493,8 @@
           const pickedDate = pickedAt && !Number.isNaN(new Date(pickedAt).getTime()) ? ` on ${new Date(pickedAt).toLocaleDateString()}` : '';
           const storeAddress = String(item.store_address || item.store_name || '');
           const directionsUrl = `https://maps.google.com/?q=${encodeURIComponent(storeAddress)}`;
+          const pickupDate = formatReservationDate(item.pickup_date);
+          const expiryDate = ready && item.expires_at ? formatReservationDate(item.expires_at) : '';
           return `
             <article class="reservation-card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md">
               <div class="flex-1 p-5">
@@ -454,6 +512,8 @@
                     <h3 class="truncate text-base font-extrabold text-slate-900">${productName}</h3>
                     <p class="mt-1 truncate text-xs font-semibold text-slate-700">${storeName}</p>
                     <p class="mt-1 truncate text-xs text-slate-500">${escapeReservationText(item.store_address || 'Store location')}</p>
+                    <div class="reservation-card-facts"><span><small>Pickup</small><strong>${escapeReservationText(pickupDate)}</strong></span><span><small>Quantity</small><strong>${Math.max(1, Number(item.qty || 1))}</strong></span></div>
+                    ${expiryDate ? `<p class="reservation-expiry">Hold until ${escapeReservationText(expiryDate)}</p>` : ''}
                     ${item.size || item.color ? `<div class="mt-2 flex flex-wrap gap-2">${item.size ? `<span class="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700">Size: ${escapeReservationText(item.size)}</span>` : ''}${item.color ? `<span class="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold capitalize text-slate-700">${escapeReservationText(item.color)}</span>` : ''}</div>` : ''}
                   </div>
                 </div>
@@ -479,13 +539,16 @@
       function filterReservations(type) {
         currentFilter = type;
         document.querySelectorAll(".tab-btn").forEach(b => {
-          b.classList.remove("bg-indigo-600", "text-white", "shadow-sm");
+          b.classList.remove("bg-indigo-600", "bg-slate-900", "text-white", "shadow-sm", "active");
           b.classList.add("bg-white", "text-slate-700");
+          b.setAttribute("aria-pressed", "false");
         });
         const activeBtn = document.getElementById("tab-" + (type === 'all' ? 'all' : type === 'ready_for_pickup' ? 'ready' : type));
         if (activeBtn) {
           activeBtn.classList.remove("bg-white", "text-slate-700");
           activeBtn.classList.add("bg-indigo-600", "text-white", "shadow-sm");
+          activeBtn.classList.add("active");
+          activeBtn.setAttribute("aria-pressed", "true");
         }
         renderGrid(reservationsList);
       }
@@ -518,22 +581,29 @@
       }
 
       function openNewReservationModal(product) {
+        selectedReservationProduct = product && typeof product === 'object' ? product : null;
+        const storeSelect = document.getElementById("modal-store-select");
+        if (storeSelect) storeSelect.disabled = false;
+        const submit = document.getElementById("btn-submit-resv");
+        if (submit && storeSelect) submit.disabled = !Array.from(storeSelect.options).some(option => option.value);
         if (product && typeof product === "object") {
           const nameInput = document.getElementById("modal-prod-name");
           const priceInput = document.getElementById("modal-prod-price");
-          const storeSelect = document.getElementById("modal-store-select");
           if (nameInput) nameInput.value = product.name || "";
           if (priceInput) priceInput.value = Math.round(Number(product.price ?? product.price_inr ?? 0)) || "";
-          const sid = String(product.store_id || product.storeId || "");
-          if (storeSelect && sid && storeSelect.querySelector(`option[value="${CSS.escape(sid)}"]`)) {
-            storeSelect.value = sid;
-          }
+          syncReservationStoreSelection();
+        } else {
+          document.getElementById("modal-prod-name").value = "";
+          document.getElementById("modal-prod-price").value = "";
         }
         document.getElementById("reserve-demo-modal").classList.remove("hidden");
       }
 
       function closeNewReservationModal() {
         document.getElementById("reserve-demo-modal").classList.add("hidden");
+        selectedReservationProduct = null;
+        const storeSelect = document.getElementById("modal-store-select");
+        if (storeSelect) storeSelect.disabled = false;
       }
 
       async function handleCreateReservation(e) {
@@ -553,9 +623,10 @@
 
         try {
           const payload = {
-            product_id: "prod-" + Date.now(),
+            product_id: String(selectedReservationProduct?.id || `manual-${Date.now()}`),
             store_id: storeId,
             product_name: productName,
+            product_image: selectedReservationProduct?.image_url || selectedReservationProduct?.image || "",
             store_name: storeName,
             price: price,
             qty: qty,
@@ -570,10 +641,15 @@
           await loadReservations();
           showPickupPass(res.reservation?.id);
         } catch (err) {
+          if (/login required|\(401\)|unauthorized/i.test(String(err?.message || ""))) {
+            window.location.href = `/login.html?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+            return;
+          }
           showToast(err.message || "Failed to create reservation", "error");
         } finally {
           btn.disabled = false;
           btn.innerText = "Place a hold";
+          if (storeSelect) storeSelect.disabled = false;
         }
       }
 

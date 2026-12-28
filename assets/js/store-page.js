@@ -145,7 +145,7 @@
     const img = String(product.image_url || product.image || "").trim();
     const stockRaw = product.stock_qty ?? product.stock;
     const outOfStock = stockRaw !== undefined && stockRaw !== null && Number(stockRaw) <= 0;
-    const canReserve = state.store?.offers_reserve !== false;
+    const canReserve = true;
 
     modal.innerHTML = `
       <button type="button" class="sb-modal-close" id="sb-modal-close" aria-label="Close product details">×</button>
