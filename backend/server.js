@@ -6015,6 +6015,7 @@ const routes = {
 
       const productId = String(body.product_id || "").trim();
       const rating = Number(body.rating);
+      // eslint-disable-next-line no-control-regex
       const cleanText = (value) => String(value || "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").replace(/\r\n?/g, "\n").trim();
       const title = cleanText(body.title).slice(0, 100);
       const reviewBody = cleanText(body.body || body.review).slice(0, 1500);

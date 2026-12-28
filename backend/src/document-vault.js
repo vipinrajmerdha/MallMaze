@@ -23,6 +23,7 @@ function encryptDocument({ dataUrl, name, encryptionSecret }) {
   const encrypted = Buffer.concat([cipher.update(plain), cipher.final()]);
   return {
     id: `doc-${crypto.randomBytes(12).toString("hex")}`,
+    // eslint-disable-next-line no-control-regex
     name: String(name || "business-document").replace(/[\\/\u0000-\u001f]/g, "_").slice(0, 120),
     mime,
     size: plain.length,
