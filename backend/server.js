@@ -457,6 +457,14 @@ async function pruneProjectionTable(client, tableName, rows) {
   await client.query(`delete from ${tableName} where not (id = any($1::text[]))`, [ids]);
 }
 
+function clampInt32(value) {
+  const n = Math.round(Number(value || 0));
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(-2147483648, Math.min(2147483647, n));
+}
+
+let lastProjectionError = "";
+
 async function syncPgProjection(pool, db) {
   const data = normalizeDb(db);
   const client = await pool.connect();
@@ -464,7 +472,8 @@ async function syncPgProjection(pool, db) {
   try {
     await client.query("begin");
 
-    for (const user of data.users) {
+    const validUsers = data.users.filter((u) => u && String(u.id || "").trim());
+    for (const user of validUsers) {
       await client.query(
         `insert into mm_users (id, name, email, phone, role, created_at, raw_data)
          values ($1, $2, $3, $4, $5, $6, $7::jsonb)
@@ -474,11 +483,12 @@ async function syncPgProjection(pool, db) {
            phone = excluded.phone,
            role = excluded.role,
            raw_data = excluded.raw_data`,
-        [user.id, user.name || "", user.email || "", user.phone || "", user.role || "user", toPgTime(user.created_at), raw(user)]
+        [String(user.id), user.name || "", user.email || "", user.phone || "", user.role || "user", toPgTime(user.created_at), raw(user)]
       );
     }
 
-    for (const store of data.stores) {
+    const validStores = data.stores.filter((s) => s && String(s.id || "").trim());
+    for (const store of validStores) {
       await client.query(
         `insert into mm_stores (id, name, category, owner_name, phone, address, verification_status, created_at, updated_at, raw_data)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
@@ -492,7 +502,7 @@ async function syncPgProjection(pool, db) {
            updated_at = excluded.updated_at,
            raw_data = excluded.raw_data`,
         [
-          store.id,
+          String(store.id),
           store.name || "Store",
           store.category || "",
           store.owner_name || store.owner || "",
@@ -506,7 +516,8 @@ async function syncPgProjection(pool, db) {
       );
     }
 
-    for (const product of data.products) {
+    const validProducts = data.products.filter((p) => p && String(p.id || "").trim());
+    for (const product of validProducts) {
       await client.query(
         `insert into mm_products (id, store_id, name, category, price_paise, stock_qty, is_active, created_at, updated_at, raw_data)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
@@ -520,12 +531,12 @@ async function syncPgProjection(pool, db) {
            updated_at = excluded.updated_at,
            raw_data = excluded.raw_data`,
         [
-          product.id,
+          String(product.id),
           product.store_id || product.storeId || "",
           product.name || "Product",
           product.category || "",
-          productPricePaise(product),
-          Math.max(0, Math.round(Number(product.stock_qty || product.stock || 0))),
+          clampInt32(productPricePaise(product)),
+          Math.max(0, clampInt32(product.stock_qty || product.stock || 0)),
           product.is_active !== false,
           toPgTime(product.created_at),
           toPgTime(product.updated_at),
@@ -571,7 +582,14 @@ async function syncPgProjection(pool, db) {
       );
     }
 
+    const seenReceiptTokens = new Set();
     for (const receipt of data.scan_receipts) {
+      if (!receipt || !String(receipt.id || "").trim()) continue;
+      let token = String(receipt.token || receipt.id).trim();
+      if (!token || seenReceiptTokens.has(token)) {
+        token = `${token || "rcpt"}-${String(receipt.id)}`;
+      }
+      seenReceiptTokens.add(token);
       await client.query(
         `insert into mm_scan_receipts (id, user_id, store_id, token, payment_session_id, payment_status, status, total_paise, created_at, verified_at, verified_by, raw_data)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
@@ -587,14 +605,14 @@ async function syncPgProjection(pool, db) {
            verified_by = excluded.verified_by,
            raw_data = excluded.raw_data`,
         [
-          receipt.id,
+          String(receipt.id),
           receipt.user_id || "",
           receipt.store_id || "",
-          receipt.token,
+          token,
           receipt.payment_session_id || "",
           receipt.payment_status || "",
           receipt.status || "",
-          Math.round(Number(receipt.total_paise || receipt.totalPaise || 0)),
+          clampInt32(receipt.total_paise || receipt.totalPaise || 0),
           toPgTime(receipt.created_at),
           toPgTime(receipt.verified_at),
           receipt.verified_by || "",
@@ -849,19 +867,31 @@ async function readDb() {
 async function writeDb(db) {
   const normalized = normalizeDb(db);
   if (usePostgres()) {
+    let pool = null;
     try {
-      const pool = await getPgPool();
+      pool = await getPgPool();
       await pool.query(
         `insert into app_state (id, data, updated_at)
          values ($1, $2::jsonb, now())
          on conflict (id) do update set data = excluded.data, updated_at = now()`,
         ["default", JSON.stringify(normalized)]
       );
-      await syncPgProjection(pool, normalized);
-      return;
     } catch (err) {
       warnPgFallback(err);
+      ensureDb();
+      const tmpFile = `${DB_FILE}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(tmpFile, JSON.stringify(normalized, null, 2));
+      fs.renameSync(tmpFile, DB_FILE);
+      return;
     }
+    try {
+      await syncPgProjection(pool, normalized);
+      lastProjectionError = "";
+    } catch (projErr) {
+      lastProjectionError = projErr?.message || String(projErr);
+      console.error("[DB PROJECTION ERROR]", lastProjectionError);
+    }
+    return;
   }
   ensureDb();
   const tmpFile = `${DB_FILE}.${process.pid}.${Date.now()}.tmp`;
@@ -3207,11 +3237,34 @@ const routes = {
   },
   "GET /api/health": async (_req, res) => {
     let dbStatus = "local-json";
+    let projection = null;
     if (usePostgres()) {
       try {
         const pool = await getPgPool();
         await pool.query("select 1");
         dbStatus = isSupabasePostgresUrl() ? "supabase-postgresql-connected" : "postgresql-connected";
+        try {
+          const stats = await pool.query(`
+            select
+              (select jsonb_build_object(
+                'stores', coalesce(jsonb_array_length(data->'stores'), 0),
+                'products', coalesce(jsonb_array_length(data->'products'), 0),
+                'users', coalesce(jsonb_array_length(data->'users'), 0),
+                'orders', coalesce(jsonb_array_length(data->'orders'), 0)
+              ) from app_state where id = 'default') as app_state,
+              (select count(*)::int from mm_stores) as mm_stores,
+              (select count(*)::int from mm_products) as mm_products,
+              (select count(*)::int from mm_users) as mm_users,
+              (select count(*)::int from mm_orders) as mm_orders
+          `);
+          projection = {
+            ok: !lastProjectionError,
+            error: lastProjectionError || null,
+            counts: stats.rows[0] || null
+          };
+        } catch (statsErr) {
+          projection = { ok: false, error: statsErr?.message || String(statsErr), counts: null };
+        }
       } catch (err) {
         const detail = err?.message
           || err?.code
@@ -3227,7 +3280,7 @@ const routes = {
     } else if (remote.error && remote.error !== "not-configured") {
       catalogStatus = "error: " + remote.error;
     }
-    send(res, 200, { ok: true, service: "mallmaze-api", database: dbStatus, catalog: catalogStatus, time: new Date().toISOString() });
+    send(res, 200, { ok: true, service: "mallmaze-api", database: dbStatus, catalog: catalogStatus, projection, time: new Date().toISOString() });
   },
   "GET /api/db/overview": async (req, res) => {
     const db = await readDb();
@@ -3790,6 +3843,7 @@ const routes = {
     if (owner && owner.role !== "admin") owner.role = "shop";
     db.stores = upsertById(db.stores, store);
     await writeDb(db);
+    await invalidateCatalogCache([store.id]);
     send(res, 200, {
       ok: true,
       message: "Store profile submitted for review. You can open the POS now; online payouts stay paused until the owner completes bank verification and the store is approved.",
