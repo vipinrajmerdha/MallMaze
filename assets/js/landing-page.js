@@ -22,6 +22,40 @@
     if (event.key === 'Escape') closeMenu();
   });
 
+  const isSignedIn = () => {
+    try {
+      return Boolean(window.MM_API?.token?.());
+    } catch {
+      return false;
+    }
+  };
+
+  // If the user is already signed in, send signin.html?next=... links straight to their target.
+  document.querySelectorAll('a[href^="signin.html?"]').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      if (!isSignedIn()) return;
+      try {
+        const url = new URL(link.getAttribute('href'), window.location.href);
+        const next = url.searchParams.get('next');
+        if (next) {
+          event.preventDefault();
+          window.location.href = next;
+        }
+      } catch {}
+    });
+  });
+
+  // Gate the landing search form behind sign-in when the user is not authenticated.
+  const searchForm = document.querySelector('.reference-search');
+  searchForm?.addEventListener('submit', (event) => {
+    if (isSignedIn()) return;
+    event.preventDefault();
+    const input = searchForm.querySelector('input[name="search"]');
+    const query = String(input?.value || '').trim();
+    const target = query ? `products.html?search=${encodeURIComponent(query)}` : 'products.html';
+    window.location.href = `signin.html?next=${encodeURIComponent(target)}`;
+  });
+
   const ring = document.getElementById('reference-ring');
   if (!ring) return;
 

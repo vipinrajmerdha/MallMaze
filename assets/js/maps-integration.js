@@ -194,5 +194,36 @@
     }
   }
 
-  window.MM_MAPS = { load: loadMaps, mountNearbyStores, mountLocationPicker, coordinatesOf };
+  async function reverseGeocode(latitude, longitude) {
+    const lat = Number(latitude);
+    const lng = Number(longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      throw new Error("Invalid coordinates.");
+    }
+    const maps = await loadMaps();
+    if (!maps.Geocoder) {
+      throw new Error("Google Maps Geocoder is not available.");
+    }
+    const geocoder = new maps.Geocoder();
+    const response = await geocoder.geocode({ location: { lat, lng } });
+    const results = Array.isArray(response?.results) ? response.results : [];
+    const primary = results[0];
+    if (!primary) {
+      throw new Error("No address found for this location.");
+    }
+    const components = Array.isArray(primary.address_components) ? primary.address_components : [];
+    const pick = (type) => components.find((c) => Array.isArray(c.types) && c.types.includes(type))?.long_name || "";
+    const establishment = results.find((r) => Array.isArray(r.types) && (r.types.includes("establishment") || r.types.includes("point_of_interest") || r.types.includes("store")));
+    const placeName = establishment?.address_components?.[0]?.long_name || "";
+    return {
+      formatted_address: String(primary.formatted_address || "").trim(),
+      city: pick("locality") || pick("administrative_area_level_2") || "",
+      state: pick("administrative_area_level_1") || "",
+      postal_code: pick("postal_code") || "",
+      place_id: String(primary.place_id || ""),
+      place_name: String(placeName || "").trim()
+    };
+  }
+
+  window.MM_MAPS = { load: loadMaps, mountNearbyStores, mountLocationPicker, coordinatesOf, reverseGeocode };
 })();

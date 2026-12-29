@@ -304,7 +304,7 @@
             </section>
             <div class="sr-form-grid"><div class="sr-field"><label class="sr-label" for="sr-city">City <span class="sr-required">Required</span></label><input id="sr-city" class="sr-input ${e.city ? "is-error" : ""}" type="text" maxlength="100" value="${T.esc(s.city)}" autocomplete="address-level2" />${e.city ? `<p class="sr-error-text">${T.esc(e.city)}</p>` : ""}</div><div class="sr-field"><label class="sr-label" for="sr-state">State <span class="sr-required">Required</span></label><input id="sr-state" class="sr-input ${e.state ? "is-error" : ""}" type="text" maxlength="100" value="${T.esc(s.state)}" autocomplete="address-level1" />${e.state ? `<p class="sr-error-text">${T.esc(e.state)}</p>` : ""}</div></div>
             <div class="sr-form-grid"><div class="sr-field"><label class="sr-label" for="sr-postal-code">PIN code <span class="sr-required">Required</span></label><input id="sr-postal-code" class="sr-input ${e.postal_code ? "is-error" : ""}" type="text" inputmode="numeric" maxlength="6" pattern="[1-9][0-9]{5}" value="${T.esc(s.postal_code)}" autocomplete="postal-code" placeholder="6 digits" />${e.postal_code ? `<p class="sr-error-text">${T.esc(e.postal_code)}</p>` : ""}</div><div class="sr-field"><label class="sr-label" for="sr-hours">Opening hours <span class="sr-optional">Optional</span></label><input id="sr-hours" class="sr-input ${s.hours ? "is-filled" : ""}" type="text" maxlength="80" placeholder="10:00 AM to 9:30 PM" value="${T.esc(s.hours)}" /><p class="sr-hint">Shown on your store page when entered.</p></div></div>
-            <div class="sr-trust-note"><span aria-hidden="true">⌖</span><p><strong>Why the exact location?</strong> It helps shoppers see nearby stores. MallMaze reviews new business listings before they go public.</p></div>
+            <div class="sr-trust-note"><span aria-hidden="true">⌖</span><p><strong>Register from your store:</strong> Please complete store registration while you are physically at the shop so MallMaze can verify your store location is genuine.</p></div>
             <button type="button" id="sr-next-btn" class="sr-btn-primary">Continue to storefront <span aria-hidden="true">→</span></button><div class="sr-btn-row"><button type="button" id="sr-back-btn" class="sr-btn-ghost">← Back</button></div>
           `;
         }
@@ -433,7 +433,44 @@
               saveDraft(state);
             }
             const label = container.querySelector("#sr-pin-label");
-            if (label) label.textContent = `Device location selected (${location.label}). Move the pin to the shop entrance if needed.`;
+            if (label) label.textContent = `Device location selected (${location.label}). Looking up exact address on Google Maps…`;
+            try {
+              const details = await window.MM_MAPS?.reverseGeocode?.(location.latitude, location.longitude);
+              if (details?.formatted_address) {
+                state.store.address = details.formatted_address;
+                state.store.formatted_address = details.formatted_address;
+                const addrInput = container.querySelector("#sr-address");
+                if (addrInput) { addrInput.value = details.formatted_address; addrInput.classList.add("is-filled"); }
+              }
+              if (details?.city) {
+                state.store.city = details.city;
+                const cityInput = container.querySelector("#sr-city");
+                if (cityInput) cityInput.value = details.city;
+              }
+              if (details?.state) {
+                state.store.state = details.state;
+                const stateInput = container.querySelector("#sr-state");
+                if (stateInput) stateInput.value = details.state;
+              }
+              if (details?.postal_code) {
+                state.store.postal_code = details.postal_code;
+                const pinInput = container.querySelector("#sr-postal-code");
+                if (pinInput) pinInput.value = details.postal_code;
+              }
+              if (details?.place_id) state.store.google_place_id = details.place_id;
+              if (details?.place_name) {
+                state.store.google_place_name = details.place_name;
+                if (!state.store.name.trim()) state.store.name = details.place_name;
+              }
+              saveDraft(state);
+              if (label) {
+                label.textContent = details?.formatted_address
+                  ? `Exact address loaded from Google Maps${details.place_name ? ` (${details.place_name})` : ""}. Move the pin to the shop entrance if needed.`
+                  : "Location detected, but exact address could not be fetched. Please type the full address manually above.";
+              }
+            } catch {
+              if (label) label.textContent = `Device location selected (${location.label}), but Google Maps could not fetch the exact address. Please type the full address manually above.`;
+            }
           } catch (error) {
             const label = container.querySelector("#sr-pin-label");
             if (label) label.textContent = error?.message || "Could not read device location. You can place the pin manually.";
