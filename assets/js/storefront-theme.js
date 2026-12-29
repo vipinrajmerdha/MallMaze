@@ -179,6 +179,19 @@
     `;
   }
 
+  function renderStorePhotos(store) {
+    const photos = Array.isArray(store?.store_photos) ? store.store_photos.filter(Boolean).slice(0, 4) : [];
+    if (!photos.length) return "";
+    return `
+      <section class="sb-shop-gallery" aria-label="Photos from ${esc(store?.name || "this store")}">
+        <div class="sb-shop-gallery-inner">
+          <div class="sb-shop-gallery-heading"><span>From the shop</span><strong>Take a look around</strong></div>
+          <div class="sb-shop-gallery-grid">${photos.map((photo, index) => `<img src="${esc(photo)}" alt="${esc(store?.name || "Store")} shop photo ${index + 1}" loading="lazy" decoding="async" />`).join("")}</div>
+        </div>
+      </section>
+    `;
+  }
+
   function renderProductCard(product, opts = {}) {
     if (product?.placeholder) {
       return `
@@ -229,6 +242,7 @@
         ${renderHeader(store, { preview: true })}
         ${renderBanner(store, { preview: true })}
         ${renderFacts(factsStore, { preview: true })}
+        ${renderStorePhotos(store)}
         <section class="sb-shop">
           <div class="sb-container">
             <div class="sb-products-grid">
@@ -254,6 +268,7 @@
     renderHeader,
     renderBanner,
     renderFacts,
+    renderStorePhotos,
     renderProductCard,
     renderPreview
   };

@@ -17,6 +17,7 @@ const KIND_SPECS = {
   banner: { width: 2400, height: 1000, fit: "cover", quality: 82 },
   phone_banner: { width: 1080, height: 1350, fit: "cover", quality: 82 },
   logo: { width: 512, height: 512, fit: "cover", quality: 86 },
+  store_photos: { width: 1600, height: 1200, fit: "inside", quality: 82, withoutEnlargement: true },
   products: { width: 1000, height: 1000, fit: "inside", quality: 82, withoutEnlargement: true }
 };
 

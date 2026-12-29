@@ -9,10 +9,10 @@
   const T = window.MM_STORE_THEME;
 
   const STEPS = [
-    { num: 1, label: "Store details", previewCaption: "Live preview: Name and hours appear as you type" },
-    { num: 2, label: "Look and banner", previewCaption: "Live preview: Banner, logo and colour apply instantly" },
-    { num: 3, label: "Products", previewCaption: "Live preview: Each product you add shows up here" },
-    { num: 4, label: "Publish", previewCaption: "Live preview: This is what shoppers will see" }
+    { num: 1, label: "Business", previewCaption: "Your store name and category appear here" },
+    { num: 2, label: "Location", previewCaption: "Check the location shoppers will visit" },
+    { num: 3, label: "Storefront", previewCaption: "Your photos and look appear here" },
+    { num: 4, label: "Review", previewCaption: "Review the store page before sending it" }
   ];
 
   function emptyDraft() {
@@ -48,6 +48,7 @@
         logo_url: "",
         banner_url: "",
         phone_banner_url: "",
+        store_photos: [],
         headline: "",
         cta_text: "Shop new arrivals",
         brand_color: "#d91f26",
@@ -57,14 +58,20 @@
         offers_scan_go: false,
         slug: ""
       },
-      filenames: { logo: "", banner: "", phone_banner: "", product_photo: "" },
+      filenames: { logo: "", banner: "", phone_banner: "", product_photo: "", store_photos: [] },
       products: [],
       device: window.innerWidth < 768 ? "phone" : "laptop",
       errors: {},
       bannerMsg: "",
       bannerIsError: false,
       busy: false,
+      applicationSubmitted: false,
+      submittedStoreId: "",
+      postSubmitNote: "",
       pendingDocuments: [],
+      account: null,
+      contactChallenges: {},
+      contactOtp: { email: "", phone: "" },
       productDraft: { name: "", price: "", category: "", sizes: "", stock: "10", image_url: "" }
     };
   }
@@ -117,20 +124,25 @@
     if (step === 1) {
       if (!s.name.trim() || s.name.trim().length < 2) errs.name = "Enter your store name (at least 2 characters).";
       if (!s.category.trim()) errs.category = "Enter your store type (e.g. Sportswear, Fashion, Grocery).";
-      if (!s.address.trim()) errs.address = "Enter your store address.";
+      if (!s.legal_business_name.trim()) errs.legal_business_name = "Enter the legal business name.";
+      if (!s.business_type.trim()) errs.business_type = "Choose the business type.";
+      if (!s.representative_name.trim()) errs.representative_name = "Enter the owner's or authorised representative's name.";
+      if (!s.representative_relationship.trim()) errs.representative_relationship = "Describe the representative's relationship to the business.";
+      if (!s.business_email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.business_email.trim())) errs.business_email = "Enter a valid customer contact email.";
+      if (!/^\+[1-9]\d{7,14}$/.test(String(s.business_phone || "").replace(/[\s()-]/g, ""))) errs.business_phone = "Enter the business phone with country code, for example +91 90000 12345.";
+      if (!s.representative_email.trim() || !state.account?.email_verified || s.representative_email.trim().toLowerCase() !== String(state.account?.email || "").trim().toLowerCase()) errs.representative_email = "Verify the account email used by the store representative.";
+      const normalizedAccountPhone = String(state.account?.phone || "").replace(/[\s()-]/g, "");
+      const normalizedRepresentativePhone = String(s.representative_phone || "").replace(/[\s()-]/g, "");
+      if (!state.account?.phone_verified || !normalizedAccountPhone || normalizedRepresentativePhone !== normalizedAccountPhone) errs.representative_phone = "Verify the representative mobile number on this MallMaze account.";
       if (!state.editingId) {
-        if (!s.legal_business_name.trim()) errs.legal_business_name = "Enter the legal business name.";
-        if (!s.business_email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.business_email.trim())) errs.business_email = "Enter a valid business email.";
-        if (!s.business_phone.trim()) errs.business_phone = "Enter the business phone number.";
-        if (!s.representative_name.trim()) errs.representative_name = "Enter the representative's full name.";
-        if (!s.representative_relationship.trim()) errs.representative_relationship = "Describe the representative's relationship to the business.";
-        if (!s.representative_email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.representative_email.trim())) errs.representative_email = "Enter a valid representative email.";
-        if (!s.representative_phone.trim()) errs.representative_phone = "Enter a representative mobile number.";
         if (s.gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(s.gstin.toUpperCase())) errs.gstin = "GSTIN must be 15 characters in the expected format.";
       }
     }
     if (step === 2) {
-      if (!s.headline.trim()) errs.headline = "Add a short headline for your store banner.";
+      if (!s.address.trim() || s.address.trim().length < 8) errs.address = "Enter the complete shop address.";
+      if (!s.city.trim()) errs.city = "Enter the city.";
+      if (!s.state.trim()) errs.state = "Enter the state.";
+      if (!/^[1-9][0-9]{5}$/.test(String(s.postal_code || "").trim())) errs.postal_code = "Enter a valid 6-digit PIN code.";
     }
     state.errors = errs;
     return Object.keys(errs).length === 0;
@@ -143,12 +155,34 @@
       const editId = params.get("edit") || "";
       let state = loadDraft();
 
+      let account = null;
+      try { account = (await window.MM_API?.me?.())?.user || null; } catch { account = null; }
+      if (!account) {
+        container.innerHTML = `
+          <section class="sr-access-card" aria-labelledby="sr-access-title">
+            <span class="sr-access-icon" aria-hidden="true">MM</span>
+            <p class="sr-kicker">MallMaze Store Partner</p>
+            <h1 id="sr-access-title">Sign in to start your store application</h1>
+            <p>Use your existing MallMaze account or create one. We’ll verify the account email and mobile before accepting a store application.</p>
+            <a class="sr-btn-primary sr-access-cta" href="/signin.html?role=shop&amp;next=register-store.html">Continue to secure sign in <span aria-hidden="true">→</span></a>
+            <a class="sr-access-secondary" href="/autoshelf.html?view=stores">Browse local stores</a>
+          </section>`;
+        return;
+      }
+      state.account = account;
+      state.store.representative_name = state.store.representative_name || account.name || "";
+      state.store.representative_email = String(account.email || state.store.representative_email || "").trim().toLowerCase();
+      state.store.representative_phone = String(account.phone || state.store.representative_phone || "").trim();
+      state.store.business_email = state.store.business_email || String(account.email || "").trim().toLowerCase();
+      state.store.business_phone = state.store.business_phone || String(account.phone || "").trim();
+
       // If editing an existing store, fetch it from the server
       if (editId) {
         try {
           const data = await window.MM_API.storeBySlug(editId);
           if (data?.store) {
             state = emptyDraft();
+            state.account = account;
             state.editingId = data.store.id;
             state.store = {
               ...state.store,
@@ -193,224 +227,112 @@
       const renderForm = () => {
         const s = state.store;
         const e = state.errors;
+        if (state.applicationSubmitted) {
+          return `
+            <section class="sr-submit-success" aria-labelledby="sr-submit-success-title">
+              <span class="sr-submit-check" aria-hidden="true">✓</span>
+              <p class="sr-kicker">Application received</p>
+              <h2 id="sr-submit-success-title">${T.esc(s.name)} is in review</h2>
+              <p>MallMaze has received your store details. We’ll review the business and location before the storefront becomes visible to shoppers.</p>
+              ${state.postSubmitNote ? `<div class="sr-status-banner">${T.esc(state.postSubmitNote)}</div>` : ""}
+              <div class="sr-success-actions"><a class="sr-btn-primary" href="/store-dashboard.html?store=${encodeURIComponent(state.submittedStoreId)}">Open store workspace <span aria-hidden="true">→</span></a><a class="sr-link-btn" href="/autoshelf.html?view=stores">Browse local stores</a></div>
+              <p class="sr-hint">Manage your products and stock in the POS. Online checkout and payouts stay paused until store approval and bank verification.</p>
+            </section>`;
+        }
         if (state.step === 1) {
           return `
-            <h2 class="sr-form-title">Store details</h2>
+            <div class="sr-step-intro"><span>STEP 1 OF 4</span><h2 class="sr-form-title">Business and owner</h2><p>Start with the details MallMaze uses to review and verify your store.</p></div>
             ${Object.values(e).length ? `<div class="sr-status-banner is-error">${Object.values(e).map((message) => T.esc(message)).join(" ")}</div>` : ""}
-            <div class="sr-field">
-              <label class="sr-label" for="sr-place-search">Find your business on Google Maps</label>
-              <input id="sr-place-search" class="sr-input" type="search" placeholder="Search business name or address" autocomplete="off" />
-              <div id="sr-place-results" class="sr-prod-list" role="listbox" aria-label="Google Places suggestions"></div>
-              <p class="sr-hint">A Maps listing helps confirm location; it does not prove ownership. Search may be unavailable until Google Places is configured.</p>
-              ${s.google_place_id ? `<p class="sr-hint">Selected: ${T.esc(s.google_place_name || s.google_place_id)} · <button type="button" id="sr-clear-place" class="sr-link-btn">Clear selection</button></p>` : ""}
+            <div class="sr-form-grid">
+              <div class="sr-field"><label class="sr-label" for="sr-name">Store name <span class="sr-required">Required</span></label><input id="sr-name" class="sr-input ${s.name ? "is-filled" : ""} ${e.name ? "is-error" : ""}" type="text" maxlength="100" placeholder="Example: Raj Electronics" value="${T.esc(s.name)}" autocomplete="organization" />${e.name ? `<p class="sr-error-text">${T.esc(e.name)}</p>` : ""}</div>
+              <div class="sr-field"><label class="sr-label" for="sr-category">Store category <span class="sr-required">Required</span></label><input id="sr-category" class="sr-input ${s.category ? "is-filled" : ""} ${e.category ? "is-error" : ""}" type="text" list="sr-category-options" maxlength="80" placeholder="Choose or type a category" value="${T.esc(s.category)}" />${e.category ? `<p class="sr-error-text">${T.esc(e.category)}</p>` : ""}<datalist id="sr-category-options">${["Grocery & Daily Needs","Electronics","Mobile & Accessories","Fashion & Clothing","Footwear","Beauty & Wellness","Home & Furniture","Kitchen & Appliances","Sports & Fitness","Books & Stationery","Toys & Baby","Automotive","Jewellery & Watches","Pharmacy & Health","Other"].map((name) => `<option value="${name}"></option>`).join("")}</datalist></div>
             </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-name">Store name</label>
-              <input id="sr-name" class="sr-input ${s.name ? "is-filled" : ""} ${e.name ? "is-error" : ""}" type="text" placeholder="Stride Athletics" value="${T.esc(s.name)}" />
-              ${e.name ? `<p class="sr-error-text">${T.esc(e.name)}</p>` : ""}
+            <div class="sr-section-heading"><strong>Business identity</strong><span>Used for MallMaze review</span></div>
+            <div class="sr-form-grid">
+              <div class="sr-field"><label class="sr-label" for="sr-legal-name">Legal business name <span class="sr-required">Required</span></label><input id="sr-legal-name" class="sr-input ${e.legal_business_name ? "is-error" : ""}" type="text" maxlength="200" placeholder="Name on business records" value="${T.esc(s.legal_business_name)}" />${e.legal_business_name ? `<p class="sr-error-text">${T.esc(e.legal_business_name)}</p>` : ""}</div>
+              <div class="sr-field"><label class="sr-label" for="sr-business-type">Business type <span class="sr-required">Required</span></label><select id="sr-business-type" class="sr-input ${e.business_type ? "is-error" : ""}">${[["proprietorship","Sole proprietor"],["partnership","Partnership"],["llp","LLP"],["private_limited","Private limited company"],["public_limited","Public limited company"],["trust_society","Trust / society"],["other","Other"]].map(([value,label]) => `<option value="${value}" ${s.business_type === value ? "selected" : ""}>${label}</option>`).join("")}</select>${e.business_type ? `<p class="sr-error-text">${T.esc(e.business_type)}</p>` : ""}</div>
             </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-category">Store type</label>
-              <input id="sr-category" class="sr-input ${s.category ? "is-filled" : ""} ${e.category ? "is-error" : ""}" type="text" placeholder="Sportswear" value="${T.esc(s.category)}" />
-              ${e.category ? `<p class="sr-error-text">${T.esc(e.category)}</p>` : ""}
+            <div class="sr-field sr-gst-card"><label class="sr-label" for="sr-gstin">GSTIN <span class="sr-optional">Optional for MallMaze review</span></label><div class="sr-gst-row"><input id="sr-gstin" class="sr-input ${e.gstin ? "is-error" : ""}" type="text" maxlength="15" autocapitalize="characters" placeholder="Enter 15-character GSTIN if registered" value="${T.esc(s.gstin)}" /><button type="button" id="sr-gst-check" class="sr-btn-ghost">Check GSTIN</button></div><p id="sr-gst-status" class="sr-hint">${T.esc(s.gst_verification_status ? `Verification status: ${s.gst_verification_status}` : "Not registered? Leave this blank for MallMaze review. GST requirements depend on your goods and business; MallMaze review does not determine tax eligibility.")}</p>${e.gstin ? `<p class="sr-error-text">${T.esc(e.gstin)}</p>` : ""}</div>
+            <div class="sr-section-heading"><strong>Owner or authorised representative</strong><span>Verified through your MallMaze account</span></div>
+            <div class="sr-form-grid">
+              <div class="sr-field"><label class="sr-label" for="sr-representative-name">Full name <span class="sr-required">Required</span></label><input id="sr-representative-name" class="sr-input ${e.representative_name ? "is-error" : ""}" type="text" maxlength="100" placeholder="Owner or authorised manager" value="${T.esc(s.representative_name)}" autocomplete="name" />${e.representative_name ? `<p class="sr-error-text">${T.esc(e.representative_name)}</p>` : ""}</div>
+              <div class="sr-field"><label class="sr-label" for="sr-representative-relationship">Relationship to business <span class="sr-required">Required</span></label><select id="sr-representative-relationship" class="sr-input ${e.representative_relationship ? "is-error" : ""}">${[["owner","Owner"],["partner","Partner"],["director","Director"],["authorised_manager","Authorised manager"],["other","Other authorised representative"]].map(([value,label]) => `<option value="${value}" ${s.representative_relationship === value ? "selected" : ""}>${label}</option>`).join("")}</select>${e.representative_relationship ? `<p class="sr-error-text">${T.esc(e.representative_relationship)}</p>` : ""}</div>
             </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-legal-name">Legal business name</label>
-              <input id="sr-legal-name" class="sr-input" type="text" maxlength="200" placeholder="As shown on business records" value="${T.esc(s.legal_business_name)}" />
+            <div class="sr-contact-verification">
+              <div class="sr-contact-heading"><strong>Verify account contact</strong><span>Required to submit a store</span></div>
+              <p class="sr-hint">These details must belong to the MallMaze account you are signed in with. We use OTP to verify access; it does not verify legal ownership.</p>
+              ${["email","phone"].map((channel) => {
+                const value = channel === "email" ? s.representative_email : s.representative_phone;
+                const verified = Boolean(channel === "email" ? state.account?.email_verified && value.toLowerCase() === String(state.account?.email || "").toLowerCase() : state.account?.phone_verified && value.replace(/[\s()-]/g, "") === String(state.account?.phone || "").replace(/[\s()-]/g, ""));
+                const challenge = state.contactChallenges[channel];
+                const normalizedValue = channel === "phone" ? value.replace(/[\s()-]/g, "") : value.trim().toLowerCase();
+                const matchesChallenge = challenge && challenge.value === normalizedValue;
+                const contactInputAttrs = channel === "email" ? `${state.account?.email ? "readonly " : ""}autocomplete="email"` : `inputmode="tel" autocomplete="tel"`;
+                return `<div class="sr-contact-row"><div class="sr-contact-main"><label class="sr-label" for="sr-representative-${channel}">${channel === "email" ? "Account email" : "Account mobile"}</label><input id="sr-representative-${channel}" class="sr-input ${verified ? "is-verified" : ""} ${e[`representative_${channel}`] ? "is-error" : ""}" type="${channel === "email" ? "email" : "tel"}" ${contactInputAttrs} value="${T.esc(value)}" placeholder="${channel === "email" ? "name@example.com" : "+91 90000 12345"}" />${e[`representative_${channel}`] ? `<p class="sr-error-text">${T.esc(e[`representative_${channel}`])}</p>` : ""}</div><div class="sr-contact-action"><span class="sr-verify-badge ${verified ? "is-verified" : ""}">${verified ? "Verified" : "Not verified"}</span><button type="button" class="sr-btn-ghost" data-sr-verify-contact="${channel}" ${verified ? "disabled" : ""}>${verified ? "Done" : (matchesChallenge ? "Verify code" : "Send code")}</button></div>${matchesChallenge && !verified ? `<div class="sr-otp-field"><label for="sr-contact-otp-${channel}">6-digit code</label><input id="sr-contact-otp-${channel}" class="sr-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-sr-contact-otp="${channel}" value="${T.esc(state.contactOtp[channel] || "")}" placeholder="Enter code" /><button type="button" class="sr-link-btn" data-sr-resend-contact="${channel}">Send another code</button></div>` : ""}</div>`;
+              }).join("")}
             </div>
+            <div class="sr-section-heading"><strong>Customer contact</strong><span>Shown on your store profile</span></div>
+            <div class="sr-form-grid"><div class="sr-field"><label class="sr-label" for="sr-business-email">Store email <span class="sr-required">Required</span></label><input id="sr-business-email" class="sr-input ${e.business_email ? "is-error" : ""}" type="email" autocomplete="email" value="${T.esc(s.business_email)}" placeholder="shop@example.com" />${e.business_email ? `<p class="sr-error-text">${T.esc(e.business_email)}</p>` : ""}</div><div class="sr-field"><label class="sr-label" for="sr-business-phone">Store phone <span class="sr-required">Required</span></label><input id="sr-business-phone" class="sr-input ${e.business_phone ? "is-error" : ""}" type="tel" inputmode="tel" autocomplete="tel" value="${T.esc(s.business_phone)}" placeholder="+91 90000 12345" />${e.business_phone ? `<p class="sr-error-text">${T.esc(e.business_phone)}</p>` : ""}</div></div>
             <div class="sr-field">
-              <label class="sr-label" for="sr-business-type">Business type</label>
-              <select id="sr-business-type" class="sr-input">
-                ${[["proprietorship","Proprietorship"],["partnership","Partnership"],["llp","LLP"],["private_limited","Private Limited"],["public_limited","Public Limited"],["trust_society","Trust / Society"],["other","Other"]].map(([value,label]) => `<option value="${value}" ${s.business_type === value ? "selected" : ""}>${label}</option>`).join("")}
-              </select>
-            </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-gstin">GSTIN (optional)</label>
-              <input id="sr-gstin" class="sr-input" type="text" maxlength="15" autocapitalize="characters" placeholder="15-character GSTIN" value="${T.esc(s.gstin)}" />
-              <button type="button" id="sr-gst-check" class="sr-btn-ghost" style="margin-top:8px;">Check GSTIN or queue for manual review</button>
-              <p id="sr-gst-status" class="sr-hint">${T.esc(s.gst_verification_status ? `Verification status: ${s.gst_verification_status}` : "Businesses without GST registration can leave this blank.")}</p>
-            </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-business-email">Business email</label>
-              <input id="sr-business-email" class="sr-input" type="email" value="${T.esc(s.business_email)}" autocomplete="email" />
-            </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-business-phone">Business phone</label>
-              <input id="sr-business-phone" class="sr-input" type="tel" value="${T.esc(s.business_phone)}" autocomplete="tel" />
-            </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-representative-name">Owner / authorised representative</label>
-              <input id="sr-representative-name" class="sr-input" type="text" placeholder="Full name" value="${T.esc(s.representative_name)}" />
-            </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-representative-relationship">Relationship to business</label>
-              <input id="sr-representative-relationship" class="sr-input" type="text" placeholder="Owner, partner, authorised manager" value="${T.esc(s.representative_relationship)}" />
-            </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-representative-email">Representative email (OTP verified)</label>
-              <input id="sr-representative-email" class="sr-input" type="email" value="${T.esc(s.representative_email)}" autocomplete="email" />
-              <button type="button" class="sr-btn-ghost" data-sr-verify-contact="email" style="margin-top:8px;">Verify email by OTP</button>
-            </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-representative-phone">Representative mobile (OTP verified)</label>
-              <input id="sr-representative-phone" class="sr-input" type="tel" value="${T.esc(s.representative_phone)}" autocomplete="tel" />
-              <button type="button" class="sr-btn-ghost" data-sr-verify-contact="phone" style="margin-top:8px;">Verify mobile by OTP</button>
-              <p class="sr-hint">OTP verifies contact access. MallMaze may still request business authorisation evidence during review.</p>
-            </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-business-documents">Supporting documents (optional)</label>
+              <label class="sr-label" for="sr-business-documents">Business proof <span class="sr-optional">Optional</span></label>
               <input id="sr-business-documents" class="sr-input" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" />
-              <p class="sr-hint">GST certificate, licence, Udyam certificate, address proof, or authorisation letter. PDF/JPEG/PNG/WebP, up to 5 MB each, maximum 5 files. Files are encrypted before storage and only administrators can retrieve them. Re-select files after resuming a draft.</p>
+              <p class="sr-hint">GST certificate, shop licence, Udyam certificate, address proof, or authorisation letter. PDF/JPEG/PNG/WebP, up to 2 MB each; up to four files. You can submit without documents if you do not have them ready.</p>
               ${state.pendingDocuments.length ? `<ul class="sr-hint">${state.pendingDocuments.map((file) => `<li>${T.esc(file.name)} · ${Math.ceil(file.size / 1024)} KB</li>`).join("")}</ul>` : ""}
             </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-address">Address</label>
-              <input id="sr-address" class="sr-input ${s.address ? "is-filled" : ""} ${e.address ? "is-error" : ""}" type="text" placeholder="Street, area, city" value="${T.esc(s.address)}" />
-              ${e.address ? `<p class="sr-error-text">${T.esc(e.address)}</p>` : ""}
-            </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-city">City</label>
-              <input id="sr-city" class="sr-input" type="text" value="${T.esc(s.city)}" />
-            </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-state">State</label>
-              <input id="sr-state" class="sr-input" type="text" value="${T.esc(s.state)}" />
-            </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-postal-code">PIN code</label>
-              <input id="sr-postal-code" class="sr-input" type="text" inputmode="numeric" maxlength="6" value="${T.esc(s.postal_code)}" />
-            </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-hours">Opening hours</label>
-              <input id="sr-hours" class="sr-input ${s.hours ? "is-filled" : ""}" type="text" placeholder="10:00 AM to 9:30 PM" value="${T.esc(s.hours)}" />
-              <p class="sr-hint">Leave blank to hide hours on your store page.</p>
-            </div>
-            <button type="button" id="sr-next-btn" class="sr-btn-primary">Save and continue</button>
+            <button type="button" id="sr-next-btn" class="sr-btn-primary">Continue to shop location <span aria-hidden="true">→</span></button>
           `;
         }
 
         if (state.step === 2) {
+          const mapQuery = s.latitude != null && s.longitude != null ? `${s.latitude},${s.longitude}` : (s.address || s.google_place_name || s.name);
           return `
-            <h2 class="sr-form-title">Look and banner</h2>
-            <div class="sr-field">
-              <label class="sr-label">Logo</label>
-              <div class="sr-upload-box ${s.logo_url ? "has-file" : ""}">
-                <span>${s.logo_url ? `${T.esc(state.filenames.logo || "logo.png")} uploaded` : "Upload square logo"}</span>
-                <input id="sr-upload-logo" type="file" accept="image/png,image/jpeg,image/webp" />
-              </div>
-              <p class="sr-hint">Square logo (auto-resized to 512×512).</p>
-            </div>
-            <div class="sr-field">
-              <label class="sr-label">Laptop banner</label>
-              <div class="sr-upload-box ${s.banner_url ? "has-file" : ""}">
-                <span>${s.banner_url ? `${T.esc(state.filenames.banner || "banner.jpg")} uploaded` : "Upload 2400×1000 banner"}</span>
-                <input id="sr-upload-banner" type="file" accept="image/png,image/jpeg,image/webp" />
-              </div>
-            </div>
-            <div class="sr-field">
-              <label class="sr-label">Phone banner (optional)</label>
-              <div class="sr-upload-box ${s.phone_banner_url ? "has-file" : ""}">
-                <span>${s.phone_banner_url ? `${T.esc(state.filenames.phone_banner || "phone-banner.jpg")} uploaded` : "Upload"}</span>
-                <input id="sr-upload-phone-banner" type="file" accept="image/png,image/jpeg,image/webp" />
-              </div>
-              <p class="sr-hint">Optional 1080×1350 portrait banner for phones.</p>
-            </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-headline">Headline</label>
-              <input id="sr-headline" class="sr-input ${s.headline ? "is-filled" : ""} ${e.headline ? "is-error" : ""}" type="text" placeholder="Run the city your way" value="${T.esc(s.headline)}" />
-              ${e.headline ? `<p class="sr-error-text">${T.esc(e.headline)}</p>` : ""}
-            </div>
-            <div class="sr-field">
-              <label class="sr-label">Colour and style</label>
-              <div class="sr-color-row">
-                ${T.BRAND_PRESETS.map((c) => `
-                  <button type="button" class="sr-swatch ${s.brand_color.toLowerCase() === c.hex ? "is-active" : ""}" style="background:${c.hex};" data-sr-color="${c.hex}" title="${c.label}" aria-label="${c.label}"></button>
-                `).join("")}
-                <input id="sr-color-picker" class="sr-color-input" type="color" value="${T.esc(T.safeHex(s.brand_color))}" aria-label="Custom brand colour" />
-              </div>
-              <div class="sr-style-grid">
-                ${T.STYLE_PRESETS.map((st) => `
-                  <button type="button" class="sr-style-btn ${s.style_preset === st.id ? "is-active" : ""}" data-sr-style="${st.id}">${st.label}</button>
-                `).join("")}
-              </div>
-            </div>
-            <button type="button" id="sr-next-btn" class="sr-btn-primary">Save and continue</button>
-            <div class="sr-btn-row">
-              <button type="button" id="sr-back-btn" class="sr-btn-ghost">← Back</button>
-            </div>
+            <div class="sr-step-intro"><span>STEP 2 OF 4</span><h2 class="sr-form-title">Shop location</h2><p>Choose the exact storefront so nearby shoppers can find it and MallMaze can check service distance.</p></div>
+            ${Object.values(e).length ? `<div class="sr-status-banner is-error">${Object.values(e).map((message) => T.esc(message)).join(" ")}</div>` : ""}
+            <div class="sr-field"><label class="sr-label" for="sr-place-search">Find this shop on Google Maps <span class="sr-optional">Recommended</span></label><input id="sr-place-search" class="sr-input" type="search" placeholder="Search shop name or street address" autocomplete="off" /><div id="sr-place-results" class="sr-place-results" role="listbox" aria-label="Google Maps suggestions"></div><p class="sr-hint">Choose the matching place to link its map pin. If it is not listed, enter the address below; Maps selection is optional.</p>${s.google_place_id ? `<div class="sr-map-selected"><span class="sr-map-dot" aria-hidden="true"></span><span><strong>${T.esc(s.google_place_name || s.name)}</strong><small>${T.esc(s.formatted_address || s.address)}</small></span><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}&query_place_id=${encodeURIComponent(s.google_place_id)}" target="_blank" rel="noopener noreferrer">Open map</a><button type="button" id="sr-clear-place" class="sr-link-btn">Change</button></div>` : ""}</div>
+            <div class="sr-field"><label class="sr-label" for="sr-address">Full shop address <span class="sr-required">Required</span></label><input id="sr-address" class="sr-input ${s.address ? "is-filled" : ""} ${e.address ? "is-error" : ""}" type="text" maxlength="300" placeholder="Shop number, building, street and area" value="${T.esc(s.address)}" autocomplete="street-address" />${e.address ? `<p class="sr-error-text">${T.esc(e.address)}</p>` : ""}</div>
+            <div class="sr-form-grid"><div class="sr-field"><label class="sr-label" for="sr-city">City <span class="sr-required">Required</span></label><input id="sr-city" class="sr-input ${e.city ? "is-error" : ""}" type="text" maxlength="100" value="${T.esc(s.city)}" autocomplete="address-level2" />${e.city ? `<p class="sr-error-text">${T.esc(e.city)}</p>` : ""}</div><div class="sr-field"><label class="sr-label" for="sr-state">State <span class="sr-required">Required</span></label><input id="sr-state" class="sr-input ${e.state ? "is-error" : ""}" type="text" maxlength="100" value="${T.esc(s.state)}" autocomplete="address-level1" />${e.state ? `<p class="sr-error-text">${T.esc(e.state)}</p>` : ""}</div></div>
+            <div class="sr-form-grid"><div class="sr-field"><label class="sr-label" for="sr-postal-code">PIN code <span class="sr-required">Required</span></label><input id="sr-postal-code" class="sr-input ${e.postal_code ? "is-error" : ""}" type="text" inputmode="numeric" maxlength="6" pattern="[1-9][0-9]{5}" value="${T.esc(s.postal_code)}" autocomplete="postal-code" placeholder="6 digits" />${e.postal_code ? `<p class="sr-error-text">${T.esc(e.postal_code)}</p>` : ""}</div><div class="sr-field"><label class="sr-label" for="sr-hours">Opening hours <span class="sr-optional">Optional</span></label><input id="sr-hours" class="sr-input ${s.hours ? "is-filled" : ""}" type="text" maxlength="80" placeholder="10:00 AM to 9:30 PM" value="${T.esc(s.hours)}" /><p class="sr-hint">Shown on your store page when entered.</p></div></div>
+            <div class="sr-trust-note"><span aria-hidden="true">⌖</span><p><strong>Why the exact location?</strong> It helps shoppers see nearby stores. MallMaze reviews new business listings before they go public.</p></div>
+            <button type="button" id="sr-next-btn" class="sr-btn-primary">Continue to storefront <span aria-hidden="true">→</span></button><div class="sr-btn-row"><button type="button" id="sr-back-btn" class="sr-btn-ghost">← Back</button></div>
           `;
         }
 
         if (state.step === 3) {
-          const pd = state.productDraft;
           return `
-            <h2 class="sr-form-title">Products</h2>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-prod-name">Product name</label>
-              <input id="sr-prod-name" class="sr-input" type="text" placeholder="Tempo running shoe" value="${T.esc(pd.name)}" />
-            </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-prod-price">Price</label>
-              <input id="sr-prod-price" class="sr-input" type="number" min="1" placeholder="4499" value="${T.esc(pd.price)}" />
-            </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-prod-cat">Category</label>
-              <input id="sr-prod-cat" class="sr-input" type="text" placeholder="Running" value="${T.esc(pd.category)}" />
-            </div>
-            <div class="sr-field">
-              <label class="sr-label">Photo</label>
-              <div class="sr-upload-box ${pd.image_url ? "has-file" : ""}">
-                <span>${pd.image_url ? `${T.esc(state.filenames.product_photo || "photo.jpg")} uploaded` : "Upload product photo"}</span>
-                <input id="sr-upload-product-photo" type="file" accept="image/png,image/jpeg,image/webp" />
-              </div>
-            </div>
-            <div class="sr-field">
-              <label class="sr-label" for="sr-prod-sizes">Sizes (optional, comma-separated)</label>
-              <input id="sr-prod-sizes" class="sr-input" type="text" placeholder="S, M, L, XL or 7, 8, 9, 10" value="${T.esc(pd.sizes)}" />
-            </div>
-            <button type="button" id="sr-add-prod-btn" class="sr-btn-ghost" style="width:100%;height:42px;margin-bottom:10px;">+ Add product</button>
-            <div class="sr-field">
-              <label class="sr-label">Added so far</label>
-              <div class="sr-input" style="display:flex;align-items:center;font-weight:600;">${state.products.length} product${state.products.length === 1 ? "" : "s"}</div>
-              ${state.products.length ? `
-                <div class="sr-prod-list">
-                  ${state.products.map((p, idx) => `
-                    <div class="sr-prod-item">
-                      ${p.image_url ? `<img src="${T.esc(p.image_url)}" alt="" />` : ""}
-                      <div class="sr-prod-meta">
-                        <strong>${T.esc(p.name)}</strong>
-                        <span>${T.esc(T.formatPrice(p.price_inr))}${p.category ? ` · ${T.esc(p.category)}` : ""}</span>
-                      </div>
-                      <button type="button" class="sr-btn-ghost" style="flex:0 0 auto;height:30px;padding:0 10px;font-size:11.5px;" data-sr-rm-prod="${idx}">Remove</button>
-                    </div>
-                  `).join("")}
-                </div>
-              ` : ""}
-            </div>
-            <button type="button" id="sr-next-btn" class="sr-btn-primary">Save and continue</button>
-            <div class="sr-btn-row">
-              <button type="button" id="sr-back-btn" class="sr-btn-ghost">← Back</button>
-            </div>
+            <div class="sr-step-intro"><span>STEP 3 OF 4</span><h2 class="sr-form-title">Your digital storefront</h2><p>Add real shop photos and a simple cover. You can finish the design later from your POS.</p></div>
+            <div class="sr-photo-upload-card"><div><strong>Shop photos <span class="sr-optional">Optional</span></strong><p>Show shoppers the entrance, shelves, products or interior. Add up to four clear photos.</p></div><label class="sr-photo-add" for="sr-upload-shop-photos"><span aria-hidden="true">＋</span> Add photos<input id="sr-upload-shop-photos" type="file" accept="image/jpeg,image/png,image/webp" multiple /></label></div>
+            ${s.store_photos?.length ? `<div class="sr-photo-grid">${s.store_photos.map((url, index) => `<figure><img src="${T.esc(url)}" alt="Shop photo ${index + 1}" loading="lazy" /><button type="button" data-sr-remove-photo="${index}" aria-label="Remove shop photo ${index + 1}">×</button></figure>`).join("")}</div>` : `<div class="sr-photo-empty"><span aria-hidden="true">▧</span><strong>Your shop photos will show here</strong><small>JPG, PNG or WebP · up to 4 photos · 2.5 MB each</small></div>`}
+            <div class="sr-form-grid sr-storefront-assets"><div class="sr-field"><label class="sr-label">Store logo <span class="sr-optional">Optional</span></label><label class="sr-upload-box ${s.logo_url ? "has-file" : ""}" for="sr-upload-logo"><span>${s.logo_url ? `${T.esc(state.filenames.logo || "Logo uploaded")}` : "Choose a square logo"}</span><input id="sr-upload-logo" type="file" accept="image/png,image/jpeg,image/webp" /></label><p class="sr-hint">MallMaze fits it to the storefront logo slot.</p></div><div class="sr-field"><label class="sr-label">Cover photo <span class="sr-optional">Optional</span></label><label class="sr-upload-box ${s.banner_url ? "has-file" : ""}" for="sr-upload-banner"><span>${s.banner_url ? `${T.esc(state.filenames.banner || "Cover photo uploaded")}` : "Choose a wide shop photo"}</span><input id="sr-upload-banner" type="file" accept="image/png,image/jpeg,image/webp" /></label><p class="sr-hint">A photo of your real shop works well. No design skills needed.</p></div></div>
+            <details class="sr-more-design"><summary>More storefront options <span>Phone cover, headline and colours</span></summary><div class="sr-field"><label class="sr-label">Phone cover <span class="sr-optional">Optional</span></label><label class="sr-upload-box ${s.phone_banner_url ? "has-file" : ""}" for="sr-upload-phone-banner"><span>${s.phone_banner_url ? `${T.esc(state.filenames.phone_banner || "Phone cover uploaded")}` : "Choose a portrait photo"}</span><input id="sr-upload-phone-banner" type="file" accept="image/png,image/jpeg,image/webp" /></label></div><div class="sr-field"><label class="sr-label" for="sr-headline">Store headline <span class="sr-optional">Optional</span></label><input id="sr-headline" class="sr-input" type="text" maxlength="120" placeholder="A short line about your store" value="${T.esc(s.headline)}" /></div><div class="sr-field"><label class="sr-label">Choose your store colour</label><div class="sr-color-row">${T.BRAND_PRESETS.map((c) => `<button type="button" class="sr-swatch ${s.brand_color.toLowerCase() === c.hex ? "is-active" : ""}" style="background:${c.hex};" data-sr-color="${c.hex}" title="${c.label}" aria-label="${c.label}"></button>`).join("")}<input id="sr-color-picker" class="sr-color-input" type="color" value="${T.esc(T.safeHex(s.brand_color))}" aria-label="Custom brand colour" /></div></div><div class="sr-style-grid">${T.STYLE_PRESETS.map((st) => `<button type="button" class="sr-style-btn ${s.style_preset === st.id ? "is-active" : ""}" data-sr-style="${st.id}">${st.label}</button>`).join("")}</div></details>
+            <button type="button" id="sr-next-btn" class="sr-btn-primary">Continue to review <span aria-hidden="true">→</span></button><div class="sr-btn-row"><button type="button" id="sr-back-btn" class="sr-btn-ghost">← Back</button></div>
           `;
         }
 
         const slug = T.slugify(s.slug || s.name);
         return `
-          <h2 class="sr-form-title">Publish</h2>
+          <div class="sr-step-intro"><span>STEP 4 OF 4</span><h2 class="sr-form-title">Review and submit</h2><p>Your store goes through MallMaze review before shoppers can place orders.</p></div>
+          <div class="sr-review-card"><div class="sr-review-title"><strong>Store application</strong><span>Check the basics before sending</span></div><dl><div><dt>Store</dt><dd>${T.esc(s.name || "Add store name")}</dd></div><div><dt>Type</dt><dd>${T.esc(s.category || "Add category")}</dd></div><div><dt>Location</dt><dd>${T.esc([s.city, s.state, s.postal_code].filter(Boolean).join(", ") || "Add shop address")}</dd></div><div><dt>Representative</dt><dd>${T.esc(s.representative_name || "Add representative")}</dd></div><div><dt>GSTIN</dt><dd>${T.esc(s.gstin || "Not provided")}</dd></div></dl></div>
+          <div class="sr-inventory-optional"><div><strong>Add a few products now</strong><p>Optional. You can also add and manage stock from the POS later.</p></div><span>${state.products.length} added</span></div>
+          <div class="sr-form-grid sr-product-draft-grid"><div class="sr-field"><label class="sr-label" for="sr-prod-name">Product name</label><input id="sr-prod-name" class="sr-input" type="text" placeholder="Example: Wireless headphones" value="${T.esc(state.productDraft.name)}" /></div><div class="sr-field"><label class="sr-label" for="sr-prod-price">Selling price (₹)</label><input id="sr-prod-price" class="sr-input" type="number" min="1" inputmode="decimal" placeholder="2499" value="${T.esc(state.productDraft.price)}" /></div><div class="sr-field"><label class="sr-label" for="sr-prod-cat">Product category</label><input id="sr-prod-cat" class="sr-input" type="text" placeholder="Electronics" value="${T.esc(state.productDraft.category)}" /></div><div class="sr-field"><label class="sr-label" for="sr-prod-sizes">Size / variant <span class="sr-optional">Optional</span></label><input id="sr-prod-sizes" class="sr-input" type="text" placeholder="Colour or size" value="${T.esc(state.productDraft.sizes)}" /></div></div>
+          <div class="sr-field"><label class="sr-label">Product photo <span class="sr-optional">Optional</span></label><label class="sr-upload-box ${state.productDraft.image_url ? "has-file" : ""}" for="sr-upload-product-photo"><span>${state.productDraft.image_url ? `${T.esc(state.filenames.product_photo || "Photo added")}` : "Choose a product photo"}</span><input id="sr-upload-product-photo" type="file" accept="image/png,image/jpeg,image/webp" /></label></div>
+          <button type="button" id="sr-add-prod-btn" class="sr-btn-ghost sr-add-product">＋ Add product</button>
+          ${state.products.length ? `<div class="sr-prod-list sr-review-products">${state.products.map((p, idx) => `<div class="sr-prod-item">${p.image_url ? `<img src="${T.esc(p.image_url)}" alt="" />` : ""}<div class="sr-prod-meta"><strong>${T.esc(p.name)}</strong><span>${T.esc(T.formatPrice(p.price_inr))}${p.category ? ` · ${T.esc(p.category)}` : ""}</span></div><button type="button" class="sr-remove-product" data-sr-rm-prod="${idx}">Remove</button></div>`).join("")}</div>` : ""}
+          <div class="sr-section-heading"><strong>Store services</strong><span>You can change these later</span></div>
           <label class="sr-toggle-row ${s.offers_delivery ? "is-on" : ""}">
-            <span>Delivery</span>
+            <span><strong>Offer delivery</strong><small>Let nearby shoppers order for delivery when available.</small></span>
             <input id="sr-opt-delivery" type="checkbox" ${s.offers_delivery ? "checked" : ""} />
           </label>
           <label class="sr-toggle-row ${s.offers_scan_go ? "is-on" : ""}">
-            <span>Scan &amp; Go</span>
+            <span><strong>Offer Scan &amp; Go</strong><small>Let shoppers scan products and pay in store.</small></span>
             <input id="sr-opt-scango" type="checkbox" ${s.offers_scan_go ? "checked" : ""} />
           </label>
           <div class="sr-field">
-            <label class="sr-label" for="sr-slug">Page address</label>
-            <input id="sr-slug" class="sr-input is-filled" type="text" value="/store/${T.esc(slug)}" />
-            <p class="sr-hint">Your store page URL on MallMaze.</p>
+            <label class="sr-label" for="sr-slug">Your MallMaze store link</label>
+            <div class="sr-url-input"><span>${T.esc(window.location.host)}/store/</span><input id="sr-slug" class="sr-input is-filled" type="text" value="${T.esc(slug)}" /></div>
+            <p class="sr-hint">This is your shareable MallMaze storefront address. You can edit it later.</p>
           </div>
-          <button type="button" id="sr-publish-btn" class="sr-btn-primary" ${state.busy ? "disabled" : ""}>${state.busy ? "Publishing…" : (state.editingId ? "Save changes" : "Publish store")}</button>
+          <div class="sr-trust-note"><span aria-hidden="true">✓</span><p><strong>No bank details needed here.</strong> Bank and payout information is collected later through the protected POS payout setup, after store review.</p></div>
+          <button type="button" id="sr-publish-btn" class="sr-btn-primary" ${state.busy ? "disabled" : ""}>${state.busy ? "Submitting application…" : (state.editingId ? "Save store changes" : "Submit store for review")}</button>
           <div class="sr-btn-row">
             <button type="button" id="sr-back-btn" class="sr-btn-ghost">← Back</button>
           </div>
@@ -558,9 +480,28 @@
       wireText("#sr-business-email", "business_email");
       wireText("#sr-business-phone", "business_phone");
       wireText("#sr-representative-name", "representative_name");
-      wireText("#sr-representative-email", "representative_email");
-      wireText("#sr-representative-phone", "representative_phone");
-      wireText("#sr-representative-relationship", "representative_relationship");
+        wireText("#sr-representative-relationship", "representative_relationship");
+        container.querySelector("#sr-representative-email")?.addEventListener("input", (event) => {
+          state.store.representative_email = event.target.value.trim().toLowerCase();
+          state.contactChallenges.email = null;
+          state.contactOtp.email = "";
+          saveDraft(state);
+          const verifyButton = container.querySelector('[data-sr-verify-contact="email"]');
+          if (verifyButton) verifyButton.textContent = "Send code";
+          container.querySelector('[data-sr-contact-otp="email"]')?.closest(".sr-otp-field")?.remove();
+        });
+        container.querySelector("#sr-representative-phone")?.addEventListener("input", (event) => {
+          state.store.representative_phone = event.target.value.trim();
+          state.contactChallenges.phone = null;
+          state.contactOtp.phone = "";
+          saveDraft(state);
+          const verifyButton = container.querySelector('[data-sr-verify-contact="phone"]');
+          if (verifyButton) verifyButton.textContent = "Send code";
+          container.querySelector('[data-sr-contact-otp="phone"]')?.closest(".sr-otp-field")?.remove();
+        });
+        container.querySelectorAll("[data-sr-contact-otp]").forEach((input) => input.addEventListener("input", () => {
+          state.contactOtp[input.dataset.srContactOtp] = input.value.replace(/\D/g, "").slice(0, 6);
+        }));
       const businessType = container.querySelector("#sr-business-type");
       businessType?.addEventListener("change", () => { state.store.business_type = businessType.value; saveDraft(state); });
       const gstInput = container.querySelector("#sr-gstin");
@@ -633,14 +574,31 @@
         const channel = button.dataset.srVerifyContact;
         const input = container.querySelector(channel === "email" ? "#sr-representative-email" : "#sr-representative-phone");
         const identifier = String(input?.value || "").trim();
-        if (!identifier) { state.bannerMsg = `Enter the representative ${channel} first.`; state.bannerIsError = true; render(); return; }
+        const normalizedIdentifier = channel === "phone" ? identifier.replace(/[\s()-]/g, "") : identifier.toLowerCase();
+        const validIdentifier = channel === "email" ? /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(identifier) : /^\+[1-9]\d{7,14}$/.test(normalizedIdentifier);
+        if (!validIdentifier) { state.bannerMsg = channel === "email" ? "Enter a valid account email first." : "Enter the full mobile number with country code, such as +91 90000 12345."; state.bannerIsError = true; render(); return; }
         button.disabled = true;
         try {
-          const issued = await window.MM_API.requestOtp({ identifier, purpose: "bind_contact" });
-          const otp = window.prompt(`Enter the verification code sent to ${identifier}:`);
-          if (!otp) return;
-          await window.MM_API.updateProfile({ challenge_id: issued.challenge_id, otp });
-          state.store[channel === "email" ? "representative_email" : "representative_phone"] = identifier;
+          const currentChallenge = state.contactChallenges[channel];
+          if (!currentChallenge || currentChallenge.value !== normalizedIdentifier) {
+            const issued = await window.MM_API.requestOtp({ identifier: normalizedIdentifier, purpose: "bind_contact" });
+            state.contactChallenges[channel] = { challenge_id: issued.challenge_id, value: normalizedIdentifier };
+            state.contactOtp[channel] = "";
+            state.bannerMsg = `A verification code was sent to your ${channel}. Enter it here to verify the account contact.`;
+            state.bannerIsError = false;
+            render();
+            return;
+          }
+          const otp = String(state.contactOtp[channel] || container.querySelector(`[data-sr-contact-otp="${channel}"]`)?.value || "").trim();
+          if (!/^\d{6}$/.test(otp)) { state.bannerMsg = "Enter the 6-digit verification code."; state.bannerIsError = true; render(); return; }
+          const result = await window.MM_API.updateProfile({ challenge_id: currentChallenge.challenge_id, otp });
+          state.account = result?.user || state.account;
+          state.store.representative_email = String(state.account?.email || state.store.representative_email).toLowerCase();
+          state.store.representative_phone = String(state.account?.phone || state.store.representative_phone);
+          state.store.business_email = state.store.business_email || state.store.representative_email;
+          state.store.business_phone = state.store.business_phone || state.store.representative_phone;
+          state.contactChallenges[channel] = null;
+          state.contactOtp[channel] = "";
           state.bannerMsg = `${channel === "email" ? "Email" : "Mobile"} verified on your MallMaze account.`;
           state.bannerIsError = false; saveDraft(state); render();
         } catch (error) {
@@ -648,11 +606,17 @@
           state.bannerIsError = true; render();
         }
       }));
+      container.querySelectorAll("[data-sr-resend-contact]").forEach((button) => button.addEventListener("click", () => {
+        const channel = button.dataset.srResendContact;
+        state.contactChallenges[channel] = null;
+        state.contactOtp[channel] = "";
+        container.querySelector(`[data-sr-verify-contact="${channel}"]`)?.click();
+      }));
       container.querySelector("#sr-business-documents")?.addEventListener("change", (event) => {
         const files = Array.from(event.target.files || []);
         const allowed = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
-        if (files.length > 5 || files.some((file) => file.size > 5 * 1024 * 1024 || !allowed.has(file.type))) {
-          state.bannerMsg = "Choose up to five PDF, JPEG, PNG, or WebP files, each no larger than 5 MB.";
+        if (files.length > 4 || files.some((file) => file.size > 2 * 1024 * 1024 || !allowed.has(file.type))) {
+          state.bannerMsg = "Choose up to four PDF, JPEG, PNG, or WebP files, each no larger than 2 MB.";
           state.bannerIsError = true;
           event.target.value = "";
           render();
@@ -690,6 +654,43 @@
         wireUpload("#sr-upload-logo", "logo_url", "logo", "logo");
         wireUpload("#sr-upload-banner", "banner_url", "banner", "banner");
         wireUpload("#sr-upload-phone-banner", "phone_banner_url", "phone_banner", "phone_banner");
+
+        container.querySelector("#sr-upload-shop-photos")?.addEventListener("change", async (event) => {
+          const files = Array.from(event.target.files || []);
+          const allowed = new Set(["image/jpeg", "image/png", "image/webp"]);
+          const remaining = Math.max(0, 4 - (state.store.store_photos || []).length);
+          if (files.length > remaining || files.some((file) => file.size > 2.5 * 1024 * 1024 || !allowed.has(file.type))) {
+            state.bannerMsg = remaining ? `Choose up to ${remaining} more JPG, PNG, or WebP photos, each no larger than 2.5 MB.` : "You have added the maximum of four shop photos.";
+            state.bannerIsError = true;
+            render();
+            return;
+          }
+          try {
+            for (const file of files) {
+              state.bannerMsg = `Adding shop photo ${state.store.store_photos.length + 1} of ${Math.min(4, (state.store.store_photos.length || 0) + files.length)}…`;
+              state.bannerIsError = false;
+              render();
+              const url = await uploadAsset(file, "store_photos");
+              state.store.store_photos = [...(state.store.store_photos || []), url].slice(0, 4);
+              state.filenames.store_photos = [...(state.filenames.store_photos || []), file.name].slice(0, 4);
+              saveDraft(state);
+            }
+            state.bannerMsg = "Shop photos added to your storefront.";
+            state.bannerIsError = false;
+            render();
+          } catch (error) {
+            state.bannerMsg = error?.message || "Could not add a shop photo. Please try again.";
+            state.bannerIsError = true;
+            render();
+          }
+        });
+        container.querySelectorAll("[data-sr-remove-photo]").forEach((button) => button.addEventListener("click", () => {
+          const index = Number(button.dataset.srRemovePhoto);
+          state.store.store_photos = (state.store.store_photos || []).filter((_, photoIndex) => photoIndex !== index);
+          state.filenames.store_photos = (state.filenames.store_photos || []).filter((_, photoIndex) => photoIndex !== index);
+          saveDraft(state);
+          render();
+        }));
 
         container.querySelectorAll("[data-sr-color]").forEach((btn) => {
           btn.addEventListener("click", () => {
@@ -780,13 +781,10 @@
         });
 
         container.querySelector("#sr-publish-btn")?.addEventListener("click", async () => {
-          if (!validateStep(state, 1)) {
-            state.step = 1;
-            render();
-            return;
-          }
+          const invalidStep = [1, 2].find((step) => !validateStep(state, step));
+          if (invalidStep) { state.step = invalidStep; render(); return; }
           state.busy = true;
-          state.bannerMsg = "Publishing your store…";
+          state.bannerMsg = "Submitting your store application…";
           state.bannerIsError = false;
           render();
           try {
@@ -803,20 +801,24 @@
               ? await window.MM_API.saveAutoshelfStore(payload)
               : await window.MM_API.submitStoreApplication(payload);
             const savedStore = res?.store || payload;
+            const productErrors = [];
             for (const p of state.products) {
-              await window.MM_API.saveAutoshelfProduct({
-                ...p,
-                store_id: savedStore.id,
-                is_active: true
-              });
+              try {
+                await window.MM_API.saveAutoshelfProduct({ ...p, store_id: savedStore.id, is_active: true });
+              } catch (productError) {
+                productErrors.push(productError?.message || p.name);
+              }
             }
             localStorage.removeItem(DRAFT_KEY);
             if (state.editingId) {
               window.location.href = `/store/${encodeURIComponent(savedStore.slug || savedStore.id)}`;
             } else {
               state.busy = false;
-              state.bannerMsg = "Application submitted for business review. After approval, reopen this wizard to finish setup and publish the storefront.";
-              state.bannerIsError = false;
+              state.applicationSubmitted = true;
+              state.submittedStoreId = String(savedStore.id || "");
+              state.postSubmitNote = productErrors.length
+                ? "Your application was sent. Some starter products did not save; add them from your POS. The application will not be duplicated."
+                : "You can keep managing products and stock from the POS. Shopper checkout and payouts stay paused until store approval and bank verification.";
               render();
             }
           } catch (err) {
@@ -836,7 +838,7 @@
             }
             if (/login required|401/i.test(String(err?.message || ""))) {
               saveDraft(state);
-              window.location.href = `/signin.html?role=shop&next=${encodeURIComponent("/autoshelf.html?view=create")}`;
+              window.location.href = `/signin.html?role=shop&next=${encodeURIComponent("/register-store.html")}`;
               return;
             }
             state.bannerMsg = err?.message || "Could not publish store. Make sure you are signed in.";

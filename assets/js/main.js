@@ -9855,6 +9855,7 @@ function initRagCopilot() {
 async function init() {
   const file = location.pathname.split('/').pop() || 'index.html';
   const isAuthPage = file === 'login.html' || file === 'signin.html';
+  const isStoreRegistrationPage = file === 'register-store.html';
   let loginViewMounted = false;
   if (!state.location) {
     state.location = 'Hyderabad';
@@ -9867,11 +9868,11 @@ async function init() {
   const shopperExperience = enableShopperExperience(location.pathname.split('/').pop() || 'index.html');
   renderNavbar();
 
-  if (isAuthPage) {
+  if (isAuthPage || isStoreRegistrationPage) {
     // Sign-in must not wait for the shopper catalog or its Render cold start.
     window.appData = { malls: [], stores: [], products: [], categories: [], flashDeals: [] };
     const hasAuthSession = Boolean(window.MM_API?.token?.() || window.MM_API?.usesHttpOnlyCookie?.());
-    if (!hasAuthSession) {
+    if (isAuthPage && !hasAuthSession) {
       loginViewMounted = true;
       renderLogin();
     }
@@ -9989,7 +9990,12 @@ async function init() {
   else if (file === 'queue.html') renderQueue(window.appData);
   else if (file === 'store-dashboard.html') renderStoreDashboard(window.appData);
   else if (file === 'admin-dashboard.html') renderAdminDashboard(window.appData);
-  else if (file === 'register-store.html') window.MM_Marketplace?.renderRegisterStorePage?.();
+  else if (file === 'register-store.html') {
+    const root = document.getElementById('register-store-root');
+    if (root) root.setAttribute('aria-busy', 'true');
+    await window.MM_STORE_REGISTER?.mount?.(root);
+    if (root) root.setAttribute('aria-busy', 'false');
+  }
   else if (file === 'autoshelf.html') {
     // Legacy Connect OS renderer is kept above for later reuse; autoshelf.html owns the Local Stores page.
   }

@@ -259,6 +259,12 @@
       : (rawAddr || rawCity);
     const hoursLine = store.show_hours !== false && store.hours ? store.hours : "";
     const metaParts = [addressLine, hoursLine, store.phone].filter(Boolean);
+    const directionsTarget = store.latitude != null && store.longitude != null
+      ? `${store.latitude},${store.longitude}`
+      : addressLine;
+    const directionsUrl = directionsTarget
+      ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(directionsTarget)}`
+      : "";
 
     document.title = `${store.name} | MallMaze`;
     const metaTheme = document.querySelector('meta[name="theme-color"]');
@@ -272,6 +278,7 @@
       ${T.renderHeader(store, { preview: false, cartCount: cartCount(), searchQuery: state.searchQuery })}
       ${T.renderBanner(store, { preview: false })}
       ${T.renderFacts(store, { preview: false })}
+      ${T.renderStorePhotos?.(store) || ""}
 
       <main id="shop" class="sb-shop">
         <div class="sb-container">
@@ -291,7 +298,7 @@
               <h2>Visit ${T.esc(store.name)}</h2>
               <p>Scan to open this store on your phone.</p>
               ${metaParts.length ? `<div class="sb-visit-meta">${metaParts.map((m) => `<span>${T.esc(m)}</span>`).join("")}</div>` : ""}
-              ${store.offers_scan_go !== false ? `<div style="margin-top:16px;"><a href="/scan.html?store_id=${encodeURIComponent(store.id)}" class="sb-btn-brand">Open Scan &amp; Go</a></div>` : ""}
+              <div class="sb-visit-actions">${directionsUrl ? `<a href="${T.esc(directionsUrl)}" class="sb-btn-explore" target="_blank" rel="noopener noreferrer">Get directions</a>` : ""}${store.offers_scan_go !== false ? `<a href="/scan.html?store_id=${encodeURIComponent(store.id)}" class="sb-btn-brand">Open Scan &amp; Go</a>` : ""}</div>
             </div>
             <div class="sb-visit-qr-box">
               <canvas id="sb-visit-qr" width="112" height="112" aria-label="QR code for ${T.esc(store.name)}"></canvas>

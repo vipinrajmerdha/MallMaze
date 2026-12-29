@@ -2832,6 +2832,9 @@ function normalizeStorePayload(input) {
     banner_url: String(input.banner_url || input.banner || "assets/media/hero-mall.jpg").trim(),
     phone_banner_url: String(input.phone_banner_url || input.phoneBannerUrl || "").trim(),
     logo_url: String(input.logo_url || input.logoUrl || "").trim(),
+    store_photos: Array.isArray(input.store_photos)
+      ? input.store_photos.slice(0, 4).map((photo) => String(photo || "").trim()).filter(Boolean)
+      : [],
     headline: String(input.headline || "").trim().slice(0, 120),
     cta_text: String(input.cta_text || input.ctaText || "Shop new arrivals").trim().slice(0, 40),
     brand_color: /^#[0-9a-fA-F]{6}$/.test(String(input.brand_color || input.brandColor || "").trim())
@@ -3898,9 +3901,10 @@ const routes = {
       application.business_documents = securedDocuments;
       application.business_documents_metadata = securedDocuments.map(({ id, name, mime, size, uploaded_at }) => ({ id, name, mime, size, uploaded_at }));
       db.stores = upsertById(db.stores, application);
+      syncStorePartnerRole(db, user);
       await writeDb(db);
       await invalidateCatalogCache([application.id]);
-      send(res, 201, { ok: true, store: publicStore(application), message: "Application submitted for MallMaze review. After approval, reopen the wizard to finish setup and publish the storefront." });
+      send(res, 201, { ok: true, store: publicStore(application), message: "Your store application is submitted for MallMaze review. You can open the store workspace to manage products and stock; shopper checkout and payouts remain paused until store approval and bank verification." });
     });
   },
   "POST /api/stores/access-requests": async (req, res) => {
