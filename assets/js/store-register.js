@@ -241,7 +241,7 @@
               <h2 id="sr-submit-success-title">${T.esc(s.name)} is in review</h2>
               <p>MallMaze has received your store details. We’ll review the business and location before the storefront becomes visible to shoppers.</p>
               ${state.postSubmitNote ? `<div class="sr-status-banner">${T.esc(state.postSubmitNote)}</div>` : ""}
-              <div class="sr-success-actions"><a class="sr-btn-primary" href="/store-dashboard.html?store=${encodeURIComponent(state.submittedStoreId)}">Open store workspace <span aria-hidden="true">→</span></a><a class="sr-link-btn" href="/autoshelf.html?view=stores">Browse local stores</a></div>
+              <div class="sr-success-actions"><a class="sr-btn-primary" href="/inventory.html?store=${encodeURIComponent(state.submittedStoreId)}">Products &amp; stock <span aria-hidden="true">→</span></a><a class="sr-link-btn" href="/store-dashboard.html?store=${encodeURIComponent(state.submittedStoreId)}">Open store workspace</a><a class="sr-link-btn" href="/autoshelf.html?view=stores">Browse local stores</a></div>
               <p class="sr-hint">The application stays pending until mobile verification and store approval. Shopper visibility, checkout, and payouts stay paused until approval and bank verification.</p>
             </section>`;
         }
@@ -878,9 +878,13 @@
               state.busy = false;
               state.applicationSubmitted = true;
               state.submittedStoreId = String(savedStore.id || "");
+              const savedProductCount = Math.max(0, state.products.length - productErrors.length);
+              const reviewNote = "The application remains pending until the representative mobile is verified and MallMaze approves the store. Shopper visibility, checkout, and payouts stay paused until approval and bank verification.";
               state.postSubmitNote = productErrors.length
-                ? "The application is saved but remains pending until the representative mobile is verified and MallMaze approves the store. Some starter products did not save; add them from your POS."
-                : "The application remains pending until the representative mobile is verified and MallMaze approves the store. Shopper visibility, checkout, and payouts stay paused until approval and bank verification.";
+                ? `${reviewNote} ${productErrors.length} starter product${productErrors.length === 1 ? " did" : "s did"} not save. Open Products & stock to add or retry them.`
+                : savedProductCount === 0
+                  ? `${reviewNote} No products were added during registration. Open Products & stock to create your first listing.`
+                  : `${reviewNote} ${savedProductCount} starter product${savedProductCount === 1 ? " is" : "s are"} saved in your store workspace.`;
               render();
             }
           } catch (err) {
