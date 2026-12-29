@@ -3,129 +3,128 @@
 
   const menuButton = document.querySelector('.landing-menu-toggle');
   const menu = document.getElementById('landing-nav');
-  menuButton?.addEventListener('click', () => {
-    const isOpen = menuButton.getAttribute('aria-expanded') === 'true';
-    menuButton.setAttribute('aria-expanded', String(!isOpen));
-    menuButton.setAttribute('aria-label', isOpen ? 'Open navigation' : 'Close navigation');
-    menu?.classList.toggle('is-open', !isOpen);
-  });
-  menu?.querySelectorAll('a').forEach((link) => link.addEventListener('click', () => {
-    menu.classList.remove('is-open');
+  const closeMenu = () => {
+    menu?.classList.remove('is-open');
     menuButton?.setAttribute('aria-expanded', 'false');
     menuButton?.setAttribute('aria-label', 'Open navigation');
-  }));
+  };
+  menuButton?.addEventListener('click', () => {
+    const open = menuButton.getAttribute('aria-expanded') === 'true';
+    menuButton.setAttribute('aria-expanded', String(!open));
+    menuButton.setAttribute('aria-label', open ? 'Open navigation' : 'Close navigation');
+    menu?.classList.toggle('is-open', !open);
+  });
+  menu?.querySelectorAll('a').forEach((link) => link.addEventListener('click', closeMenu));
+  document.addEventListener('click', (event) => {
+    if (menuButton && menu && !menuButton.contains(event.target) && !menu.contains(event.target)) closeMenu();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeMenu();
+  });
 
-  const stores = [
-    {
-      name: 'Raj Electronics', category: 'Electronics · Hyderabad', description: 'Browse products shared by this local store.',
-      image: 'assets/media/store-banners/raj-electronics-desktop.webp', avatar: 'R', alt: 'Raj Electronics storefront preview'
-    },
-    {
-      name: 'Trendy Threads', category: 'Fashion · Hyderabad', description: 'Discover styles listed by a neighborhood shop.',
-      image: 'assets/media/store-banners/trendy-threads-desktop.webp', avatar: 'T', alt: 'Trendy Threads storefront preview'
-    },
-    {
-      name: 'Balaji Super Bazaar', category: 'Grocery · Hyderabad', description: 'Explore everyday essentials from a local store.',
-      image: 'assets/media/store-banners/balaji-super-bazaar-desktop.webp', avatar: 'B', alt: 'Balaji Super Bazaar storefront preview'
-    }
+  const ring = document.getElementById('reference-ring');
+  if (!ring) return;
+
+  const cardsData = [
+    { image: 'assets/media/products/samsung-qled-tv.webp', category: 'Electronics', title: 'Find tech nearby', store: 'Raj Electronics', position: 'center' },
+    { image: 'assets/media/store-banners/trendy-threads-desktop.webp', category: 'Fashion', title: 'New local styles', store: 'Trendy Threads', position: 'center' },
+    { image: 'assets/media/store-banners/balaji-super-bazaar-desktop.webp', category: 'Everyday needs', title: 'Shop close to home', store: 'Balaji Super Bazaar', position: 'center' },
+    { image: 'assets/media/store-banners/raj-electronics-desktop.webp', category: 'Local stores', title: 'Browse your options', store: 'MallMaze storefronts', position: 'right center' },
+    { image: 'assets/media/mallmaze-hero-street-night.webp', category: 'Around you', title: 'Discover what is near', store: 'Local shopping, connected', position: 'center' },
+    { image: 'assets/media/store-banners/trendy-threads-desktop.webp', category: 'Clothing', title: 'Explore your style', store: 'Stores around you', position: 'left center' },
+    { image: 'assets/media/products/samsung-qled-tv.webp', category: 'Compare locally', title: 'See nearby choices', store: 'Products from local stores', position: 'right center' },
+    { image: 'assets/media/store-banners/balaji-super-bazaar-desktop.webp', category: 'Grocery', title: 'Everyday, made easier', store: 'Nearby neighborhood shops', position: 'left center' },
+    { image: 'assets/media/mallmaze-hero-street-day.webp', category: 'MallMaze', title: 'Your neighborhood', store: 'One place to explore', position: 'center' },
+    { image: 'assets/media/store-banners/raj-electronics-desktop.webp', category: 'Electronics', title: 'A store page of your own', store: 'Discover local shops', position: 'center' },
+    { image: 'assets/media/store-banners/trendy-threads-desktop.webp', category: 'Reserve & try', title: 'Shop how you prefer', store: 'When a store offers it', position: 'right center' },
+    { image: 'assets/media/store-banners/balaji-super-bazaar-desktop.webp', category: 'Local discovery', title: 'Good finds are closer', store: 'Explore MallMaze', position: 'center' }
   ];
-  const showcase = document.getElementById('showcase-window');
-  const image = document.getElementById('showcase-image');
-  const name = document.getElementById('showcase-name');
-  const category = document.getElementById('showcase-category');
-  const description = document.getElementById('showcase-description');
-  const avatar = document.getElementById('showcase-avatar');
-  const dots = document.getElementById('showcase-dots');
-  let activeStore = 0;
-  let carouselTimer = 0;
-
-  function paintStore(index) {
-    if (!showcase || !image) return;
-    activeStore = (index + stores.length) % stores.length;
-    const store = stores[activeStore];
-    showcase.classList.add('is-changing');
-    const nextImage = new Image();
-    nextImage.onload = () => {
-      image.src = store.image;
-      image.alt = store.alt;
-      name.textContent = store.name;
-      category.textContent = store.category;
-      description.textContent = store.description;
-      avatar.textContent = store.avatar;
-      window.setTimeout(() => showcase.classList.remove('is-changing'), 90);
-    };
-    nextImage.onerror = () => showcase.classList.remove('is-changing');
-    nextImage.src = store.image;
-    dots?.querySelectorAll('.showcase-dot').forEach((dot, dotIndex) => {
-      dot.setAttribute('aria-current', String(dotIndex === activeStore));
-    });
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const cardCount = 30;
+  const cards = [];
+  for (let index = 0; index < cardCount; index += 1) {
+    const data = cardsData[index % cardsData.length];
+    const card = document.createElement('article');
+    card.className = 'reference-card';
+    const image = document.createElement('img');
+    image.src = data.image;
+    image.alt = '';
+    image.decoding = 'async';
+    image.style.objectPosition = data.position;
+    const copy = document.createElement('span');
+    copy.className = 'reference-card-copy';
+    const category = document.createElement('small');
+    category.textContent = data.category;
+    const title = document.createElement('strong');
+    title.textContent = data.title;
+    const store = document.createElement('span');
+    store.textContent = data.store;
+    copy.append(category, title, store);
+    card.append(image, copy);
+    ring.append(card);
+    cards.push(card);
   }
 
-  if (dots) {
-    stores.forEach((store, index) => {
-      const dot = document.createElement('button');
-      dot.type = 'button';
-      dot.className = 'showcase-dot';
-      dot.setAttribute('aria-label', `Show ${store.name}`);
-      dot.setAttribute('aria-current', String(index === 0));
-      dot.addEventListener('click', () => { paintStore(index); restartCarousel(); });
-      dots.append(dot);
-    });
-  }
-  function stopCarousel() { window.clearInterval(carouselTimer); carouselTimer = 0; }
-  function restartCarousel() {
-    stopCarousel();
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) return;
-    carouselTimer = window.setInterval(() => paintStore(activeStore + 1), 5600);
-  }
-  document.querySelector('[data-showcase-prev]')?.addEventListener('click', () => { paintStore(activeStore - 1); restartCarousel(); });
-  document.querySelector('[data-showcase-next]')?.addEventListener('click', () => { paintStore(activeStore + 1); restartCarousel(); });
-  showcase?.addEventListener('mouseenter', stopCarousel);
-  showcase?.addEventListener('mouseleave', restartCarousel);
-  showcase?.addEventListener('focusin', stopCarousel);
-  showcase?.addEventListener('focusout', restartCarousel);
-  document.addEventListener('visibilitychange', () => document.hidden ? stopCarousel() : restartCarousel());
-  restartCarousel();
-
-  const video = document.getElementById('landing-video');
-  const videoSource = video?.querySelector('source[data-src]');
-  const videoToggle = document.querySelector('[data-video-toggle]');
-  const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const shouldLoadVideo = window.matchMedia('(min-width: 761px)').matches && !reducedMotion && !connection?.saveData && !['slow-2g', '2g'].includes(connection?.effectiveType);
-
-  const loadVideo = () => {
-    if (!video || !videoSource) return;
-    if (!videoSource.src) {
-      videoSource.src = videoSource.dataset.src;
-      video.load();
-    }
-  };
-  const showVideoState = (playing) => {
-    if (!videoToggle) return;
-    videoToggle.innerHTML = playing
-      ? '<span aria-hidden="true">Ⅱ</span> Pause video'
-      : '<span aria-hidden="true">▶</span> Play video';
-    videoToggle.setAttribute('aria-pressed', String(!playing));
-  };
-
-  if (video && videoSource && !reducedMotion) {
-    if (shouldLoadVideo) {
-      loadVideo();
-      video.play().then(() => showVideoState(true)).catch(() => showVideoState(false));
-    } else {
-      showVideoState(false);
-    }
-    videoToggle?.addEventListener('click', () => {
-      if (video.paused) {
-        loadVideo();
-        video.play().then(() => showVideoState(true)).catch(() => showVideoState(false));
-      } else {
-        video.pause();
-        showVideoState(false);
+  const config = { step: 360 / cardCount, cutoff: 66, speed: 1.9 };
+  let phase = -2;
+  let frame = 0;
+  let lastTime = 0;
+  let visible = true;
+  let inView = true;
+  const isMobile = () => window.matchMedia('(max-width: 760px)').matches;
+  function placeCards() {
+    const width = window.innerWidth;
+    const radius = isMobile() ? Math.max(145, Math.min(205, width * 0.52)) : Math.min(880, Math.max(520, width * 0.66));
+    cards.forEach((card, index) => {
+      const angle = ((index * config.step + phase) % 360 + 540) % 360 - 180;
+      if (Math.abs(angle) > config.cutoff) {
+        card.style.visibility = 'hidden';
+        return;
       }
+      card.style.visibility = 'visible';
+      const radians = angle * Math.PI / 180;
+      const cosine = Math.cos(radians);
+      card.style.transform = `translate3d(${(radius * Math.sin(radians)).toFixed(2)}px, 0, ${(radius * (1 - cosine)).toFixed(2)}px) rotateY(${-angle.toFixed(3)}deg)`;
+      card.style.filter = `brightness(${(0.84 + 0.42 * (1 / cosine - 1)).toFixed(3)})`;
     });
-  } else {
-    videoToggle?.remove();
   }
+  function tick(time) {
+    frame = 0;
+    if (!lastTime) lastTime = time;
+    const delta = Math.min((time - lastTime) / 1000, .1);
+    lastTime = time;
+    if (!reducedMotion.matches && visible && inView) phase -= config.speed * delta;
+    placeCards();
+    if (!reducedMotion.matches && visible && inView) frame = window.requestAnimationFrame(tick);
+  }
+  function start() {
+    if (frame || reducedMotion.matches || !visible || !inView) return;
+    lastTime = 0;
+    frame = window.requestAnimationFrame(tick);
+  }
+  function stop() {
+    if (frame) window.cancelAnimationFrame(frame);
+    frame = 0;
+    lastTime = 0;
+  }
+  function refreshMotion() {
+    if (reducedMotion.matches || !visible || !inView) stop();
+    placeCards();
+    start();
+  }
+  const observer = 'IntersectionObserver' in window
+    ? new IntersectionObserver((entries) => {
+        inView = entries[0]?.isIntersecting ?? true;
+        refreshMotion();
+      }, { threshold: 0 })
+    : null;
+  observer?.observe(ring);
+  document.addEventListener('visibilitychange', () => {
+    visible = !document.hidden;
+    refreshMotion();
+  });
+  reducedMotion.addEventListener?.('change', refreshMotion);
+  window.addEventListener('resize', placeCards, { passive: true });
+  placeCards();
+  start();
 })();

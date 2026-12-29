@@ -16,7 +16,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/landing-page.css?v=landing-20261229-1">
+  <link rel="stylesheet" href="assets/css/landing-page.css?v=landing-20261229-2">
+  <link rel="stylesheet" href="assets/css/landing-reference-hero.css?v=landing-20261229-1">
 </head>
 <body class="mm-landing">
   <header class="landing-header">
@@ -37,75 +38,53 @@
   </header>
 
   <main>
-    <section class="landing-hero" aria-labelledby="landing-title">
-      <video class="landing-video" id="landing-video" aria-hidden="true" muted loop playsinline preload="none" poster="assets/media/mallmaze-hero-street-day.webp">
-        <source data-src="assets/media/mall-hero-video.mp4" type="video/mp4">
-      </video>
-      <div class="landing-video-shade" aria-hidden="true"></div>
-      <div class="landing-hero-grid">
-        <div class="landing-hero-copy">
-          <p class="landing-eyebrow"><span class="eyebrow-pulse"></span> Local stores. One simple way to shop.</p>
-          <h1 id="landing-title">Your neighborhood,<br><em>ready to shop.</em></h1>
-          <p class="landing-hero-lede">Discover products listed by nearby stores. Compare your options, reserve selected items to try, or choose delivery when a store offers it.</p>
-          <form class="landing-search" action="products.html" method="get" role="search">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"></circle><path d="m20.5 20.5-4-4"></path></svg>
-            <label class="visually-hidden" for="landing-search-input">Search products, brands, or stores</label>
-            <input id="landing-search-input" type="search" name="search" placeholder="What are you looking for?" autocomplete="off">
-            <button type="submit">Search <span aria-hidden="true">→</span></button>
-          </form>
-          <div class="landing-hero-actions">
-            <a class="landing-primary" href="products.html">Explore products <span aria-hidden="true">↗</span></a>
-            <a class="landing-text-link" href="autoshelf.html?view=stores">See local stores <span aria-hidden="true">→</span></a>
-          </div>
-          <div class="landing-proof-row" aria-label="Ways to shop">
-            <span><i aria-hidden="true">✓</i> Compare local options</span>
-            <span><i aria-hidden="true">✓</i> Reserve to try</span>
-            <span><i aria-hidden="true">✓</i> Delivery where available</span>
-          </div>
-        </div>
-
-        <div class="landing-showcase" aria-label="A preview of stores on MallMaze">
-          <div class="showcase-orbit showcase-orbit-one" aria-hidden="true"></div>
-          <div class="showcase-orbit showcase-orbit-two" aria-hidden="true"></div>
-          <article class="showcase-window" id="showcase-window">
-            <div class="showcase-window-top">
-              <div class="showcase-window-dots" aria-hidden="true"><i></i><i></i><i></i></div>
-              <span class="showcase-address"><b aria-hidden="true">●</b> mallmaze.in / local-store</span>
-              <span class="showcase-window-more" aria-hidden="true">···</span>
-            </div>
-            <div class="showcase-store-image-wrap">
-              <img class="showcase-store-image" id="showcase-image" src="assets/media/store-banners/raj-electronics-desktop.webp" alt="Raj Electronics storefront preview" fetchpriority="high">
-              <span class="showcase-live"><i></i> Storefront preview</span>
-            </div>
-            <div class="showcase-store-details">
-              <div class="showcase-store-heading">
-                <div>
-                  <span class="showcase-store-category" id="showcase-category">Electronics · Hyderabad</span>
-                  <h2 id="showcase-name">Raj Electronics</h2>
-                </div>
-                <span class="showcase-store-avatar" id="showcase-avatar" aria-hidden="true">R</span>
-              </div>
-              <p id="showcase-description">Browse products shared by this local store.</p>
-              <div class="showcase-product-row">
-                <img src="assets/media/products/samsung-qled-tv.webp" alt="" loading="lazy">
-                <div><strong>Popular picks</strong><span>See products and store details</span></div>
-                <span class="showcase-arrow" aria-hidden="true">↗</span>
-              </div>
-              <a class="showcase-open" href="autoshelf.html?view=stores">Explore local stores <span aria-hidden="true">→</span></a>
-            </div>
-          </article>
-          <div class="showcase-float showcase-float-stock"><span class="float-icon float-icon-gold">↗</span><span><strong>One store page</strong><small>Products, details, and updates</small></span></div>
-          <div class="showcase-float showcase-float-near"><span class="float-icon float-icon-blue">⌖</span><span><strong>Shop closer</strong><small>Explore stores around you</small></span></div>
-          <div class="showcase-controls" aria-label="Storefront preview controls">
-            <button type="button" class="showcase-arrow-btn" data-showcase-prev aria-label="Previous store">←</button>
-            <div class="showcase-dots" id="showcase-dots" aria-label="Choose a storefront"></div>
-            <button type="button" class="showcase-arrow-btn" data-showcase-next aria-label="Next store">→</button>
-          </div>
-          <button type="button" class="video-toggle" data-video-toggle aria-pressed="false"><span aria-hidden="true">Ⅱ</span> Pause video</button>
-          <p class="showcase-caption"><span>01</span> A digital storefront, connected to local shopping</p>
+    <section class="landing-hero landing-reference-hero" aria-labelledby="landing-title">
+      <div class="reference-hero-stars" aria-hidden="true"></div>
+      <div class="reference-hero-glow" aria-hidden="true"></div>
+      <div class="reference-hero-copy">
+        <p class="reference-hero-badge"><span aria-hidden="true">&#10022;</span> Local stores · one platform</p>
+        <h1 id="landing-title">Local stores.<br><em>Ready to shop.</em></h1>
+        <p class="reference-hero-lede">Find products nearby, compare local options, and choose how you want to shop.</p>
+        <form class="reference-search" action="products.html" method="get" role="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"></circle><path d="m20.5 20.5-4-4"></path></svg>
+          <label class="visually-hidden" for="landing-search-input">Search products, brands, or stores</label>
+          <input id="landing-search-input" type="search" name="search" placeholder="Search products or local stores" autocomplete="off">
+          <button type="submit">Search <span aria-hidden="true">&#8594;</span></button>
+        </form>
+        <div class="reference-hero-actions">
+          <a href="autoshelf.html?view=stores">Browse stores <span aria-hidden="true">&#8599;</span></a>
+          <a href="products.html">Explore products <span aria-hidden="true">&#8594;</span></a>
         </div>
       </div>
-      <a class="landing-scroll-cue" href="#how-it-works" aria-label="Scroll to learn how MallMaze works"><span></span></a>
+
+      <div class="reference-showcase" aria-label="A rotating preview of local MallMaze stores">
+        <div class="reference-ring" id="reference-ring" aria-hidden="true"></div>
+        <article class="reference-browser" aria-label="Example MallMaze storefront for Raj Electronics">
+          <div class="reference-browser-bar">
+            <span class="reference-browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="reference-browser-address"><b aria-hidden="true">&#9679;</b> mallmaze.in / raj-electronics</span>
+            <span class="reference-browser-menu" aria-hidden="true">&#8226;&#8226;&#8226;</span>
+          </div>
+          <div class="reference-store-page">
+            <div class="reference-store-topline"><span>Welcome to Raj Electronics</span><span>Local shopping, made easy</span></div>
+            <div class="reference-store-head">
+              <div><strong>RAJ ELECTRONICS</strong><span>Hyderabad · Electronics</span></div>
+              <a href="autoshelf.html?view=stores">Visit store <span aria-hidden="true">&#8599;</span></a>
+            </div>
+            <div class="reference-store-banner">
+              <img src="assets/media/store-banners/raj-electronics-desktop.webp" alt="Headphones featured by Raj Electronics" fetchpriority="high">
+              <div><span>Discover nearby</span><strong>Tech for<br>everyday life.</strong><a href="products.html">Explore products</a></div>
+            </div>
+            <div class="reference-store-products-head"><strong>Popular in this store</strong><a href="products.html">Browse all <span aria-hidden="true">&#8594;</span></a></div>
+            <div class="reference-store-products">
+              <a class="reference-product-tile reference-product-tv" href="products.html"><img src="assets/media/products/samsung-qled-tv.webp" alt="Samsung QLED television"><span>Samsung QLED TV</span><b>View details</b></a>
+              <a class="reference-product-tile reference-product-audio" href="products.html"><span class="reference-product-symbol" aria-hidden="true">&#9684;</span><span>Audio &amp; headphones</span><b>Explore category</b></a>
+              <a class="reference-product-tile reference-product-home" href="products.html"><span class="reference-product-symbol" aria-hidden="true">&#8962;</span><span>Home electronics</span><b>Explore category</b></a>
+            </div>
+          </div>
+        </article>
+      </div>
+      <a class="reference-scroll-cue" href="#how-it-works" aria-label="Scroll to learn how MallMaze works"><span></span></a>
     </section>
 
     <section class="landing-trust-strip" aria-label="MallMaze shopping options">
@@ -182,6 +161,6 @@
   </footer>
   <script src="assets/js/config.js" defer></script>
   <script src="assets/js/api-client.js?v=auth-secure-20261219-1" defer></script>
-  <script src="assets/js/landing-page.js?v=landing-20261229-1" defer></script>
+  <script src="assets/js/landing-page.js?v=landing-20261229-2" defer></script>
 </body>
 </html>

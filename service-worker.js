@@ -1,4 +1,4 @@
-const CACHE = 'mallmaze-static-v86';
+const CACHE = 'mallmaze-static-v87';
 
 const ASSETS = [
   '/',
@@ -83,9 +83,10 @@ const ASSETS = [
   '/assets/js/account-center.js?v=account-center-20261228-1',
   '/assets/css/reservations-ux.css?v=reservations-ux-20261228-4',
   '/assets/css/readyvisit.css?v=readyvisit-20261229-1',
-  '/assets/css/landing-page.css?v=landing-20261229-1',
+  '/assets/css/landing-page.css?v=landing-20261229-2',
+  '/assets/css/landing-reference-hero.css?v=landing-20261229-1',
   '/assets/css/signin-page.css?v=signin-20261229-1',
-  '/assets/js/landing-page.js?v=landing-20261229-1'
+  '/assets/js/landing-page.js?v=landing-20261229-2'
 ];
 
 self.addEventListener('install', (event) => {
