@@ -646,7 +646,7 @@
             const issued = await window.MM_API.requestOtp({ identifier: normalizedIdentifier, purpose: "bind_contact" });
             state.contactChallenges[channel] = { challenge_id: issued.challenge_id, value: normalizedIdentifier };
             state.contactOtp[channel] = "";
-            state.bannerMsg = `A verification code was sent to your ${channel}. Enter it here to verify the account contact.`;
+            state.bannerMsg = `MallMaze sent a separate contact-verification code to your ${channel}. Use the newest code from this registration page, not a sign-in code.`;
             state.bannerIsError = false;
             render();
             return;

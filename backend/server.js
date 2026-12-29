@@ -4534,7 +4534,12 @@ const routes = {
         created_at: new Date().toISOString()
       };
       db.otp_challenges = [
-        ...liveChallenges.filter((x) => x.channel !== identity.channel || x.value !== identity.value || x.consumed),
+        ...liveChallenges.filter((x) =>
+          x.channel !== identity.channel
+          || x.value !== identity.value
+          || x.consumed
+          || (x.purpose || "signin") !== purpose
+        ),
         challenge
       ];
       await writeDb(db);
