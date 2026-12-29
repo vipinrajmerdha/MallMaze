@@ -2078,14 +2078,14 @@ async function issuePayoutOtp(db, req, user, entityId, purpose, options = {}) {
     error.status = 403;
     throw error;
   }
-  const ipLimit = checkRateLimit(`payout-otp-ip:${clientIp(req)}`, 10, 15 * 60 * 1000);
+  const ipLimit = await checkRateLimit(`payout-otp-ip:${clientIp(req)}`, 10, 15 * 60 * 1000);
   if (!ipLimit.allowed) {
     const error = new Error(`Too many security-code requests. Try again in ${ipLimit.retryAfter}s.`);
     error.status = 429;
     throw error;
   }
   const identityKey = crypto.createHash("sha256").update(`${identity.channel}:${identity.value}`).digest("hex");
-  const identityLimit = checkRateLimit(`payout-otp-identity:${identityKey}`, 5, 15 * 60 * 1000);
+  const identityLimit = await checkRateLimit(`payout-otp-identity:${identityKey}`, 5, 15 * 60 * 1000);
   if (!identityLimit.allowed) {
     const error = new Error(`Too many security codes requested. Try again in ${identityLimit.retryAfter}s.`);
     error.status = 429;
@@ -3648,7 +3648,7 @@ const routes = {
     if (password.length < 12 || password.length > 128) {
       return send(res, 400, { error: "Password must be between 12 and 128 characters." });
     }
-    const ipLimit = checkRateLimit(`register-ip:${clientIp(req)}`, 10, 60 * 60 * 1000);
+    const ipLimit = await checkRateLimit(`register-ip:${clientIp(req)}`, 10, 60 * 60 * 1000);
     if (!ipLimit.allowed) {
       return send(res, 429, { error: `Too many account creation attempts. Please wait ${ipLimit.retryAfter}s and try again.` });
     }
@@ -4432,12 +4432,12 @@ const routes = {
     const identity = normalizeIdentity(body);
     if (!identity) return send(res, 400, { error: "Enter a valid 10-digit mobile number or email address." });
 
-    const ipLimit = checkRateLimit(`otp-req-ip:${clientIp(req)}`, 30, 15 * 60 * 1000);
+    const ipLimit = await checkRateLimit(`otp-req-ip:${clientIp(req)}`, 30, 15 * 60 * 1000);
     if (!ipLimit.allowed) {
       return send(res, 429, { error: `Too many OTP requests. Please wait ${ipLimit.retryAfter}s and try again.` });
     }
     const identityKey = crypto.createHash("sha256").update(`${identity.channel}:${identity.value}`).digest("hex");
-    const identityLimit = checkRateLimit(`otp-req-identity:${identityKey}`, 5, 15 * 60 * 1000);
+    const identityLimit = await checkRateLimit(`otp-req-identity:${identityKey}`, 5, 15 * 60 * 1000);
     if (!identityLimit.allowed) {
       return send(res, 429, { error: `Too many codes requested. Please wait ${identityLimit.retryAfter}s and try again.` });
     }
@@ -4622,12 +4622,12 @@ const routes = {
     if (!password) return send(res, 400, { error: "Enter your password." });
     if (password.length > 128) return send(res, 400, { error: "Password must be 128 characters or fewer." });
 
-    const ipLimit = checkRateLimit(`pw-login-ip:${clientIp(req)}`, 40, 15 * 60 * 1000);
+    const ipLimit = await checkRateLimit(`pw-login-ip:${clientIp(req)}`, 40, 15 * 60 * 1000);
     if (!ipLimit.allowed) {
       return send(res, 429, { error: `Too many login attempts. Please wait ${ipLimit.retryAfter}s and try again.` });
     }
     const identityKey = crypto.createHash("sha256").update(`${identity.channel}:${identity.value}`).digest("hex");
-    const identityLimit = checkRateLimit(`pw-login-identity:${identityKey}`, 12, 15 * 60 * 1000);
+    const identityLimit = await checkRateLimit(`pw-login-identity:${identityKey}`, 12, 15 * 60 * 1000);
     if (!identityLimit.allowed) {
       return send(res, 429, { error: `Too many attempts for this account. Please wait ${identityLimit.retryAfter}s and try again.` });
     }
@@ -4668,7 +4668,7 @@ const routes = {
   },
   "POST /api/auth/google": async (req, res) => {
     if (!env.googleClientId) return send(res, 503, { error: "Google sign-in is not configured yet." });
-    const ipLimit = checkRateLimit(`google-login-ip:${clientIp(req)}`, 30, 15 * 60 * 1000);
+    const ipLimit = await checkRateLimit(`google-login-ip:${clientIp(req)}`, 30, 15 * 60 * 1000);
     if (!ipLimit.allowed) {
       return send(res, 429, { error: `Too many Google sign-in attempts. Please wait ${ipLimit.retryAfter}s.` });
     }
@@ -6920,7 +6920,7 @@ const routes = {
     const storeGate = requireShopAccess(req, db, storeId);
     if (storeGate.error) return send(res, storeGate.status, { error: storeGate.error });
     const userId = String(gate.user.sub || gate.user.id || "");
-    const rate = checkRateLimit(`product-image-ai:${userId}`, 12, 60 * 60 * 1000);
+    const rate = await checkRateLimit(`product-image-ai:${userId}`, 12, 60 * 60 * 1000);
     if (!rate.allowed) {
       res.setHeader("retry-after", String(rate.retryAfter));
       return send(res, 429, { error: "Image processing limit reached. Try again later." });
@@ -7058,7 +7058,7 @@ const routes = {
   // SHIPROCKET LOGISTICS & DELIVERY INTEGRATION
   // =========================================================================
   "GET /api/shiprocket/status": async (req, res) => {
-    const limit = checkRateLimit(`shiprocket-status:${clientIp(req)}`, 12, 5 * 60 * 1000);
+    const limit = await checkRateLimit(`shiprocket-status:${clientIp(req)}`, 12, 5 * 60 * 1000);
     if (!limit.allowed) {
       res.setHeader("retry-after", String(limit.retryAfter));
       return send(res, 429, { ok: false, error: "Shiprocket status was checked too often. Try again in a few minutes." });
@@ -7080,7 +7080,7 @@ const routes = {
   },
 
   "POST /api/shiprocket/serviceability": async (req, res) => {
-    const limit = checkRateLimit(`shiprocket-serviceability:${clientIp(req)}`, 30, 60 * 1000);
+    const limit = await checkRateLimit(`shiprocket-serviceability:${clientIp(req)}`, 30, 60 * 1000);
     if (!limit.allowed) return send(res, 429, { ok: false, error: "Too many courier availability requests. Wait a minute and try again." });
     try {
       const body = await readBody(req);
@@ -7122,7 +7122,7 @@ const routes = {
       if (String(gate.user.role || "").toLowerCase() !== "admin" && !storeOwnedBy(db, storeId, gate.user.id)) {
         return send(res, 403, { error: "Only this store's partner or a MallMaze administrator can book its delivery." });
       }
-      const requestLimit = checkRateLimit(`shiprocket-booking:${orderId}`, 2, 60 * 1000);
+      const requestLimit = await checkRateLimit(`shiprocket-booking:${orderId}`, 2, 60 * 1000);
       if (!requestLimit.allowed) return send(res, 429, { error: "A shipment request is already being processed. Wait a minute and refresh this order." });
 
       const speedTier = String(body.speed_tier || "standard_surface");
@@ -7371,7 +7371,7 @@ const routes = {
       const body = await readBody(req);
       const storeId = String(body.store_id || "").trim();
       if (!storeId) return send(res, 400, { error: "store_id is required" });
-      const limit = checkRateLimit(`shiprocket-pickup:${storeId}`, 3, 60 * 1000);
+      const limit = await checkRateLimit(`shiprocket-pickup:${storeId}`, 3, 60 * 1000);
       if (!limit.allowed) return send(res, 429, { error: "Pickup registration is already processing. Wait a minute and try again." });
 
       const db = await readDb();
@@ -7467,7 +7467,7 @@ const routes = {
         console.warn("Ignored Shiprocket webhook because authentication is not configured.");
         return send(res, 200, { ok: false, received: true, ignored: true });
       }
-      const limit = checkRateLimit(`shiprocket-webhook:${clientIp(req)}`, 120, 60 * 1000);
+      const limit = await checkRateLimit(`shiprocket-webhook:${clientIp(req)}`, 120, 60 * 1000);
       if (!limit.allowed) return send(res, 200, { ok: false, received: true, ignored: true });
       const suppliedSecret = String(req.headers["x-api-key"] || "");
       if (!safeStringEqual(suppliedSecret, env.shiprocketWebhookSecret)) {
