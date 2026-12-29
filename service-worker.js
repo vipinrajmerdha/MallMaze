@@ -1,4 +1,4 @@
-const CACHE = 'mallmaze-static-v87';
+const CACHE = 'mallmaze-static-v88';
 
 const ASSETS = [
   '/',
@@ -39,7 +39,7 @@ const ASSETS = [
   '/assets/js/main.js?v=readyvisit-20261229-1',
   '/assets/js/main.js?v=landing-signin-20261229-3',
   '/assets/js/main.js?v=store-registration-layout-20261229-1',
-  '/assets/js/store-register.js?v=maps-location-20261229-1',
+  '/assets/js/store-register.js?v=phone-optional-20261229-1',
   '/assets/css/store-register.css?v=maps-location-20261229-1',
   '/assets/js/maps-integration.js?v=maps-location-20261229-1',
   '/assets/js/geolocation.js?v=maps-location-20261229-1',

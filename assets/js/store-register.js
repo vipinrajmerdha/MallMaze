@@ -130,11 +130,11 @@
       if (!s.representative_name.trim()) errs.representative_name = "Enter the owner's or authorised representative's name.";
       if (!s.representative_relationship.trim()) errs.representative_relationship = "Describe the representative's relationship to the business.";
       if (!s.business_email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.business_email.trim())) errs.business_email = "Enter a valid customer contact email.";
-      if (!/^\+[1-9]\d{7,14}$/.test(String(s.business_phone || "").replace(/[\s()-]/g, ""))) errs.business_phone = "Enter the business phone with country code, for example +91 90000 12345.";
+      if (String(s.business_phone || "").trim() && !/^\+[1-9]\d{7,14}$/.test(String(s.business_phone || "").replace(/[\s()-]/g, ""))) errs.business_phone = "Enter the business phone with country code, for example +91 90000 12345, or leave it blank until available.";
       if (!s.representative_email.trim() || !state.account?.email_verified || s.representative_email.trim().toLowerCase() !== String(state.account?.email || "").trim().toLowerCase()) errs.representative_email = "Verify the account email used by the store representative.";
       const normalizedAccountPhone = String(state.account?.phone || "").replace(/[\s()-]/g, "");
       const normalizedRepresentativePhone = String(s.representative_phone || "").replace(/[\s()-]/g, "");
-      if (!state.account?.phone_verified || !normalizedAccountPhone || normalizedRepresentativePhone !== normalizedAccountPhone) errs.representative_phone = "Verify the representative mobile number on this MallMaze account.";
+      if (normalizedRepresentativePhone && normalizedRepresentativePhone !== normalizedAccountPhone) errs.representative_phone = "Use the mobile saved on this MallMaze account, or leave it blank until one is available.";
       if (!state.editingId) {
         if (s.gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(s.gstin.toUpperCase())) errs.gstin = "GSTIN must be 15 characters in the expected format.";
       }
@@ -164,7 +164,7 @@
             <span class="sr-access-icon" aria-hidden="true">MM</span>
             <p class="sr-kicker">MallMaze Store Partner</p>
             <h1 id="sr-access-title">Sign in to start your store application</h1>
-            <p>Use your existing MallMaze account or create one. We’ll verify the account email and mobile before accepting a store application.</p>
+            <p>Use your existing MallMaze account or create one. Verify the account email to submit; add and verify a mobile before store approval.</p>
             <a class="sr-btn-primary sr-access-cta" href="/signin.html?role=shop&amp;next=register-store.html">Continue to secure sign in <span aria-hidden="true">→</span></a>
             <a class="sr-access-secondary" href="/autoshelf.html?view=stores">Browse local stores</a>
           </section></div></div>`;
@@ -198,6 +198,10 @@
               offers_scan_go: Boolean(data.store.offers_scan_go),
               show_hours: data.store.show_hours !== false
             };
+            state.store.representative_email = String(state.store.representative_email || account.email || "").trim().toLowerCase();
+            state.store.representative_phone = String(state.store.representative_phone || account.phone || "").trim();
+            state.store.business_email = state.store.business_email || state.store.representative_email;
+            state.store.business_phone = state.store.business_phone || state.store.representative_phone;
             state.products = Array.isArray(data.products) ? data.products.map((p) => ({
               id: p.id,
               name: p.name,
@@ -238,7 +242,7 @@
               <p>MallMaze has received your store details. We’ll review the business and location before the storefront becomes visible to shoppers.</p>
               ${state.postSubmitNote ? `<div class="sr-status-banner">${T.esc(state.postSubmitNote)}</div>` : ""}
               <div class="sr-success-actions"><a class="sr-btn-primary" href="/store-dashboard.html?store=${encodeURIComponent(state.submittedStoreId)}">Open store workspace <span aria-hidden="true">→</span></a><a class="sr-link-btn" href="/autoshelf.html?view=stores">Browse local stores</a></div>
-              <p class="sr-hint">Manage your products and stock in the POS. Online checkout and payouts stay paused until store approval and bank verification.</p>
+              <p class="sr-hint">The application stays pending until mobile verification and store approval. Shopper visibility, checkout, and payouts stay paused until approval and bank verification.</p>
             </section>`;
         }
         if (state.step === 1) {
@@ -261,8 +265,8 @@
               <div class="sr-field"><label class="sr-label" for="sr-representative-relationship">Relationship to business <span class="sr-required">Required</span></label><select id="sr-representative-relationship" class="sr-input ${e.representative_relationship ? "is-error" : ""}">${[["owner","Owner"],["partner","Partner"],["director","Director"],["authorised_manager","Authorised manager"],["other","Other authorised representative"]].map(([value,label]) => `<option value="${value}" ${s.representative_relationship === value ? "selected" : ""}>${label}</option>`).join("")}</select>${e.representative_relationship ? `<p class="sr-error-text">${T.esc(e.representative_relationship)}</p>` : ""}</div>
             </div>
             <div class="sr-contact-verification">
-              <div class="sr-contact-heading"><strong>Verify account contact</strong><span>Required to submit a store</span></div>
-              <p class="sr-hint">These details must belong to the MallMaze account you are signed in with. We use OTP to verify access; it does not verify legal ownership.</p>
+              <div class="sr-contact-heading"><strong>Verify account contact</strong><span>Email required to submit; mobile before approval</span></div>
+              <p class="sr-hint">The representative email must match this MallMaze account and be verified before submission. Mobile verification is optional for submission but required before approval. OTP confirms account access, not legal ownership.</p>
               ${["email","phone"].map((channel) => {
                 const value = channel === "email" ? s.representative_email : s.representative_phone;
                 const verified = Boolean(channel === "email" ? state.account?.email_verified && value.toLowerCase() === String(state.account?.email || "").toLowerCase() : state.account?.phone_verified && value.replace(/[\s()-]/g, "") === String(state.account?.phone || "").replace(/[\s()-]/g, ""));
@@ -270,11 +274,11 @@
                 const normalizedValue = channel === "phone" ? value.replace(/[\s()-]/g, "") : value.trim().toLowerCase();
                 const matchesChallenge = challenge && challenge.value === normalizedValue;
                 const contactInputAttrs = channel === "email" ? `${state.account?.email ? "readonly " : ""}autocomplete="email"` : `inputmode="tel" autocomplete="tel"`;
-                return `<div class="sr-contact-row"><div class="sr-contact-main"><label class="sr-label" for="sr-representative-${channel}">${channel === "email" ? "Account email" : "Account mobile"}</label><input id="sr-representative-${channel}" class="sr-input ${verified ? "is-verified" : ""} ${e[`representative_${channel}`] ? "is-error" : ""}" type="${channel === "email" ? "email" : "tel"}" ${contactInputAttrs} value="${T.esc(value)}" placeholder="${channel === "email" ? "name@example.com" : "+91 90000 12345"}" />${e[`representative_${channel}`] ? `<p class="sr-error-text">${T.esc(e[`representative_${channel}`])}</p>` : ""}</div><div class="sr-contact-action"><span class="sr-verify-badge ${verified ? "is-verified" : ""}">${verified ? "Verified" : "Not verified"}</span><button type="button" class="sr-btn-ghost" data-sr-verify-contact="${channel}" ${verified ? "disabled" : ""}>${verified ? "Done" : (matchesChallenge ? "Verify code" : "Send code")}</button></div>${matchesChallenge && !verified ? `<div class="sr-otp-field"><label for="sr-contact-otp-${channel}">6-digit code</label><input id="sr-contact-otp-${channel}" class="sr-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-sr-contact-otp="${channel}" value="${T.esc(state.contactOtp[channel] || "")}" placeholder="Enter code" /><button type="button" class="sr-link-btn" data-sr-resend-contact="${channel}">Send another code</button></div>` : ""}</div>`;
+                return `<div class="sr-contact-row"><div class="sr-contact-main"><label class="sr-label" for="sr-representative-${channel}">${channel === "email" ? "Account email" : "Account mobile (optional before approval)"}</label><input id="sr-representative-${channel}" class="sr-input ${verified ? "is-verified" : ""} ${e[`representative_${channel}`] ? "is-error" : ""}" type="${channel === "email" ? "email" : "tel"}" ${contactInputAttrs} value="${T.esc(value)}" placeholder="${channel === "email" ? "name@example.com" : "+91 90000 12345"}" />${e[`representative_${channel}`] ? `<p class="sr-error-text">${T.esc(e[`representative_${channel}`])}</p>` : ""}</div><div class="sr-contact-action"><span class="sr-verify-badge ${verified ? "is-verified" : ""}">${verified ? "Verified" : "Not verified"}</span><button type="button" class="sr-btn-ghost" data-sr-verify-contact="${channel}" ${verified || (channel === "phone" && !value.trim()) ? "disabled" : ""}>${verified ? "Done" : (matchesChallenge ? "Verify code" : (channel === "phone" && !value.trim() ? "Add number first" : "Send code"))}</button></div>${matchesChallenge && !verified ? `<div class="sr-otp-field"><label for="sr-contact-otp-${channel}">6-digit code</label><input id="sr-contact-otp-${channel}" class="sr-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-sr-contact-otp="${channel}" value="${T.esc(state.contactOtp[channel] || "")}" placeholder="Enter code" /><button type="button" class="sr-link-btn" data-sr-resend-contact="${channel}">Send another code</button></div>` : ""}</div>`;
               }).join("")}
             </div>
             <div class="sr-section-heading"><strong>Customer contact</strong><span>Shown on your store profile</span></div>
-            <div class="sr-form-grid"><div class="sr-field"><label class="sr-label" for="sr-business-email">Store email <span class="sr-required">Required</span></label><input id="sr-business-email" class="sr-input ${e.business_email ? "is-error" : ""}" type="email" autocomplete="email" value="${T.esc(s.business_email)}" placeholder="shop@example.com" />${e.business_email ? `<p class="sr-error-text">${T.esc(e.business_email)}</p>` : ""}</div><div class="sr-field"><label class="sr-label" for="sr-business-phone">Store phone <span class="sr-required">Required</span></label><input id="sr-business-phone" class="sr-input ${e.business_phone ? "is-error" : ""}" type="tel" inputmode="tel" autocomplete="tel" value="${T.esc(s.business_phone)}" placeholder="+91 90000 12345" />${e.business_phone ? `<p class="sr-error-text">${T.esc(e.business_phone)}</p>` : ""}</div></div>
+            <div class="sr-form-grid"><div class="sr-field"><label class="sr-label" for="sr-business-email">Store email <span class="sr-required">Required</span></label><input id="sr-business-email" class="sr-input ${e.business_email ? "is-error" : ""}" type="email" autocomplete="email" value="${T.esc(s.business_email)}" placeholder="shop@example.com" />${e.business_email ? `<p class="sr-error-text">${T.esc(e.business_email)}</p>` : ""}</div><div class="sr-field"><label class="sr-label" for="sr-business-phone">Store phone <span class="sr-optional">Optional before approval</span></label><input id="sr-business-phone" class="sr-input ${e.business_phone ? "is-error" : ""}" type="tel" inputmode="tel" autocomplete="tel" value="${T.esc(s.business_phone)}" placeholder="Add a phone if available" />${e.business_phone ? `<p class="sr-error-text">${T.esc(e.business_phone)}</p>` : ""}</div></div>
             <div class="sr-field">
               <label class="sr-label" for="sr-business-documents">Business proof <span class="sr-optional">Optional</span></label>
               <input id="sr-business-documents" class="sr-input" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" />
@@ -550,7 +554,10 @@
           state.contactOtp.phone = "";
           saveDraft(state);
           const verifyButton = container.querySelector('[data-sr-verify-contact="phone"]');
-          if (verifyButton) verifyButton.textContent = "Send code";
+          if (verifyButton) {
+            verifyButton.disabled = !event.target.value.trim();
+            verifyButton.textContent = event.target.value.trim() ? "Send code" : "Add number first";
+          }
           container.querySelector('[data-sr-contact-otp="phone"]')?.closest(".sr-otp-field")?.remove();
         });
         container.querySelectorAll("[data-sr-contact-otp]").forEach((input) => input.addEventListener("input", () => {
@@ -849,7 +856,7 @@
               ...state.store,
               slug,
               show_hours: Boolean(String(state.store.hours || "").trim()),
-              is_published: Boolean(state.editingId),
+              is_published: state.editingId ? Boolean(state.store.is_published) : false,
               ...(state.editingId ? {} : { documents: await Promise.all(state.pendingDocuments.map(async (file) => ({ name: file.name, data_url: await readFileAsDataUrl(file) }))) })
             };
             const res = state.editingId
@@ -872,8 +879,8 @@
               state.applicationSubmitted = true;
               state.submittedStoreId = String(savedStore.id || "");
               state.postSubmitNote = productErrors.length
-                ? "Your application was sent. Some starter products did not save; add them from your POS. The application will not be duplicated."
-                : "You can keep managing products and stock from the POS. Shopper checkout and payouts stay paused until store approval and bank verification.";
+                ? "The application is saved but remains pending until the representative mobile is verified and MallMaze approves the store. Some starter products did not save; add them from your POS."
+                : "The application remains pending until the representative mobile is verified and MallMaze approves the store. Shopper visibility, checkout, and payouts stay paused until approval and bank verification.";
               render();
             }
           } catch (err) {

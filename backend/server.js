@@ -3879,11 +3879,14 @@ const routes = {
       const gstin = String(body.gstin || "").trim().toUpperCase();
       const email = String(body.business_email || "").trim().toLowerCase();
       const phone = normalizePhoneValue(body.business_phone || body.phone);
-      if (!user?.email_verified_at || !user?.phone_verified_at) return send(res, 403, { error: "Verify both your account email and mobile number in Account Settings before submitting a business application." });
-      if (representativeEmail !== String(user.email || "").toLowerCase() || representativePhone !== normalizePhoneValue(user.phone)) {
-        return send(res, 403, { error: "The representative email and mobile must match the OTP-verified account contacts." });
+      if (!user?.email_verified_at) return send(res, 403, { error: "Verify the account email in Account & Security before submitting a store application." });
+      if (representativeEmail !== String(user.email || "").toLowerCase()) {
+        return send(res, 403, { error: "The representative email must match the email verified on this MallMaze account." });
       }
-      if (representativeName.length < 2 || !relationship || legalName.length < 2 || displayName.length < 2 || !businessType || !category || address.length < 8 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || !/^\+[1-9]\d{7,14}$/.test(phone)) {
+      if (representativePhone && representativePhone !== normalizePhoneValue(user.phone)) {
+        return send(res, 403, { error: "The representative mobile must match the mobile on this MallMaze account, or be left blank until one is available." });
+      }
+      if (representativeName.length < 2 || !relationship || legalName.length < 2 || displayName.length < 2 || !businessType || !category || address.length < 8 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || (phone && !/^\+[1-9]\d{7,14}$/.test(phone))) {
         return send(res, 400, { error: "Complete the legal business, store, location, and representative details." });
       }
       if (gstin && !isValidGstin(gstin)) return send(res, 400, { error: "Enter a structurally valid GSTIN or leave it blank if the business is not GST registered." });
@@ -3937,7 +3940,8 @@ const routes = {
         formatted_address: String(address || placeCheck?.formatted_address || "").slice(0, 300),
         representative_name: representativeName, representative_email: representativeEmail,
         representative_phone: representativePhone, representative_relationship: relationship,
-        representative_email_verified: true, representative_phone_verified: true,
+        representative_email_verified: true,
+        representative_phone_verified: Boolean(user.phone_verified_at && representativePhone && representativePhone === normalizePhoneValue(user.phone)),
         duplicate_review: duplicates.length > 0, potential_duplicates: duplicates,
         registration_source: "business_verification_wizard", submitted_at: now,
         application_audit: [{ action: "submitted", actor_user_id: user.id, at: now }]
@@ -3948,7 +3952,7 @@ const routes = {
       syncStorePartnerRole(db, user);
       await writeDb(db);
       await invalidateCatalogCache([application.id]);
-      send(res, 201, { ok: true, store: publicStore(application), message: "Your store application is submitted for MallMaze review. You can open the store workspace to manage products and stock; shopper checkout and payouts remain paused until store approval and bank verification." });
+      send(res, 201, { ok: true, store: publicStore(application), message: "Your store application is saved and pending MallMaze review. Verify the representative mobile before store approval; the storefront, shopper checkout, and payouts remain paused until approval and bank verification." });
     });
   },
   "POST /api/stores/access-requests": async (req, res) => {
@@ -4098,6 +4102,23 @@ const routes = {
         if (access.error) return send(res, access.status, { error: access.error });
         store.verification_status = existing.verification_status || "pending";
         store.verified_at = existing.verified_at || null;
+        if (existing.registration_source === "business_verification_wizard" && !existing.verified_at) {
+          const representative = (db.users || []).find((user) => String(user.id) === String(existing.owner_user_id || ""));
+          const representativeEmail = String(store.representative_email || "").toLowerCase();
+          const representativePhone = normalizePhoneValue(store.representative_phone);
+          store.representative_email_verified = Boolean(
+            representative?.email_verified_at
+            && String(representative.email || "").toLowerCase() === representativeEmail
+          );
+          store.representative_phone_verified = Boolean(
+            representative?.phone_verified_at
+            && representativePhone
+            && representativePhone === normalizePhoneValue(representative.phone)
+          );
+          store.is_published = false;
+          store.status = existing.status || "pending";
+          store.application_status = existing.application_status || "pending_review";
+        }
       }
       const hasBankInput = Boolean(body.account_number || body.ifsc_code || body.beneficiary_name || body.bank);
       if (hasBankInput) {
@@ -6625,10 +6646,22 @@ const routes = {
     const store = (db.stores || []).find((s) => String(s.id) === id);
     if (!store) return send(res, 404, { error: "Store not found" });
     const businessApplication = store.registration_source === "business_verification_wizard";
+    const representative = businessApplication
+      ? (db.users || []).find((user) => String(user.id) === String(store.owner_user_id || ""))
+      : null;
+    const representativeEmailVerified = Boolean(
+      representative?.email_verified_at
+      && String(representative.email || "").toLowerCase() === String(store.representative_email || "").toLowerCase()
+    );
+    const representativePhoneVerified = Boolean(
+      representative?.phone_verified_at
+      && normalizePhoneValue(store.representative_phone)
+      && normalizePhoneValue(store.representative_phone) === normalizePhoneValue(representative.phone)
+    );
     if (businessApplication && store.duplicate_review && body.duplicate_review_confirmed !== true) {
       return send(res, 409, { error: "Review the potential duplicate records and explicitly confirm before approval." });
     }
-    if (businessApplication && (store.representative_email_verified !== true || store.representative_phone_verified !== true)) {
+    if (businessApplication && (!representativeEmailVerified || !representativePhoneVerified)) {
       return send(res, 409, { error: "The representative must verify both email and mobile before approval." });
     }
     if (businessApplication && store.gstin && ["cancelled", "suspended"].includes(String(store.gst_verification_status || "").toLowerCase())) {
@@ -6643,6 +6676,10 @@ const routes = {
     store.verification_status = "verified";
     store.status = "active";
     store.application_status = businessApplication ? "approved_pending_publish" : "approved";
+    if (businessApplication) {
+      store.representative_email_verified = true;
+      store.representative_phone_verified = true;
+    }
     store.is_published = !businessApplication;
     store.verified_at = new Date().toISOString();
     store.updated_at = new Date().toISOString();
