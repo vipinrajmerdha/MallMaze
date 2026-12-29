@@ -558,6 +558,14 @@ body.mm-store-registration-page > #mm-mobile-bottom-nav {
 .sr-map-selected strong { color: #163b2b; font-size: 12px; }
 .sr-map-selected small { margin-top: 3px; color: #657b6d; font-size: 10px; }
 .sr-map-selected a { color: #0b1f3a; font-size: 11px; font-weight: 800; white-space: nowrap; }
+.sr-map-picker-card { margin: 14px 0 20px; padding: 14px; border: 1px solid #e1e7ec; border-radius: 13px; background: #fbfcfd; }
+.sr-map-picker-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sr-map-picker-head strong { color: #132640; font-size: 12px; font-weight: 850; }
+.sr-map-picker-head p { margin: 4px 0 0; color: #718093; font-size: 10px; line-height: 1.5; }
+.sr-map-picker-head button { flex: 0 0 auto; }
+.sr-map-pin-label { margin: 11px 0 8px; color: #7b5a13; font-size: 10px; font-weight: 750; line-height: 1.5; }
+.sr-location-map { width: 100%; height: 260px; overflow: hidden; border: 1px solid #dce3ea; border-radius: 10px; background: #f1f5f9; }
+.sr-map-picker-card > .sr-hint { margin-bottom: 0; }
 .sr-map-dot { width: 10px; height: 10px; border-radius: 50%; background: #15945c; box-shadow: 0 0 0 4px #d9efe3; }
 .sr-trust-note { display: flex; gap: 11px; align-items: flex-start; margin: 16px 0 8px; padding: 13px 14px; border: 1px solid #f0dfae; border-radius: 12px; background: #fff9e8; color: #66521e; }
 .sr-trust-note > span { display: grid; flex: 0 0 22px; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: #f4e1a8; color: #6d4d00; font-weight: 900; }
@@ -635,6 +643,10 @@ body.mm-store-registration-page > #mm-mobile-bottom-nav {
   .sr-otp-field { grid-column: auto; }
   .sr-map-selected { grid-template-columns: auto minmax(0, 1fr) auto; }
   .sr-map-selected .sr-link-btn { grid-column: 2 / -1; justify-self: end; }
+  .sr-map-picker-card { padding: 11px; }
+  .sr-map-picker-head { align-items: flex-start; flex-direction: column; }
+  .sr-map-picker-head button { width: 100%; }
+  .sr-location-map { height: 230px; }
   .sr-photo-upload-card { align-items: flex-start; flex-direction: column; }
   .sr-photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sr-review-card dl { grid-template-columns: 1fr; }

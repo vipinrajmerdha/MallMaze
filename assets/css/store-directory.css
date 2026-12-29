@@ -137,6 +137,45 @@ body.sd-view #app {
   border-bottom: 1px solid #edf0f4;
 }
 
+.sd-location-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1px solid #e6e9ee;
+  border-radius: 13px;
+  background: #fbfcfd;
+}
+.sd-location-copy { min-width: 0; color: #64748b; font-size: .76rem; }
+.sd-location-copy strong { display: block; color: #142035; font-size: .84rem; }
+.sd-location-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.sd-location-actions button {
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid #d8e0e9;
+  border-radius: 10px;
+  background: #fff;
+  color: #172033;
+  font-size: .75rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.sd-location-actions button[data-sd-map-toggle] { border-color: #172033; background: #172033; color: #fff; }
+.sd-location-actions button:disabled { opacity: .65; cursor: wait; }
+.sd-map-panel { margin: 0 0 18px; }
+.sd-map-panel[hidden] { display: none; }
+.sd-store-map { width: 100%; height: clamp(300px, 45vw, 480px); overflow: hidden; border: 1px solid #dce3ea; border-radius: 15px; background: #f1f5f9; }
+.mm-map-status { display: grid; min-height: 100%; margin: 0; padding: 20px; place-content: center; color: #526176; font-size: .85rem; font-weight: 650; text-align: center; }
+.mm-map-info { display: grid; min-width: 150px; gap: 5px; color: #172033; }
+.mm-map-info strong { font-size: .84rem; }
+.mm-map-info span { color: #64748b; font-size: .72rem; }
+.mm-map-info button { justify-self: start; border: 0; background: none; color: #94630c; font-size: .74rem; font-weight: 800; cursor: pointer; }
+.sd-store-distance { margin: -7px 0 10px; color: #8a6110; font-size: .72rem; font-weight: 800; }
+.sd-store-distance[hidden] { display: none; }
+
 .sd-category-filter-wrap { min-width: 0; }
 .sd-control-label,
 .sd-sort-label { margin: 0 0 8px; color: #475569; font-size: .76rem; font-weight: 800; }
@@ -226,6 +265,10 @@ body.sd-view #app {
   .sd-search-label { width: 100%; }
   .sd-count { margin: 0; }
   .sd-directory-controls { align-items: stretch; flex-direction: column; gap: 12px; }
+  .sd-location-tools { align-items: stretch; flex-direction: column; }
+  .sd-location-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sd-location-actions button { width: 100%; }
+  .sd-store-map { height: 340px; }
   .sd-category-filters { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 5px; }
   .sd-sort-label { width: 100%; }
   .sd-store-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }

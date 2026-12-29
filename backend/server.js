@@ -134,6 +134,7 @@ const env = {
   allowMockPayments: !IS_PRODUCTION && String(process.env.ALLOW_MOCK_PAYMENTS || "false").toLowerCase() === "true",
   shiprocketWebhookSecret: String(process.env.SHIPROCKET_WEBHOOK_SECRET || "").trim(),
   googlePlacesApiKey: String(process.env.GOOGLE_PLACES_API_KEY || "").trim(),
+  googleMapsBrowserKey: String(process.env.GOOGLE_MAPS_BROWSER_KEY || "").trim(),
   gstVerificationUrl: String(process.env.GST_VERIFICATION_URL || "").trim(),
   gstVerificationToken: String(process.env.GST_VERIFICATION_TOKEN || "").trim(),
   businessDocEncryptionKey: String(process.env.BUSINESS_DOC_ENCRYPTION_KEY || "")
@@ -3516,6 +3517,11 @@ const routes = {
     send(res, 200, { ok: true, table: name, count: rawRows.length, rows });
   },
   "GET /api/version": async (_req, res) => send(res, 200, { ok: true, service: "mallmaze-api", version: "2.1.0", branch: "main", time: new Date().toISOString() }),
+  "GET /api/maps/config": async (_req, res) => send(res, 200, {
+    ok: true,
+    maps_js_api_key: env.googleMapsBrowserKey,
+    maps_configured: Boolean(env.googleMapsBrowserKey)
+  }),
   "GET /api/catalog": async (_req, res, parsed) => {
     const full = await catalogResponse({
       city: parsed.searchParams.get("city") || "",
@@ -3893,6 +3899,15 @@ const routes = {
       const placeId = String(body.google_place_id || "").trim().slice(0, 200);
       const placeCheck = placeId ? (db.business_place_checks || []).find((item) => item.user_id === user.id && item.place_id === placeId) : null;
       if (placeId && !placeCheck) return send(res, 400, { error: "Select your business through the Google Places search before submitting its place ID." });
+      const submittedLatitude = body.latitude == null || body.latitude === "" ? null : Number(body.latitude);
+      const submittedLongitude = body.longitude == null || body.longitude === "" ? null : Number(body.longitude);
+      const hasManualCoordinates = Number.isFinite(submittedLatitude) && Number.isFinite(submittedLongitude)
+        && submittedLatitude >= -90 && submittedLatitude <= 90
+        && submittedLongitude >= -180 && submittedLongitude <= 180;
+      const manualPinSelected = body.manual_location_pin === true && hasManualCoordinates;
+      if ((body.latitude != null || body.longitude != null) && !hasManualCoordinates) {
+        return send(res, 400, { error: "The selected map pin has invalid coordinates. Choose the shop location again." });
+      }
       const gstCheck = (db.business_gst_checks || []).find((item) => item.user_id === user.id && item.gstin === gstin);
       const candidate = { gstin, google_place_id: placeId, legal_business_name: legalName, name: displayName, address, business_phone: phone };
       const duplicates = findStoreDuplicates(db.stores, candidate);
@@ -3908,7 +3923,8 @@ const routes = {
         id: `store-${Date.now()}-${crypto.randomBytes(5).toString("hex")}`,
         name: displayName, category, address, address_line: address, city: String(body.city || "").trim() || "Hyderabad",
         state: String(body.state || "").trim() || "Telangana", postal_code: String(body.postal_code || "").trim(),
-        latitude: placeCheck?.latitude ?? null, longitude: placeCheck?.longitude ?? null, phone, owner_name: representativeName,
+        latitude: manualPinSelected ? submittedLatitude : (placeCheck?.latitude ?? (hasManualCoordinates ? submittedLatitude : null)),
+        longitude: manualPinSelected ? submittedLongitude : (placeCheck?.longitude ?? (hasManualCoordinates ? submittedLongitude : null)), phone, owner_name: representativeName,
         owner_user_id: user.id, owner_email: representativeEmail, owner_phone: representativePhone,
         verification_status: "pending", status: "pending", is_published: false,
         application_status: "pending_review", legal_business_name: legalName, business_type: businessType,

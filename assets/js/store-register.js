@@ -37,6 +37,7 @@
         google_place_name: "",
         latitude: null,
         longitude: null,
+        manual_location_pin: false,
         representative_name: "",
         representative_email: "",
         representative_phone: "",
@@ -291,6 +292,12 @@
             ${Object.values(e).length ? `<div class="sr-status-banner is-error">${Object.values(e).map((message) => T.esc(message)).join(" ")}</div>` : ""}
             <div class="sr-field"><label class="sr-label" for="sr-place-search">Find this shop on Google Maps <span class="sr-optional">Recommended</span></label><input id="sr-place-search" class="sr-input" type="search" placeholder="Search shop name or street address" autocomplete="off" /><div id="sr-place-results" class="sr-place-results" role="listbox" aria-label="Google Maps suggestions"></div><p class="sr-hint">Choose the matching place to link its map pin. If it is not listed, enter the address below; Maps selection is optional.</p>${s.google_place_id ? `<div class="sr-map-selected"><span class="sr-map-dot" aria-hidden="true"></span><span><strong>${T.esc(s.google_place_name || s.name)}</strong><small>${T.esc(s.formatted_address || s.address)}</small></span><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}&query_place_id=${encodeURIComponent(s.google_place_id)}" target="_blank" rel="noopener noreferrer">Open map</a><button type="button" id="sr-clear-place" class="sr-link-btn">Change</button></div>` : ""}</div>
             <div class="sr-field"><label class="sr-label" for="sr-address">Full shop address <span class="sr-required">Required</span></label><input id="sr-address" class="sr-input ${s.address ? "is-filled" : ""} ${e.address ? "is-error" : ""}" type="text" maxlength="300" placeholder="Shop number, building, street and area" value="${T.esc(s.address)}" autocomplete="street-address" />${e.address ? `<p class="sr-error-text">${T.esc(e.address)}</p>` : ""}</div>
+            <section class="sr-map-picker-card" aria-labelledby="sr-map-picker-title">
+              <div class="sr-map-picker-head"><div><strong id="sr-map-picker-title">Confirm the shop pin</strong><p>Choose a Google result above, or tap the map and move the pin to the shop entrance.</p></div><button type="button" id="sr-use-device-location" class="sr-btn-ghost">Use this device</button></div>
+              <p class="sr-map-pin-label" id="sr-pin-label" role="status">${s.latitude != null && s.longitude != null ? `Current pin: ${Number(s.latitude).toFixed(6)}, ${Number(s.longitude).toFixed(6)}${s.manual_location_pin ? " · manually selected" : " · from Google Maps"}` : "Map pin is optional. You can still enter the full address manually."}</p>
+              <div id="sr-location-map" class="sr-location-map" role="application" aria-label="Map to select the exact store entrance"></div>
+              <p class="sr-hint">Your device location is requested only when you press “Use this device”. The pin helps nearby shoppers find this storefront.</p>
+            </section>
             <div class="sr-form-grid"><div class="sr-field"><label class="sr-label" for="sr-city">City <span class="sr-required">Required</span></label><input id="sr-city" class="sr-input ${e.city ? "is-error" : ""}" type="text" maxlength="100" value="${T.esc(s.city)}" autocomplete="address-level2" />${e.city ? `<p class="sr-error-text">${T.esc(e.city)}</p>` : ""}</div><div class="sr-field"><label class="sr-label" for="sr-state">State <span class="sr-required">Required</span></label><input id="sr-state" class="sr-input ${e.state ? "is-error" : ""}" type="text" maxlength="100" value="${T.esc(s.state)}" autocomplete="address-level1" />${e.state ? `<p class="sr-error-text">${T.esc(e.state)}</p>` : ""}</div></div>
             <div class="sr-form-grid"><div class="sr-field"><label class="sr-label" for="sr-postal-code">PIN code <span class="sr-required">Required</span></label><input id="sr-postal-code" class="sr-input ${e.postal_code ? "is-error" : ""}" type="text" inputmode="numeric" maxlength="6" pattern="[1-9][0-9]{5}" value="${T.esc(s.postal_code)}" autocomplete="postal-code" placeholder="6 digits" />${e.postal_code ? `<p class="sr-error-text">${T.esc(e.postal_code)}</p>` : ""}</div><div class="sr-field"><label class="sr-label" for="sr-hours">Opening hours <span class="sr-optional">Optional</span></label><input id="sr-hours" class="sr-input ${s.hours ? "is-filled" : ""}" type="text" maxlength="80" placeholder="10:00 AM to 9:30 PM" value="${T.esc(s.hours)}" /><p class="sr-hint">Shown on your store page when entered.</p></div></div>
             <div class="sr-trust-note"><span aria-hidden="true">⌖</span><p><strong>Why the exact location?</strong> It helps shoppers see nearby stores. MallMaze reviews new business listings before they go public.</p></div>
@@ -384,6 +391,52 @@
 
         updatePreviewOnly();
         bindEvents();
+        initLocationMap();
+      };
+
+      let locationMap = null;
+      const initLocationMap = async () => {
+        const mapElement = container.querySelector("#sr-location-map");
+        if (!mapElement || !window.MM_MAPS?.mountLocationPicker) return;
+        locationMap = await window.MM_MAPS.mountLocationPicker(mapElement, {
+          latitude: state.store.latitude,
+          longitude: state.store.longitude,
+          onPick: ({ latitude, longitude }) => {
+            state.store.latitude = latitude;
+            state.store.longitude = longitude;
+            state.store.manual_location_pin = true;
+            saveDraft(state);
+            const label = container.querySelector("#sr-pin-label");
+            if (label) label.textContent = `Pin selected: ${latitude.toFixed(6)}, ${longitude.toFixed(6)}. You can still edit the written address.`;
+          }
+        });
+        container.querySelector("#sr-use-device-location")?.addEventListener("click", async (event) => {
+          const button = event.currentTarget;
+          if (!window.MM_GEO?.getCurrentPosition) {
+            const label = container.querySelector("#sr-pin-label");
+            if (label) label.textContent = "This browser cannot share its location. You can enter the address above and choose a map result.";
+            return;
+          }
+          button.disabled = true;
+          try {
+            const location = await window.MM_GEO.getCurrentPosition();
+            if (locationMap) {
+              locationMap.setLocation(location.latitude, location.longitude);
+            } else {
+              state.store.latitude = location.latitude;
+              state.store.longitude = location.longitude;
+              state.store.manual_location_pin = true;
+              saveDraft(state);
+            }
+            const label = container.querySelector("#sr-pin-label");
+            if (label) label.textContent = `Device location selected (${location.label}). Move the pin to the shop entrance if needed.`;
+          } catch (error) {
+            const label = container.querySelector("#sr-pin-label");
+            if (label) label.textContent = error?.message || "Could not read device location. You can place the pin manually.";
+          } finally {
+            button.disabled = false;
+          }
+        });
       };
 
       const uploadAsset = async (file, kind) => {
@@ -554,6 +607,7 @@
                 state.store.address = details.formatted_address || state.store.address;
                 state.store.latitude = details.latitude;
                 state.store.longitude = details.longitude;
+                state.store.manual_location_pin = false;
                 state.store.formatted_address = details.formatted_address || "";
                 const components = Array.isArray(details.address_components) ? details.address_components : [];
                 const component = (type) => components.find((part) => (part.types || []).includes(type))?.longText || "";
@@ -569,7 +623,7 @@
           }
         }, 300);
       });
-      container.querySelector("#sr-clear-place")?.addEventListener("click", () => { state.store.google_place_id = ""; state.store.google_place_name = ""; state.store.latitude = null; state.store.longitude = null; saveDraft(state); render(); });
+      container.querySelector("#sr-clear-place")?.addEventListener("click", () => { state.store.google_place_id = ""; state.store.google_place_name = ""; state.store.latitude = null; state.store.longitude = null; state.store.manual_location_pin = false; saveDraft(state); render(); });
 
       container.querySelectorAll("[data-sr-verify-contact]").forEach((button) => button.addEventListener("click", async () => {
         const channel = button.dataset.srVerifyContact;

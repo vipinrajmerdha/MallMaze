@@ -139,6 +139,7 @@
     session: () => request("/auth/session"),
     me: () => request("/auth/me"),
     authConfig: () => request("/auth/config"),
+    mapsConfig: () => request("/maps/config"),
     googleNonce: () => request("/auth/google/nonce", { method: "POST", body: {} }),
     registerAccount: (payload) => request("/auth/register", { method: "POST", body: payload }),
     recommendations: (params) => {

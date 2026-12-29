@@ -11,13 +11,13 @@
     <link rel="stylesheet" href="assets/css/react-styles.css?v=marketplace-20261227-1">
     <link rel="stylesheet" href="assets/css/styles.css">
     <link rel="stylesheet" href="assets/css/product-camera-studio.css?v=product-photo-studio-20261220-2">
-    <link rel="stylesheet" href="assets/css/store-directory.css?v=marketplace-20261209-3">
+    <link rel="stylesheet" href="assets/css/store-directory.css?v=maps-location-20261229-1">
     <link rel="stylesheet" href="assets/css/storefront-branded.css?v=store-gallery-20261229-1">
-    <link rel="stylesheet" href="assets/css/store-register.css?v=merchant-onboarding-20261229-1">
+    <link rel="stylesheet" href="assets/css/store-register.css?v=maps-location-20261229-1">
     <link rel="stylesheet" href="assets/css/tokens.css?v=qc-20261226-1">
     <link rel="stylesheet" href="assets/css/qc-ui.css?v=qc-20261227-17">
     <script src="assets/js/storefront-theme.js?v=store-gallery-20261229-1"></script>
-    <script src="assets/js/store-register.js?v=merchant-onboarding-20261229-2"></script>
+    <script src="assets/js/store-register.js?v=maps-location-20261229-1"></script>
     <script src="assets/js/pos-mobile.js"></script>
 
     <!--
@@ -1167,8 +1167,10 @@
     </footer>
 
     <script src="assets/js/config.js" defer></script>
-    <script src="assets/js/api-client.js?v=business-verification-20261227-1" defer></script>
+    <script src="assets/js/api-client.js?v=maps-location-20261229-1" defer></script>
     <script src="assets/js/runtime-guard.js" defer></script>
+    <script src="assets/js/geolocation.js?v=maps-location-20261229-1" defer></script>
+    <script src="assets/js/maps-integration.js?v=maps-location-20261229-1" defer></script>
     <script src="assets/js/qr.js" defer></script>
     <script src="assets/js/product-camera-studio.js?v=product-photo-studio-20261228-1" defer></script>
     <script src="assets/js/main.js?v=catalog-cards-20261228-1" defer></script>
@@ -2439,23 +2441,32 @@
                     <select id="store-directory-sort">
                       <option value="name">Store name</option>
                       <option value="items">Most products</option>
+                      <option value="nearest">Nearest to me</option>
                     </select>
                   </label>
                 </div>
+                <div class="sd-location-tools">
+                  <div class="sd-location-copy"><strong id="sd-location-title">Find stores near your location</strong><span id="sd-location-status">Use your device location to see approximate store distances. Your location stays in this browser.</span></div>
+                  <div class="sd-location-actions"><button type="button" id="sd-use-location">Use my location</button><button type="button" data-sd-map-toggle aria-expanded="false">Show map</button></div>
+                </div>
+                <div class="sd-map-panel" id="sd-map-panel" hidden><div class="sd-store-map" id="sd-store-map" aria-label="Map of MallMaze local stores"></div></div>
                 <div class="sd-store-grid" id="store-directory-list">
                   ${stores.length ? stores.map((store) => {
                     const category = store.category || "Local shop";
                     const address = store.address || store.city || store.floor || "Nearby";
                     const products = (store.products || []).length || Number(store.productCount || store.product_count || 0);
+                    const latitude = store.latitude ?? store.location?.latitude ?? store.location?.lat ?? "";
+                    const longitude = store.longitude ?? store.location?.longitude ?? store.location?.lng ?? "";
                     const searchText = [store.name, category, address, store.city].filter(Boolean).join(" ").toLowerCase();
                     const verification = String(store.verification_status || store.status || "").toLowerCase();
                     const verified = /verified|approved|active|live/.test(verification);
-                    return `<a class="sd-store-card" data-store-card data-search="${escapeHtml(searchText)}" data-name="${escapeHtml(String(store.name || "").toLowerCase())}" data-category="${escapeHtml(category.toLowerCase())}" data-city="${escapeHtml(String(store.city || ""))}" data-products="${products}" href="/store/${encodeURIComponent(String(store.slug || store.id))}">
+                    return `<a class="sd-store-card" data-store-card data-store-id="${escapeHtml(String(store.id))}" data-latitude="${escapeHtml(String(latitude))}" data-longitude="${escapeHtml(String(longitude))}" data-search="${escapeHtml(searchText)}" data-name="${escapeHtml(String(store.name || "").toLowerCase())}" data-category="${escapeHtml(category.toLowerCase())}" data-city="${escapeHtml(String(store.city || ""))}" data-products="${products}" href="/store/${encodeURIComponent(String(store.slug || store.id))}">
                       <div class="sd-store-image"><img src="${escapeHtml(store.banner || store.image || fallbackBanner)}" onerror="this.onerror=null;this.src='${fallbackBanner}'" alt="${escapeHtml(store.name || "Local store")}" loading="lazy" decoding="async" /><span class="sd-store-status ${verified ? "verified" : "new-listing"}">${verified ? "Verified" : "New listing"}</span></div>
                       <div class="sd-store-body">
                         <span class="sd-store-category">${escapeHtml(category)}</span>
                         <h2>${escapeHtml(store.name || "Local store")}</h2>
                         <p class="sd-store-location"><span aria-hidden="true">⌖</span> ${escapeHtml(address)}</p>
+                        <p class="sd-store-distance" data-store-distance hidden></p>
                         <div class="sd-store-meta"><span>${products} ${products === 1 ? "item" : "items"}</span><span class="sd-open-store">Open storefront <span aria-hidden="true">→</span></span></div>
                       </div>
                     </a>`;
@@ -2476,8 +2487,26 @@
         const sort = document.getElementById("store-directory-sort");
         const city = document.getElementById("store-directory-city");
         const cards = [...document.querySelectorAll("[data-store-card]")];
+        const locationStatus = document.getElementById("sd-location-status");
+        const locationTitle = document.getElementById("sd-location-title");
+        const mapPanel = document.getElementById("sd-map-panel");
+        const mapElement = document.getElementById("sd-store-map");
+        const mapToggle = document.querySelector("[data-sd-map-toggle]");
+        const storeById = new Map(stores.map((store) => [String(store.id), store]));
+        let mapController = null;
+        let userLocation = window.MM_GEO?.getSavedLocation?.() || null;
         let selectedCategory = "all";
         let selectedCity = "all";
+        const updateDistances = () => cards.forEach((card) => {
+          const store = storeById.get(card.dataset.storeId);
+          const distance = window.MM_GEO?.calculateStoreDistance?.(store);
+          const distanceNode = card.querySelector("[data-store-distance]");
+          card.dataset.distanceKm = Number.isFinite(distance) ? String(distance) : "";
+          if (!distanceNode) return;
+          distanceNode.hidden = !Number.isFinite(distance);
+          const label = Number.isFinite(distance) ? window.MM_GEO.getStoreDistanceLabel(store) : "";
+          distanceNode.textContent = !label ? "" : (label.startsWith("Within") ? label : `About ${label}`);
+        });
         const updateDirectory = () => {
           const query = search.value.trim().toLowerCase();
           let visible = 0;
@@ -2492,11 +2521,65 @@
           if (count) count.textContent = `${visible} ${visible === 1 ? "store" : "stores"}`;
           if (empty) empty.hidden = stores.length === 0 || visible > 0;
           const sortMode = sort?.value || "name";
-          cards.sort((a, b) => sortMode === "items"
-            ? Number(b.dataset.products || 0) - Number(a.dataset.products || 0) || a.dataset.name.localeCompare(b.dataset.name)
-            : a.dataset.name.localeCompare(b.dataset.name));
+          cards.sort((a, b) => {
+            if (sortMode === "items") return Number(b.dataset.products || 0) - Number(a.dataset.products || 0) || a.dataset.name.localeCompare(b.dataset.name);
+            if (sortMode === "nearest") {
+              const aDistance = a.dataset.distanceKm === "" ? Number.POSITIVE_INFINITY : Number(a.dataset.distanceKm);
+              const bDistance = b.dataset.distanceKm === "" ? Number.POSITIVE_INFINITY : Number(b.dataset.distanceKm);
+              return aDistance - bDistance || a.dataset.name.localeCompare(b.dataset.name);
+            }
+            return a.dataset.name.localeCompare(b.dataset.name);
+          });
           cards.forEach((card) => document.getElementById("store-directory-list")?.appendChild(card));
+          const visibleStores = cards.filter((card) => !card.hidden).map((card) => storeById.get(card.dataset.storeId)).filter(Boolean);
+          mapController?.setStores(visibleStores);
+          if (mapController && userLocation?.latitude != null && userLocation?.longitude != null) mapController.setLocation(userLocation);
         };
+        updateDistances();
+        if (userLocation?.latitude != null && userLocation?.longitude != null) {
+          if (locationTitle) locationTitle.textContent = `Stores near ${userLocation.label || userLocation.city || "your location"}`;
+          if (locationStatus) locationStatus.textContent = "Distances are approximate straight-line distances. Use directions for the driving route.";
+          if (sort) sort.value = "nearest";
+        }
+        updateDirectory();
+        document.getElementById("sd-use-location")?.addEventListener("click", async (event) => {
+          const button = event.currentTarget;
+          if (!window.MM_GEO?.getCurrentPosition) {
+            if (locationStatus) locationStatus.textContent = "Location is unavailable in this browser. You can still browse stores by name, category and city.";
+            return;
+          }
+          button.disabled = true;
+          try {
+            userLocation = await window.MM_GEO.getCurrentPosition();
+            if (locationTitle) locationTitle.textContent = `Stores near ${userLocation.label || userLocation.city || "you"}`;
+            if (locationStatus) locationStatus.textContent = "Distances are approximate straight-line distances. Use directions for the driving route.";
+            if (sort) sort.value = "nearest";
+            updateDistances();
+            updateDirectory();
+          } catch (error) {
+            if (locationStatus) locationStatus.textContent = error?.message || "Could not access your location. Please allow location access and try again.";
+          } finally {
+            button.disabled = false;
+          }
+        });
+        mapToggle?.addEventListener("click", async () => {
+          const willOpen = mapPanel?.hidden;
+          if (!mapPanel || !mapElement) return;
+          mapPanel.hidden = !willOpen;
+          mapToggle.setAttribute("aria-expanded", String(Boolean(willOpen)));
+          mapToggle.textContent = willOpen ? "Hide map" : "Show map";
+          if (!willOpen) return;
+          const visibleStores = cards.filter((card) => !card.hidden).map((card) => storeById.get(card.dataset.storeId)).filter(Boolean);
+          if (!mapController) {
+            mapController = await window.MM_MAPS?.mountNearbyStores?.(mapElement, visibleStores, {
+              location: userLocation,
+              onStoreSelect: (store) => { window.location.href = `/store/${encodeURIComponent(String(store.slug || store.id))}`; }
+            });
+          } else {
+            mapController.setStores(visibleStores);
+            if (userLocation) mapController.setLocation(userLocation);
+          }
+        });
         search?.addEventListener("input", updateDirectory);
         sort?.addEventListener("change", updateDirectory);
         city?.addEventListener("change", () => { selectedCity = city.value || "all"; updateDirectory(); });
