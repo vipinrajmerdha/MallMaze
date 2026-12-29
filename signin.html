@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101a35">
+  <meta name="description" content="Sign in or create your MallMaze account with your username and password or Google.">
+  <link rel="canonical" href="/signin.html">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
+  <title>Sign in to MallMaze</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css">
+  <link rel="stylesheet" href="assets/css/react-styles.css?v=marketplace-20261227-1">
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel="stylesheet" href="assets/css/commerce-premium.css?v=account-menu-20261228-1">
+  <link rel="stylesheet" href="assets/css/account-center.css?v=account-center-20261228-2">
+  <link rel="stylesheet" href="assets/css/responsive.css?v=mallmaze-responsive-20261226-2">
+  <link rel="stylesheet" href="assets/css/signin-page.css?v=signin-20261229-1">
+</head>
+<body class="mm-signin-standalone">
+  <header class="signin-header">
+    <a class="signin-brand" href="/" aria-label="MallMaze landing page"><span class="signin-brand-mark">M</span><span>MallMaze</span></a>
+    <a class="signin-back-link" href="shop.html"><span aria-hidden="true">←</span> Back to shopping</a>
+  </header>
+  <main class="signin-main">
+    <div class="signin-intro">
+      <span class="signin-eyebrow">Your MallMaze account</span>
+      <h1>Welcome back.<br><span>Pick up where you left off.</span></h1>
+      <p>Sign in to manage your orders, saved items, reservations, or store workspace.</p>
+    </div>
+    <div id="login-container" class="signin-form-mount" aria-live="polite">
+      <p class="signin-loading" role="status"><span aria-hidden="true"></span>Preparing secure sign-in…</p>
+    </div>
+    <p class="signin-help">Need help signing in? <a href="support.html">Visit MallMaze support</a></p>
+  </main>
+  <footer class="signin-footer"><span>© 2026 MallMaze</span><a href="/">About MallMaze</a><a href="support.html">Support</a></footer>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/api-client.js?v=auth-secure-20261219-1"></script>
+  <script src="assets/js/runtime-guard.js"></script>
+  <script src="assets/js/main.js?v=landing-signin-20261229-2"></script>
+</body>
+</html>

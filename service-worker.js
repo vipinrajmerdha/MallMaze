@@ -1,8 +1,10 @@
-const CACHE = 'mallmaze-static-v82';
+const CACHE = 'mallmaze-static-v84';
 
 const ASSETS = [
   '/',
   '/index.html',
+  '/shop.html',
+  '/signin.html',
   '/manifest.webmanifest',
   '/assets/media/mallmaze-app-icon-180.png',
   '/assets/media/mallmaze-app-icon-192.png',
@@ -35,6 +37,7 @@ const ASSETS = [
   '/assets/js/main.js?v=account-ux-20261228-2',
   '/assets/js/main.js?v=catalog-cards-20261228-2',
   '/assets/js/main.js?v=readyvisit-20261229-1',
+  '/assets/js/main.js?v=landing-signin-20261229-2',
   '/assets/js/store-visit-requests.js?v=readyvisit-20261229-1',
   '/assets/js/product-reviews.js?v=reviews-20261228-1',
   '/assets/css/product-reviews.css?v=reviews-20261228-1',
@@ -73,7 +76,10 @@ const ASSETS = [
   '/assets/css/account-center.css?v=account-center-20261228-2',
   '/assets/js/account-center.js?v=account-center-20261228-1',
   '/assets/css/reservations-ux.css?v=reservations-ux-20261228-4',
-  '/assets/css/readyvisit.css?v=readyvisit-20261229-1'
+  '/assets/css/readyvisit.css?v=readyvisit-20261229-1',
+  '/assets/css/landing-page.css?v=landing-20261229-1',
+  '/assets/css/signin-page.css?v=signin-20261229-1',
+  '/assets/js/landing-page.js?v=landing-20261229-1'
 ];
 
 self.addEventListener('install', (event) => {

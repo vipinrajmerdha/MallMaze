@@ -7,7 +7,7 @@
     ['wishlist.html', 'Wishlist', file === 'wishlist.html'],
     ['reservations.html', 'Reservations', file === 'reservations.html'],
     ['notifications.html', 'Updates', file === 'notifications.html'],
-    ['login.html', 'Account & Security', file === 'login.html']
+    ['signin.html', 'Account & Security', file === 'signin.html' || file === 'login.html']
   ];
   const nav = document.createElement('nav');
   nav.className = 'mm-account-nav';
@@ -26,7 +26,7 @@
       : document.querySelector('main');
     if (!main || main.querySelector('.mm-account-nav')) return;
     document.body.classList.add('mm-account-page');
-    if (file === 'login.html') {
+    if (file === 'signin.html' || file === 'login.html') {
       document.body.classList.add('mm-account-login-page');
       main.classList.add('mm-account-center-main');
       main.insertBefore(nav, main.firstChild);

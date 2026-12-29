@@ -592,7 +592,7 @@ function icon(name) {
 function isShopperExperiencePage(file) {
   const customerOrderView = new URLSearchParams(location.search).get('view') === 'customer';
   const shopperPages = new Set([
-    'index.html', 'products.html', 'product.html', 'malls.html', 'mall.html', 'deals.html',
+    'index.html', 'shop.html', 'products.html', 'product.html', 'malls.html', 'mall.html', 'deals.html',
     'compare.html', 'cart.html', 'checkout-success.html', 'login.html', 'wishlist.html',
     'scan.html', 'scan-receipt.html', 'verify-receipt.html', 'reservations.html', 'support.html',
     'notifications.html', 'store.html'
@@ -639,7 +639,7 @@ function updateCartDock() {
     document.body.appendChild(dock);
   }
   const file = location.pathname.split('/').pop() || 'index.html';
-  const listingPage = ['index.html', 'products.html', 'store.html', 'deals.html'].includes(file);
+  const listingPage = ['index.html', 'shop.html', 'products.html', 'store.html', 'deals.html'].includes(file);
   const quantity = cartQuantity();
   dock.hidden = !listingPage || quantity === 0;
   document.body.classList.toggle('has-cart-dock', !dock.hidden);
@@ -790,6 +790,7 @@ function renderNavbar() {
   const nav = document.querySelector('nav');
   if (!nav) return;
   const file = location.pathname.split('/').pop() || 'index.html';
+  const isHomePage = file === 'index.html' || file === 'shop.html';
   const isStoreDirectory = file === 'autoshelf.html' && new URLSearchParams(location.search).get('view') === 'stores';
   const isShopperPage = isShopperExperiencePage(file);
   const normalizeNavCity = (value) => {
@@ -829,7 +830,7 @@ function renderNavbar() {
       <!-- ROW 1: Brand Logo, Location, Badged Actions -->
       <div class="sm-top-row">
         <div class="flex items-center gap-2 sm:gap-3 shrink-0">
-          <a href="index.html" class="sm-brand-link" aria-label="MallMaze Home">
+          <a href="shop.html" class="sm-brand-link" aria-label="MallMaze shopping home">
             <div class="sm-brand-icon">M</div>
             <div class="flex flex-col">
               <span class="sm-brand-title">MallMaze</span>
@@ -889,12 +890,12 @@ function renderNavbar() {
                 ${(state.user.role === 'shop' || state.user.role === 'shop_owner' || state.user.role === 'merchant' || state.user.role === 'admin') ? `<a href="store-dashboard.html" class="sm-account-link" role="menuitem"><span>Store Dashboard</span><span>&rarr;</span></a>` : ''}
                 ${(state.user.role === 'shop' || state.user.role === 'shop_owner' || state.user.role === 'merchant' || state.user.role === 'admin') ? `<a href="dashboard.html" class="sm-account-link" role="menuitem"><span>Merchant POS</span><span>&rarr;</span></a>` : ''}
                 ${state.user.role === 'admin' ? `<a href="admin-dashboard.html" class="sm-account-link" role="menuitem"><span>Admin Console</span><span>&rarr;</span></a>` : ''}
-                <a href="login.html" class="sm-account-link" role="menuitem"><span>Account &amp; Security</span><span>&rarr;</span></a>
+                <a href="signin.html" class="sm-account-link" role="menuitem"><span>Account &amp; Security</span><span>&rarr;</span></a>
                 <button type="button" id="sm-account-signout" class="sm-account-link sm-account-signout" role="menuitem"><span>Sign Out</span></button>
               </div>
             </div>
           ` : `
-            <a href="${file === 'login.html' ? 'login.html' : `login.html?next=${encodeURIComponent(`${file}${location.search || ''}`)}`}" class="sm-auth-btn-pill" aria-label="Sign in" title="Sign In">
+            <a href="${['login.html', 'signin.html'].includes(file) ? 'signin.html' : `signin.html?next=${encodeURIComponent(`${file}${location.search || ''}`)}`}" class="sm-auth-btn-pill" aria-label="Sign in" title="Sign In">
               <span class="sm-account-btn-icon" aria-hidden="true">${icon('account')}</span>
               <span class="sm-account-btn-label">Sign In</span>
             </a>
@@ -904,7 +905,7 @@ function renderNavbar() {
 
 
 
-        ${file === 'index.html' ? '' : `<div class="qc-nav-search-row">
+        ${isHomePage ? '' : `<div class="qc-nav-search-row">
           <form id="sm-nav-search-form" class="sm-nav-search" role="search" action="products.html" method="get">
             <label class="visually-hidden" for="sm-nav-search-input">Search products, brands, or stores</label>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"></circle><path d="m20 20-4.2-4.2"></path></svg>
@@ -919,7 +920,7 @@ function renderNavbar() {
 
       <!-- ROW 3: Secondary Desktop Navigation Strip -->
       <div class="sm-subnav-desktop">
-        ${navItem('index.html', 'Home', file === 'index.html')}
+        ${navItem('shop.html', 'Home', isHomePage)}
         ${navItem('products.html', 'Shop', file === 'products.html' || file === 'product.html')}
         ${navItem('deals.html', 'Deals', file === 'deals.html')}
         ${navItem('autoshelf.html?view=stores', 'Local Stores', isStoreDirectory || file === 'store.html')}
@@ -931,8 +932,8 @@ function renderNavbar() {
     </div>
   `;
 
-  // On Home page (index.html), place the category icon strip inside "Shop by category" instead of on top of the hero video
-  if (file === 'index.html' && !el('qc-catbar-inner')) {
+  // On the shopping home, place the category icon strip inside "Shop by category".
+  if (isHomePage && !el('qc-catbar-inner')) {
     const categoriesSlot = el('categories-list');
     if (categoriesSlot && categoriesSlot.parentNode) {
       const qcCatsHome = [
@@ -1007,7 +1008,7 @@ function renderNavbar() {
     document.body.appendChild(bottomNav);
   }
   bottomNav.innerHTML = `
-    <a href="index.html" class="mm-bottom-nav-item ${file === 'index.html' ? 'active' : ''}">
+    <a href="shop.html" class="mm-bottom-nav-item ${isHomePage ? 'active' : ''}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
       <span>Home</span>
     </a>
@@ -1023,7 +1024,7 @@ function renderNavbar() {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9 4.5 4h15L21 9"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></svg>
       <span>Stores</span>
     </a>
-    <a href="${state.user ? 'orders.html?view=customer' : 'login.html'}" class="mm-bottom-nav-item ${file === 'orders.html' || file === 'order.html' || file === 'reservations.html' || file === 'login.html' ? 'active' : ''}">
+    <a href="${state.user ? 'orders.html?view=customer' : 'signin.html'}" class="mm-bottom-nav-item ${file === 'orders.html' || file === 'order.html' || file === 'reservations.html' || file === 'login.html' || file === 'signin.html' ? 'active' : ''}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
       <span>Account</span>
     </a>
@@ -1098,7 +1099,7 @@ function renderNavbar() {
     persist();
     closeAcctPanel();
     renderNavbar();
-    if ((location.pathname.split('/').pop() || '') === 'login.html') renderLogin();
+    if (['login.html', 'signin.html'].includes(location.pathname.split('/').pop() || '')) renderLogin();
     toast('Signed out successfully', { type: 'ok', title: 'Signed Out' });
   });
 
@@ -1210,7 +1211,7 @@ function renderNavbar() {
           if (key) url.searchParams.set('category', key);
           else url.searchParams.delete('category');
           history.replaceState(null, '', url.toString());
-        } else if (file === 'index.html' || file === '') {
+        } else if (file === 'index.html' || file === 'shop.html' || file === '') {
           const url = new URL(location.href);
           if (key) url.searchParams.set('category', key);
           else url.searchParams.delete('category');
@@ -1918,7 +1919,7 @@ function loadScriptOnce(src, globalName) {
 function requireApiLogin() {
   if (!state.user || !window.MM_API?.token?.()) {
     const nextFile = `${location.pathname.split('/').pop() || 'index.html'}${location.search || ''}`;
-    window.location.href = `login.html?next=${encodeURIComponent(nextFile)}`;
+    window.location.href = `signin.html?next=${encodeURIComponent(nextFile)}`;
     return false;
   }
   return true;
@@ -3588,7 +3589,7 @@ function renderCheckoutSuccess() {
   if (!container) return;
   const o = state.orders[0];
   container.innerHTML = `
-    <div class="mm-checkout-success text-center"><div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 text-2xl font-black" aria-hidden="true">✓</div><h1 class="text-3xl font-bold mb-2">Order Confirmed</h1><p class="text-muted-foreground mb-6">Thank you for shopping in ${state.location || 'All India'}.</p>${o ? `<div class="bg-muted rounded-lg p-6 mb-6 mx-auto text-left"><p><span class="font-semibold">Order ID:</span> ${o.id}</p><p><span class="font-semibold">Tracking ID:</span> ${o.trackingId}</p><p><span class="font-semibold">Total:</span> ${money(o.total)}</p></div>` : ''}<div class="mm-checkout-actions flex gap-3 justify-center"><a href="orders.html?view=customer" class="inline-flex px-6 py-2 bg-primary text-white rounded-lg">View Orders</a><a href="index.html" class="inline-flex px-6 py-2 border rounded-lg">Back Home</a></div></div>
+    <div class="mm-checkout-success text-center"><div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 text-2xl font-black" aria-hidden="true">✓</div><h1 class="text-3xl font-bold mb-2">Order Confirmed</h1><p class="text-muted-foreground mb-6">Thank you for shopping in ${state.location || 'All India'}.</p>${o ? `<div class="bg-muted rounded-lg p-6 mb-6 mx-auto text-left"><p><span class="font-semibold">Order ID:</span> ${o.id}</p><p><span class="font-semibold">Tracking ID:</span> ${o.trackingId}</p><p><span class="font-semibold">Total:</span> ${money(o.total)}</p></div>` : ''}<div class="mm-checkout-actions flex gap-3 justify-center"><a href="orders.html?view=customer" class="inline-flex px-6 py-2 bg-primary text-white rounded-lg">View Orders</a><a href="shop.html" class="inline-flex px-6 py-2 border rounded-lg">Back to shopping</a></div></div>
   `;
 }
 
@@ -3654,7 +3655,7 @@ function parseAuthIdentifier(raw) {
 function safeRedirectTarget(rawNext, userRole, requestedRole) {
   const r = String(userRole || '').toLowerCase();
   const isShop = ['shop', 'shop_owner', 'merchant'].includes(r);
-  const fallback = r === 'admin' ? 'admin-dashboard.html' : isShop ? 'dashboard.html' : String(requestedRole || '').toLowerCase() === 'shop' ? 'register-store.html' : 'index.html';
+  const fallback = r === 'admin' ? 'admin-dashboard.html' : isShop ? 'dashboard.html' : String(requestedRole || '').toLowerCase() === 'shop' ? 'register-store.html' : 'shop.html';
   let candidate = String(rawNext || '').trim();
   if (!candidate) return fallback;
   try { candidate = decodeURIComponent(candidate); } catch { return fallback; }
@@ -3731,7 +3732,7 @@ function renderLogin() {
           <p class="text-sm text-slate-600 mt-2 mb-5">No store registration or bank details are needed for an administrator account.</p>
           <div class="space-y-3 text-left">
             <button type="button" id="mm-switch-portal-account" class="mm-auth-btn-primary">Sign out and sign in to ${targetLabel}</button>
-            <a href="index.html" class="mm-auth-btn-secondary text-center inline-flex items-center justify-center">Return to shopping</a>
+            <a href="shop.html" class="mm-auth-btn-secondary text-center inline-flex items-center justify-center">Return to shopping</a>
           </div>
         </div>
       </section>
@@ -3843,7 +3844,7 @@ function renderLogin() {
                 ${isAdmin ? `<a href="admin-dashboard.html" class="mm-auth-btn-secondary text-center inline-flex items-center justify-center">Admin Console</a>` : `<a href="dashboard.html" class="mm-auth-btn-secondary text-center inline-flex items-center justify-center">Merchant POS</a>`}
               </div>
             ` : isShopSetup ? `
-              <a href="index.html" class="mm-auth-btn-secondary text-center inline-flex items-center justify-center">Continue Shopping</a>
+              <a href="shop.html" class="mm-auth-btn-secondary text-center inline-flex items-center justify-center">Continue Shopping</a>
             ` : `
               <a href="register-store.html" class="mm-auth-btn-secondary text-center inline-flex items-center justify-center">Sell on MallMaze &middot; Register Store</a>
             `}
@@ -5702,7 +5703,7 @@ function renderOrdersLocal() {
     const o = state.orders[i];
     const pct = Number(el(`refund-range-${i}`)?.value || 0);
     if (!window.MM_API?.token?.()) {
-      window.location.href = `login.html?next=${encodeURIComponent(`support.html?order_id=${o?.id || ''}&type=refund`)}`;
+      window.location.href = `signin.html?next=${encodeURIComponent(`support.html?order_id=${o?.id || ''}&type=refund`)}`;
       return;
     }
     try {
@@ -8440,8 +8441,8 @@ async function renderAdminDashboardLegacyRemote() {
         <h1 class="text-2xl font-bold">Admin access required</h1>
         <p class="text-sm text-muted-foreground mt-2">Your account is <b>${role || 'unknown'}</b>. Ask an admin to set your role in <code>user_roles</code> to <code>admin</code>.</p>
         <div class="mt-4 flex flex-wrap gap-2">
-          <a href="index.html" class="rounded-lg border px-4 py-2 font-semibold hover:bg-muted">Home</a>
-          <a href="login.html" class="rounded-lg bg-primary px-4 py-2 text-white font-semibold">Login</a>
+          <a href="shop.html" class="rounded-lg border px-4 py-2 font-semibold hover:bg-muted">Home</a>
+          <a href="signin.html" class="rounded-lg bg-primary px-4 py-2 text-white font-semibold">Sign in</a>
         </div>
       </div>
     `;
@@ -8685,8 +8686,8 @@ async function renderStoreDashboardLegacyRemote() {
         <h1 class="text-2xl font-bold">Store access required</h1>
         <p class="text-sm text-muted-foreground mt-2">Your account is <b>${role || 'unknown'}</b>. Ask an admin to set your role in <code>user_roles</code> to <code>store_manager</code> (or <code>admin</code>).</p>
         <div class="mt-4 flex flex-wrap gap-2">
-          <a href="index.html" class="rounded-lg border px-4 py-2 font-semibold hover:bg-muted">Home</a>
-          <a href="login.html" class="rounded-lg bg-primary px-4 py-2 text-white font-semibold">Login</a>
+          <a href="shop.html" class="rounded-lg border px-4 py-2 font-semibold hover:bg-muted">Home</a>
+          <a href="signin.html" class="rounded-lg bg-primary px-4 py-2 text-white font-semibold">Sign in</a>
         </div>
       </div>
     `;
@@ -8759,7 +8760,7 @@ async function renderScanReceiptPage() {
 
   if (!window.MM_API?.token?.()) {
     const next = `scan-receipt.html${location.search || ''}`;
-    container.innerHTML = `<div class="rounded-2xl border border-border bg-card p-5"><p class="font-semibold">Please sign in</p><p class="text-sm text-muted-foreground mt-1">Login is required to view your receipt.</p><a href="login.html?next=${encodeURIComponent(next)}" class="mt-3 inline-flex rounded-lg bg-primary px-4 py-2 text-white font-semibold">Login</a></div>`;
+    container.innerHTML = `<div class="rounded-2xl border border-border bg-card p-5"><p class="font-semibold">Please sign in</p><p class="text-sm text-muted-foreground mt-1">Sign in is required to view your receipt.</p><a href="signin.html?next=${encodeURIComponent(next)}" class="mt-3 inline-flex rounded-lg bg-primary px-4 py-2 text-white font-semibold">Sign in</a></div>`;
     return;
   }
 
@@ -8842,7 +8843,7 @@ async function renderVerifyReceiptPage() {
     return;
   }
   if (!window.MM_API?.token?.()) {
-    result.innerHTML = `<div class="rounded-xl border border-border bg-muted p-4 text-sm">Please login as staff/admin to verify receipts.</div><a class="inline-flex mt-3 rounded-lg bg-primary px-4 py-2 text-white font-semibold" href="login.html?next=${encodeURIComponent(`verify-receipt.html${location.search || ''}`)}">Login</a>`;
+    result.innerHTML = `<div class="rounded-xl border border-border bg-muted p-4 text-sm">Please sign in as staff/admin to verify receipts.</div><a class="inline-flex mt-3 rounded-lg bg-primary px-4 py-2 text-white font-semibold" href="signin.html?next=${encodeURIComponent(`verify-receipt.html${location.search || ''}`)}">Sign in</a>`;
     return;
   }
 
@@ -9082,7 +9083,7 @@ async function renderOrderDetailPage() {
 
   container.innerHTML = loadingState({ title: 'Loading order…' });
   const user = await supaSessionUser();
-  if (!user) return (window.location.href = 'login.html');
+  if (!user) return (window.location.href = 'signin.html');
 
   const [{ data: order }, { data: items }, { data: events }] = await Promise.all([
     client.from('orders').select('id, created_at, status, subtotal_inr, tax_inr, total_inr, deliveries(id,tracking_id,status,eta_minutes,updated_at)').eq('id', orderId).maybeSingle(),
@@ -9188,7 +9189,7 @@ async function renderSupportCenter() {
   if (!container) return;
   if (!window.MM_API?.token?.()) {
     const nextFile = `support.html${location.search || ''}`;
-    return (window.location.href = `login.html?next=${encodeURIComponent(nextFile)}`);
+    return (window.location.href = `signin.html?next=${encodeURIComponent(nextFile)}`);
   }
 
   container.innerHTML = loadingState({ title: 'Loading your tickets…' });
@@ -9391,7 +9392,7 @@ async function renderNotificationsPage() {
   if (!container) return;
   if (!window.MM_API?.token?.()) {
     const nextFile = `notifications.html${location.search || ''}`;
-    return (window.location.href = `login.html?next=${encodeURIComponent(nextFile)}`);
+    return (window.location.href = `signin.html?next=${encodeURIComponent(nextFile)}`);
   }
 
   container.innerHTML = loadingState({ title: 'Loading updates…' });
@@ -9852,6 +9853,9 @@ function initRagCopilot() {
 }
 
 async function init() {
+  const file = location.pathname.split('/').pop() || 'index.html';
+  const isAuthPage = file === 'login.html' || file === 'signin.html';
+  let loginViewMounted = false;
   if (!state.location) {
     state.location = 'Hyderabad';
     write(STORAGE_KEYS.location, state.location);
@@ -9863,9 +9867,18 @@ async function init() {
   const shopperExperience = enableShopperExperience(location.pathname.split('/').pop() || 'index.html');
   renderNavbar();
 
-
-  window.appData = await loadAppData();
-  hydrateCartStoreDetails(window.appData);
+  if (isAuthPage) {
+    // Sign-in must not wait for the shopper catalog or its Render cold start.
+    window.appData = { malls: [], stores: [], products: [], categories: [], flashDeals: [] };
+    const hasAuthSession = Boolean(window.MM_API?.token?.() || window.MM_API?.usesHttpOnlyCookie?.());
+    if (!hasAuthSession) {
+      loginViewMounted = true;
+      renderLogin();
+    }
+  } else {
+    window.appData = await loadAppData();
+    hydrateCartStoreDetails(window.appData);
+  }
   if (shopperExperience) initShopperSearch(window.appData);
 
   // PWA: register service worker for offline caching
@@ -9877,8 +9890,6 @@ async function init() {
   initPwaUx();
 
   // Verify active JWT session with backend BEFORE rendering auth-sensitive pages
-  const file = location.pathname.split('/').pop() || 'index.html';
-  let loginViewMounted = false;
   const clearExpiredClientSession = () => {
     const hadSessionState = Boolean(state.user || window.MM_API?.token?.());
     window.MM_API?.setToken?.('');
@@ -9886,7 +9897,7 @@ async function init() {
     state.user = null;
     persist();
     renderNavbar();
-    if (file === 'login.html' && loginViewMounted && hadSessionState) renderLogin();
+    if (['login.html', 'signin.html'].includes(file) && loginViewMounted && hadSessionState) renderLogin();
   };
   window.addEventListener('mm:auth-expired', clearExpiredClientSession);
 
@@ -9918,7 +9929,7 @@ async function init() {
           }
         });
       const authSensitivePages = new Set([
-        'login.html', 'cart.html', 'orders.html', 'order.html', 'support.html',
+        'login.html', 'signin.html', 'cart.html', 'orders.html', 'order.html', 'support.html',
         'notifications.html', 'reservations.html', 'scan-receipt.html',
         'verify-receipt.html', 'admin-dashboard.html', 'store-dashboard.html', 'register-store.html'
       ]);
@@ -9931,7 +9942,7 @@ async function init() {
   // Location modal intentionally disabled.
   // Light prefetching of key pages
   try {
-    if (file === 'index.html') prefetchPages(['products.html', 'autoshelf.html?view=stores', 'scan.html', 'compare.html', 'autoshelf.html']);
+    if (file === 'index.html' || file === 'shop.html') prefetchPages(['products.html', 'autoshelf.html?view=stores', 'scan.html', 'compare.html', 'autoshelf.html']);
     if (file === 'products.html') prefetchPages(['product.html', 'autoshelf.html?view=stores', 'cart.html', 'compare.html']);
     if (file === 'product.html') prefetchPages(['cart.html', 'compare.html']);
     if (file === 'orders.html' && new URLSearchParams(location.search).get('view') === 'customer') prefetchPages(['support.html', 'notifications.html']);
@@ -9940,10 +9951,10 @@ async function init() {
   // Friendly config guardrails
   try {
     const apiOk = Boolean(window.MM_API?.hasApi?.());
-    const needsApi = ['login.html', 'cart.html', 'orders.html', 'order.html', 'support.html', 'notifications.html', 'scan-receipt.html', 'verify-receipt.html', 'admin-dashboard.html', 'store-dashboard.html'].includes(file);
+    const needsApi = ['login.html', 'signin.html', 'cart.html', 'orders.html', 'order.html', 'support.html', 'notifications.html', 'scan-receipt.html', 'verify-receipt.html', 'admin-dashboard.html', 'store-dashboard.html'].includes(file);
     if (needsApi && !apiOk) showConfigBanner('Backend API is not configured. Start backend/server.js or set API_BASE_URL.', 'backend/README.md', 'Backend notes');
   } catch { }
-  if (file === 'index.html' || file === 'dashboard.html') renderIndex(window.appData);
+  if (file === 'index.html' || file === 'shop.html' || file === 'dashboard.html') renderIndex(window.appData);
   else if (file === 'malls.html') {
     if (typeof window.MM_StorefrontRenderer?.renderMalls === 'function') window.MM_StorefrontRenderer.renderMalls(window.appData);
     else renderMalls(window.appData);
@@ -9963,7 +9974,7 @@ async function init() {
   }
   else if (file === 'cart.html') renderCart();
   else if (file === 'checkout-success.html') renderCheckoutSuccess();
-  else if (file === 'login.html') { loginViewMounted = true; renderLogin(); }
+  else if (isAuthPage && !loginViewMounted) { loginViewMounted = true; renderLogin(); }
   else if (file === 'wishlist.html') renderWishlist();
   else if (file === 'orders.html' && new URLSearchParams(location.search).get('view') === 'customer') renderOrders();
   else if (file === 'order.html' && new URLSearchParams(location.search).get('view') === 'customer') await renderOrderDetailPage();
@@ -10040,7 +10051,7 @@ async function init() {
     toggleWishlist(product);
     toast(active ? 'Removed from wishlist' : 'Saved to wishlist', { type: 'ok', title: 'Wishlist' });
     const file = location.pathname.split('/').pop() || 'index.html';
-    if (file === 'index.html' || file === 'dashboard.html') renderIndex(window.appData);
+    if (file === 'index.html' || file === 'shop.html' || file === 'dashboard.html') renderIndex(window.appData);
     else if (file === 'products.html') renderProducts(window.appData);
   });
   // Basic keyboard accessibility: allow Escape to close location panel is already implemented.

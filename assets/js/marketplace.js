@@ -10,7 +10,7 @@
     if (window.MM_API?.token?.()) return true;
     toast?.("Please sign in first.", { type: "bad", title: "Sign In Required" });
     const next = `${location.pathname.split("/").pop() || "index.html"}${location.search || ""}`;
-    setTimeout(() => { window.location.href = `login.html?role=${encodeURIComponent(role)}&next=${encodeURIComponent(next)}`; }, 500);
+    setTimeout(() => { window.location.href = `signin.html?role=${encodeURIComponent(role)}&next=${encodeURIComponent(next)}`; }, 500);
     return false;
   }
 
@@ -174,7 +174,7 @@
           <span class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-amber-50 text-xl text-amber-800" aria-hidden="true">↗</span>
           <h2 class="mt-4 text-xl font-extrabold text-slate-900">Sign in to register your store</h2>
           <p class="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">Use your MallMaze account first. After you submit your store details, we’ll send you to the Merchant POS portal.</p>
-          <a class="mt-5 inline-flex items-center justify-center rounded-xl bg-slate-900 px-5 py-3 text-sm font-extrabold text-white hover:bg-slate-700" href="login.html?role=shop&amp;next=register-store.html">Continue as a Store Partner <span class="ml-2" aria-hidden="true">→</span></a>
+          <a class="mt-5 inline-flex items-center justify-center rounded-xl bg-slate-900 px-5 py-3 text-sm font-extrabold text-white hover:bg-slate-700" href="signin.html?role=shop&amp;next=register-store.html">Continue as a Store Partner <span class="ml-2" aria-hidden="true">→</span></a>
         </section>`;
       return;
     }

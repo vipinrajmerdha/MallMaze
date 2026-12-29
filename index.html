@@ -1,424 +1,187 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="manifest" href="/manifest.webmanifest">
-    <link rel="apple-touch-icon" sizes="180x180" href="/assets/media/mallmaze-app-icon-180.png">
-    <meta name="description" content="Shop from verified local stores near you. Compare products, order delivery, use Scan&Go receipts, and register your store on MallMaze." />
-    <title>MallMaze - Local Stores, Delivery, and Scan&Go</title>
-    <link rel="canonical" href="/" />
-    <meta property="og:title" content="MallMaze - Local Stores Near You" />
-    <meta property="og:description" content="Discover local stores, compare products, order delivery, and register your shop on MallMaze." />
-    <meta property="og:type" content="website" />
-    <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": "WebSite",
-        "name": "MallMaze",
-        "description": "Local store marketplace for product search, delivery orders, Scan&Go receipts, and store registration.",
-        "url": "/",
-        "potentialAction": {
-          "@type": "SearchAction",
-          "target": "/products.html?search={search_term_string}",
-          "query-input": "required name=search_term_string"
-        }
-      }
-    </script>
-    <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": "Organization",
-        "name": "MallMaze",
-        "url": "/",
-        "sameAs": []
-      }
-    </script>
-    <link rel="stylesheet" href="assets/css/tailwind.css">
-    <link rel="stylesheet" href="assets/css/react-styles.css?v=marketplace-20261227-1">
-    <link rel="stylesheet" href="assets/css/styles.css">
-    <link rel="stylesheet" href="assets/css/home-refresh.css?v=marketplace-20261222-1">
-    <link rel="stylesheet" href="assets/css/storefront-ux.css?v=marketplace-20261209-2">
-      <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
-        <link rel="stylesheet" href="assets/css/tokens.css?v=qc-20261226-1">
-    <link id="qc-ui-styles" rel="stylesheet" href="assets/css/qc-ui.css?v=qc-20261227-17">
-    <link rel="stylesheet" href="assets/css/responsive.css?v=mallmaze-responsive-20261226-2">
-    <link rel="stylesheet" href="assets/css/home-cinematic-hero.css?v=hero-20261228-6">
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b2d">
+  <meta name="description" content="Discover products from nearby stores, compare local options, reserve to try, and shop in the way that works for you with MallMaze.">
+  <link rel="canonical" href="/">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/x-icon" href="/assets/media/favicon.ico">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/media/mallmaze-app-icon-180.png">
+  <meta property="og:title" content="MallMaze — Your local stores, easier to discover">
+  <meta property="og:description" content="Find products listed by nearby stores, compare options, reserve selected items, and shop locally.">
+  <meta property="og:type" content="website">
+  <title>MallMaze — Your local stores, easier to discover</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/landing-page.css?v=landing-20261229-1">
 </head>
-  <body class="bg-white mm-homepage">
-    <nav></nav>
+<body class="mm-landing">
+  <header class="landing-header">
+    <a class="landing-brand" href="/" aria-label="MallMaze home">
+      <span class="landing-brand-mark" aria-hidden="true">M</span>
+      <span>MallMaze</span>
+    </a>
+    <button class="landing-menu-toggle" type="button" aria-expanded="false" aria-controls="landing-nav" aria-label="Open navigation">
+      <span></span><span></span><span></span>
+    </button>
+    <nav class="landing-nav" id="landing-nav" aria-label="Main navigation">
+      <a href="#how-it-works">How it works</a>
+      <a href="#for-stores">For stores</a>
+      <a href="autoshelf.html?view=stores">Browse stores</a>
+      <a class="landing-signin" href="signin.html">Sign in</a>
+      <a class="landing-nav-cta" href="shop.html">Start shopping <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
 
-    <div id="mm-cinematic-track" class="mm-cinematic-track">
-      <section class="mm-cinematic-stage" id="hero" aria-label="MallMaze">
-        <div class="world" id="world">
-          <img class="plate day" id="day" alt="" decoding="async">
-          <img class="plate night" id="night" alt="" decoding="async">
-        </div>
-        <div id="layers"></div>
-        <div class="mm-cinematic-promo" id="mm-cinematic-promo" aria-labelledby="mm-cinematic-promo-title" aria-hidden="true" inert>
-          <span class="mm-cinematic-promo-tag">Discover verified local stores</span>
-          <h2 id="mm-cinematic-promo-title">Local Stores,<br><span>One Platform.</span></h2>
-          <p>Compare local finds, reserve to try in store, or get them delivered.</p>
-          <form id="qc-hero-search-form" class="qc-hero-search mm-cinematic-search" role="search" action="products.html" method="get">
-            <label class="sr-only" for="search-hero">Search products, brands, or nearby stores</label>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <input type="search" id="search-hero" name="search" placeholder="Search products, brands, or stores" autocomplete="off" />
-            <button type="submit">Search</button>
+  <main>
+    <section class="landing-hero" aria-labelledby="landing-title">
+      <video class="landing-video" id="landing-video" aria-hidden="true" muted loop playsinline preload="none" poster="assets/media/mallmaze-hero-street-day.webp">
+        <source data-src="assets/media/mall-hero-video.mp4" type="video/mp4">
+      </video>
+      <div class="landing-video-shade" aria-hidden="true"></div>
+      <div class="landing-hero-grid">
+        <div class="landing-hero-copy">
+          <p class="landing-eyebrow"><span class="eyebrow-pulse"></span> Local stores. One simple way to shop.</p>
+          <h1 id="landing-title">Your neighborhood,<br><em>ready to shop.</em></h1>
+          <p class="landing-hero-lede">Discover products listed by nearby stores. Compare your options, reserve selected items to try, or choose delivery when a store offers it.</p>
+          <form class="landing-search" action="products.html" method="get" role="search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"></circle><path d="m20.5 20.5-4-4"></path></svg>
+            <label class="visually-hidden" for="landing-search-input">Search products, brands, or stores</label>
+            <input id="landing-search-input" type="search" name="search" placeholder="What are you looking for?" autocomplete="off">
+            <button type="submit">Search <span aria-hidden="true">→</span></button>
           </form>
-          <div id="hero-popular-searches" class="mm-cinematic-popular" aria-label="Popular searches" hidden></div>
+          <div class="landing-hero-actions">
+            <a class="landing-primary" href="products.html">Explore products <span aria-hidden="true">↗</span></a>
+            <a class="landing-text-link" href="autoshelf.html?view=stores">See local stores <span aria-hidden="true">→</span></a>
+          </div>
+          <div class="landing-proof-row" aria-label="Ways to shop">
+            <span><i aria-hidden="true">✓</i> Compare local options</span>
+            <span><i aria-hidden="true">✓</i> Reserve to try</span>
+            <span><i aria-hidden="true">✓</i> Delivery where available</span>
+          </div>
         </div>
-        <div class="band" id="band">
-          <div class="mm-band-manager" id="mm-band-manager">
-            <div class="mm-cinematic-phone mm-band-phone" aria-hidden="true">
-              <div class="mm-cinematic-phone-screen">
-                <div class="mm-phone-status"><span>9:41</span><span>●●● &nbsp; ▮</span></div>
-                <div class="mm-phone-brand"><span class="mm-phone-mark">M</span><span>MallMaze</span><i></i></div>
-                <div class="mm-phone-heading"><small>STORE MANAGER</small><strong>Your stores</strong></div>
-                <div class="mm-phone-summary"><strong>All in one place</strong><span>Stores · products · orders</span></div>
-                <div class="mm-phone-store-list">
-                  <div><b class="mm-phone-store-icon mm-phone-electronics">E</b><span><strong>Electronics</strong><small>Products &amp; orders</small></span><i></i></div>
-                  <div><b class="mm-phone-store-icon mm-phone-home">H</b><span><strong>Home &amp; Living</strong><small>Products &amp; orders</small></span><i></i></div>
-                  <div><b class="mm-phone-store-icon mm-phone-style">S</b><span><strong>Fashion &amp; Style</strong><small>Products &amp; orders</small></span><i></i></div>
+
+        <div class="landing-showcase" aria-label="A preview of stores on MallMaze">
+          <div class="showcase-orbit showcase-orbit-one" aria-hidden="true"></div>
+          <div class="showcase-orbit showcase-orbit-two" aria-hidden="true"></div>
+          <article class="showcase-window" id="showcase-window">
+            <div class="showcase-window-top">
+              <div class="showcase-window-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+              <span class="showcase-address"><b aria-hidden="true">●</b> mallmaze.in / local-store</span>
+              <span class="showcase-window-more" aria-hidden="true">···</span>
+            </div>
+            <div class="showcase-store-image-wrap">
+              <img class="showcase-store-image" id="showcase-image" src="assets/media/store-banners/raj-electronics-desktop.webp" alt="Raj Electronics storefront preview" fetchpriority="high">
+              <span class="showcase-live"><i></i> Storefront preview</span>
+            </div>
+            <div class="showcase-store-details">
+              <div class="showcase-store-heading">
+                <div>
+                  <span class="showcase-store-category" id="showcase-category">Electronics · Hyderabad</span>
+                  <h2 id="showcase-name">Raj Electronics</h2>
                 </div>
-                <div class="mm-phone-nav"><span class="is-active">Overview</span><span>Orders</span><span>Stores</span></div>
+                <span class="showcase-store-avatar" id="showcase-avatar" aria-hidden="true">R</span>
               </div>
+              <p id="showcase-description">Browse products shared by this local store.</p>
+              <div class="showcase-product-row">
+                <img src="assets/media/products/samsung-qled-tv.webp" alt="" loading="lazy">
+                <div><strong>Popular picks</strong><span>See products and store details</span></div>
+                <span class="showcase-arrow" aria-hidden="true">↗</span>
+              </div>
+              <a class="showcase-open" href="autoshelf.html?view=stores">Explore local stores <span aria-hidden="true">→</span></a>
             </div>
-            <div class="mm-band-copy">
-              <span class="mm-band-kicker">The local store manager</span>
-              <h1 class="title" id="title">MALLMAZE</h1>
-              <p>Every store. One phone. One MallMaze.</p>
-            </div>
-          </div>
-        </div>
-        <div class="half l" id="hl"><i id="fl"></i></div>
-        <div class="half r" id="hr"><i id="fr"></i></div>
-      </section>
-    </div>
-
-    <main class="bg-white">
-      <section class="container mx-auto px-4 floating-glass-bar-wrap">
-        <div class="floating-glass-bar">
-          <!-- Fast Delivery -->
-          <a href="products.html" class="glass-action-btn group">
-            <div class="glass-btn-icon glass-icon-amber">
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18H3V5a2 2 0 0 1 2-2h9v13"/><path d="M16 18h2a2 2 0 0 0 2-2v-5l-3-5h-3"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>
-            </div>
-            <div class="glass-btn-content">
-              <span class="glass-btn-title">Fast Delivery</span>
-              <span class="glass-btn-sub">Nearby stores with tracking</span>
-            </div>
-            <div class="glass-btn-arrow">→</div>
-          </a>
-
-          <!-- Reserve & Try -->
-          <a href="reservations.html" class="glass-action-btn group">
-            <div class="glass-btn-icon glass-icon-indigo">
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
-            </div>
-            <div class="glass-btn-content">
-              <span class="glass-btn-title">Reserve & Try</span>
-              <span class="glass-btn-sub">Hold online, try in store</span>
-            </div>
-            <div class="glass-btn-arrow">→</div>
-          </a>
-
-          <!-- Scan&Go -->
-          <a href="scan.html" class="glass-action-btn group">
-            <div class="glass-btn-icon glass-icon-emerald">
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V6a2 2 0 0 1 2-2h2"/><path d="M20 7V6a2 2 0 0 0-2-2h-2"/><path d="M4 17v1a2 2 0 0 0 2 2h2"/><path d="M20 17v1a2 2 0 0 1-2 2h-2"/><path d="M7 12h10"/></svg>
-            </div>
-            <div class="glass-btn-content">
-              <span class="glass-btn-title">Scan & Go</span>
-              <span class="glass-btn-sub">In-store barcode QR exit</span>
-            </div>
-            <div class="glass-btn-arrow">→</div>
-          </a>
-
-          <!-- Compare Prices -->
-          <a href="compare.html" class="glass-action-btn group">
-            <div class="glass-btn-icon glass-icon-cyan">
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l3-3 3 2 5-6"/></svg>
-            </div>
-            <div class="glass-btn-content">
-              <span class="glass-btn-title">Compare Prices</span>
-              <span class="glass-btn-sub">Find best local store rates</span>
-            </div>
-            <div class="glass-btn-arrow">→</div>
-          </a>
-
-          <!-- Merchant POS Portal -->
-          <a href="dashboard.html" class="glass-action-btn group" style="background: rgba(18, 22, 32, 0.85); border: 1.5px solid rgba(234, 179, 8, 0.4);">
-            <div class="glass-btn-icon" style="background: #eab308; color: #121620;">
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
-            </div>
-            <div class="glass-btn-content">
-              <span class="glass-btn-title" style="color: #ffffff;">Store POS & Portal</span>
-              <span class="glass-btn-sub" style="color: #facc15;">Partner billing & Shiprocket</span>
-            </div>
-            <div class="glass-btn-arrow" style="color: #facc15;">→</div>
-          </a>
-        </div>
-      </section>
-
-      <section class="container mx-auto px-4 py-5 sm:py-6" id="shop-categories">
-        <div class="mb-7">
-          <div class="flex items-end justify-between gap-4">
-            <div>
-              <span class="section-tag-pill section-tag-amber">Find your next favourite</span>
-              <h2 class="section-header-title mt-2">Shop by category</h2>
-              <p class="section-subheading mt-1">Explore departments and popular product types from stores around your city.</p>
-            </div>
-            <a href="products.html" class="hidden sm:inline-flex items-center gap-2 text-sm font-semibold text-amber-600 hover:underline">Browse products <span aria-hidden="true">--></span></a>
-          </div>
-          <div id="categories-list" class="category-rail mt-5" aria-label="Shop by category"></div>
-        </div>
-      </section>
-
-      <section class="container mx-auto px-4 py-8 sm:py-10 mm-malls-section" aria-labelledby="nearby-malls-title">
-        <div class="section-header-block">
-          <div>
-            <span class="section-tag-pill section-tag-indigo">Explore your city</span>
-            <h2 id="nearby-malls-title" class="section-header-title">Malls near you</h2>
-            <p class="section-header-sub">Browse malls and find local stores, products, and offers.</p>
-          </div>
-          <a href="malls.html" class="section-action-btn">View all malls <span aria-hidden="true">→</span></a>
-        </div>
-        <div id="malls-near-list" class="mm-malls-grid"></div>
-      </section>
-
-      <section id="local-stores" class="container mx-auto px-4 py-5 sm:py-6">
-        <div class="section-header-block">
-          <div>
-            <span class="section-tag-pill section-tag-amber">🏪 Verified Merchants</span>
-            <h2 class="section-header-title">Local stores near you</h2>
-            <p class="section-header-sub">Verified stores, direct storefronts, QR shopping, and delivery-ready products.</p>
-          </div>
-          <a href="autoshelf.html?view=stores" class="section-action-btn">Browse all stores <span aria-hidden="true">→</span></a>
-        </div>
-        <div id="mallmaze-stores-list" class="mm-malls-grid"></div>
-      </section>
-
-      <section class="container mx-auto px-4 py-10 home-catalog-section">
-        <div class="section-header-block">
-          <div>
-            <span class="section-tag-pill section-tag-indigo">✨ Curated Catalog</span>
-            <h2 class="section-header-title">Recommended from local stores</h2>
-            <p class="section-header-sub">Popular products, deals, and in-stock picks from store catalogs.</p>
-          </div>
-          <a href="products.html" class="section-action-btn">Browse All Products →</a>
-        </div>
-        <div id="mallmaze-products-list" class="product-grid" role="region" aria-label="Recommended products, horizontally scrollable" tabindex="0"></div>
-      </section>
-
-      <section class="container mx-auto px-4 py-5 sm:py-6 flash-deals-section">
-        <div class="section-header-block mb-5">
-          <div>
-            <span class="section-tag-pill section-tag-amber">Limited-time offers</span>
-            <h2 class="section-header-title">Flash deals</h2>
-            <p class="section-header-sub">Ends soon. Find a good price from local stores.</p>
-          </div>
-          <a href="deals.html" class="section-action-btn">
-            View all deals <span aria-hidden="true">&rarr;</span>
-          </a>
-        </div>
-        <div id="flash-deals-list" class="product-grid"></div>
-      </section>
-
-      <section class="container mx-auto px-4 py-10 home-catalog-section">
-        <div class="section-header-block">
-          <div>
-            <span class="section-tag-pill section-tag-emerald">🔥 Exclusive Offers</span>
-            <h2 class="section-header-title">Top deals</h2>
-            <p class="section-header-sub">Best discounts across stores.</p>
-          </div>
-          <a href="deals.html" class="section-action-btn">View All Deals →</a>
-        </div>
-        <div id="top-deals-rail" class="product-grid" role="region" aria-label="Top deals, horizontally scrollable" tabindex="0"></div>
-      </section>
-
-
-
-      <section class="container mx-auto px-4 py-14 home-catalog-section">
-        <div class="flex items-end justify-between mb-10">
-          <div>
-            <h2 class="font-display text-2xl md:text-3xl font-bold text-slate-900">Trending near you</h2>
-            <p class="section-subheading mt-1">Popular, well-rated and in-stock picks from local stores.</p>
-          </div>
-          <a href="products.html" class="hidden md:inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600">View All &rarr;</a>
-        </div>
-        <div id="products-list" class="product-grid" role="region" aria-label="Trending products near you, horizontally scrollable" tabindex="0"></div>
-      </section>
-
-      <section class="container mx-auto px-4 py-4 sm:py-6">
-        <div class="mb-6 flex items-end justify-between gap-4">
-          <div>
-            <h2 class="font-display text-2xl md:text-3xl font-bold text-slate-900">Recently viewed</h2>
-            <p class="section-subheading mt-1">Pick up where you left off.</p>
-          </div>
-          <a href="products.html" class="hidden sm:inline-flex items-center gap-1 text-sm font-semibold text-amber-600 hover:underline">Browse <span aria-hidden="true">&rarr;</span></a>
-        </div>
-        <div id="rv-rail" class="flex gap-4 overflow-x-auto pb-2"></div>
-      </section>
-
-      <section class="container mx-auto px-4 pb-14">
-        <div class="deal-banners-grid">
-          <article class="deal-banner deal-banner-gold">
-            <div class="deal-banner-content">
-              <p class="deal-kicker">LIMITED TIME</p>
-              <h3 class="deal-title">Flat 40% Off</h3>
-              <p class="deal-subtitle">Fashion & accessories</p>
-              <a href="deals.html" class="deal-cta">Shop Deals <span aria-hidden="true">&rarr;</span></a>
-            </div>
-            <div class="deal-bg-icon" aria-hidden="true">SALE</div>
           </article>
-
-          <article class="deal-banner deal-banner-navy">
-            <div class="deal-banner-content">
-              <p class="deal-kicker">IN-STORE</p>
-              <h3 class="deal-title">Scan &amp; Go</h3>
-              <p class="deal-subtitle">Scan, pay, show QR at exit</p>
-              <a href="scan.html" class="deal-cta">Start Scanning <span aria-hidden="true">&rarr;</span></a>
-            </div>
-            <div class="deal-bg-icon" aria-hidden="true">QR</div>
-          </article>
-        </div>
-      </section>
-
-      <section class="container mx-auto px-4 py-6 sm:py-8" id="compare">
-        <div class="section-header-block">
-          <div>
-            <span class="section-tag-pill section-tag-amber">
-              <svg class="h-3.5 w-3.5 inline mr-1 text-amber-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l3-3 3 2 5-6"/></svg>
-              REAL-TIME COMPARISON ENGINE
-            </span>
-            <h2 class="section-header-title">Smart Price Comparison</h2>
-            <p class="section-header-sub">Compare real-time prices, live store stock signals, and delivery speeds across nearby sellers.</p>
+          <div class="showcase-float showcase-float-stock"><span class="float-icon float-icon-gold">↗</span><span><strong>One store page</strong><small>Products, details, and updates</small></span></div>
+          <div class="showcase-float showcase-float-near"><span class="float-icon float-icon-blue">⌖</span><span><strong>Shop closer</strong><small>Explore stores around you</small></span></div>
+          <div class="showcase-controls" aria-label="Storefront preview controls">
+            <button type="button" class="showcase-arrow-btn" data-showcase-prev aria-label="Previous store">←</button>
+            <div class="showcase-dots" id="showcase-dots" aria-label="Choose a storefront"></div>
+            <button type="button" class="showcase-arrow-btn" data-showcase-next aria-label="Next store">→</button>
           </div>
-          <a href="compare.html" class="section-action-btn">Full Comparison Engine →</a>
-        </div>
-        <div class="spc-wrap">
-          <form id="spc-form" class="spc-form" role="search">
-            <input id="spc-input" list="spc-products" type="text" placeholder="Type or select a product (e.g., Wireless Headphones, Smart Watch)..." class="spc-input" />
-            <datalist id="spc-products"></datalist>
-            <select id="spc-sort" class="spc-sort" aria-label="Sort comparison">
-              <option value="value">Best Value</option>
-              <option value="price">Lowest Price</option>
-              <option value="rating">Top Rated</option>
-              <option value="delivery">Fastest Delivery</option>
-            </select>
-            <button type="submit" class="spc-btn">Compare Now</button>
-          </form>
-          <div class="spc-chips">
-            <button type="button" class="spc-chip" data-query="headphones">Headphones</button>
-            <button type="button" class="spc-chip" data-query="watch">Smart Watch</button>
-            <button type="button" class="spc-chip" data-query="makeup">Makeup Kit</button>
-            <button type="button" class="spc-chip" data-query="shirt">Cotton Shirt</button>
-            <button type="button" class="spc-chip" data-query="shoes">Running Shoes</button>
-          </div>
-          <div id="spc-results" class="spc-results"></div>
-        </div>
-      </section>
-
-      <section class="border-y border-border bg-white py-6 sm:py-8">
-        <div class="container mx-auto px-4">
-          <div class="mb-8 text-center">
-            <h2 class="font-display text-2xl md:text-3xl font-bold text-slate-900">Why shop with MallMaze?</h2>
-            <p class="mt-1 text-sm text-muted-foreground">Local shopping made easier, faster, and more convenient.</p>
-          </div>
-          <div class="mm-benefits-grid">
-            <article class="mm-benefit-item">
-              <div class="mm-benefit-icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18H3V5a2 2 0 0 1 2-2h9v13"/><path d="M9 18h6"/><path d="M16 18h2a2 2 0 0 0 2-2v-5l-3-5h-3"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>
-              </div>
-              <h3 class="mm-benefit-title">Express Delivery</h3>
-              <p class="mm-benefit-desc">Fast delivery from verified stores in your city</p>
-            </article>
-
-            <article class="mm-benefit-item">
-              <div class="mm-benefit-icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V5l8-3 8 3z"/><path d="m9 12 2 2 4-4"/></svg>
-              </div>
-              <h3 class="mm-benefit-title">Verified Stores</h3>
-              <p class="mm-benefit-desc">100% genuine inventory from authentic local retailers</p>
-            </article>
-
-            <article class="mm-benefit-item">
-              <div class="mm-benefit-icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
-              </div>
-              <h3 class="mm-benefit-title">Best Local Prices</h3>
-              <p class="mm-benefit-desc">Live price comparison and exclusive app deals</p>
-            </article>
-
-            <article class="mm-benefit-item">
-              <div class="mm-benefit-icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-              </div>
-              <h3 class="mm-benefit-title">Reserve &amp; Try</h3>
-              <p class="mm-benefit-desc">Hold items online, try at the store before paying</p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      </main>
-
-    <!-- UNIFIED FULL BOTTOM CONTAINER: Business Partners + Footer in One Seamless Box -->
-    <footer class="bg-slate-900 text-white border-t border-slate-800" style="background-color: #0f172a;">
-      <!-- For Business Partners Section -->
-      <section class="partner-cta-section py-14 sm:py-16 border-b border-slate-800/80" style="background-color: #0f172a;">
-        <div class="container mx-auto px-4 text-center">
-          <p class="partner-pill mb-4 inline-flex items-center gap-2 px-4 py-1.5 text-sm font-medium">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="m12 3.5 2.6 5.2 5.7.8-4.1 4 1 5.7L12 16.6l-5.2 2.6 1-5.7-4.1-4 5.7-.8z"/></svg>
-            For Business Partners
-          </p>
-          <h2 class="partner-title mb-4 font-display text-3xl font-bold md:text-5xl text-white">
-            Own a Store? <span class="partner-title-accent">Partner with Us</span>
-          </h2>
-          <p class="partner-sub mx-auto mb-8 max-w-lg text-slate-300">
-            Create your store page, upload products, accept QR/order payments, and manage stock from one dashboard.
-          </p>
-          <div class="flex flex-wrap items-center justify-center gap-4">
-            <a href="autoshelf.html?view=create" class="partner-btn-gold inline-flex items-center gap-2 rounded-xl px-8 py-4 font-bold shadow-md hover:scale-[1.02] transition">
-              Register Your Store
-              <span aria-hidden="true">--></span>
-            </a>
-            <a href="products.html" class="partner-btn-outline inline-flex items-center gap-2 rounded-xl px-8 py-4 font-semibold hover:bg-slate-800 transition">
-              Browse Products
-            </a>
-          </div>
-        </div>
-      </section>
-
-      <!-- Bottom Footer Navigation & Brand Info -->
-      <div class="container mx-auto px-4 py-10">
-        <div class="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h3 class="font-display text-lg font-bold text-white">MallMaze</h3>
-            <p class="text-sm text-slate-400 mt-1">Local store shopping: delivery + Scan&amp;Go.</p>
-          </div>
-          <div class="flex flex-wrap gap-4 text-sm">
-            <a href="products.html" class="text-slate-300 hover:text-white transition">Products</a>
-            <a href="deals.html" class="text-slate-300 hover:text-white transition">Deals</a>
-            <a href="scan.html" class="text-slate-300 hover:text-white transition">Scan&amp;Go</a>
-            <a href="orders.html?view=customer" class="text-slate-300 hover:text-white transition">My Orders</a>
-          </div>
-        </div>
-        <div class="border-t border-slate-800/80 pt-6 mt-6">
-          <p class="text-sm text-slate-500">&copy; 2026 MallMaze. All rights reserved.</p>
+          <button type="button" class="video-toggle" data-video-toggle aria-pressed="false"><span aria-hidden="true">Ⅱ</span> Pause video</button>
+          <p class="showcase-caption"><span>01</span> A digital storefront, connected to local shopping</p>
         </div>
       </div>
-    </footer>
+      <a class="landing-scroll-cue" href="#how-it-works" aria-label="Scroll to learn how MallMaze works"><span></span></a>
+    </section>
 
-    <script src="assets/js/config.js" defer></script>
-    <script src="assets/js/api-client.js?v=auth-secure-20261211-2" defer></script>
-    <script src="assets/js/runtime-guard.js" defer></script>
-    <script src="assets/js/geolocation.js" defer></script>
-    <script src="assets/js/fast-shopping.js" defer></script>
-    <script src="assets/js/marketplace.js" defer></script>
-    <script src="assets/js/home-video-guard.js?v=video-guard-20261210-1" defer></script>
-    <script src="assets/js/main.js?v=catalog-cards-20261228-1" defer></script>
-    <script src="assets/js/home-cinematic-hero.js?v=hero-20261228-5" defer></script>
-    <script src="assets/js/qc-enhancements.js?v=qc-20261227-13" defer></script>
-  </body>
+    <section class="landing-trust-strip" aria-label="MallMaze shopping options">
+      <p>Local discovery, with the choice to</p>
+      <div><span>Browse nearby stores</span><b>·</b><span>Compare products</span><b>·</b><span>Reserve selected items</span><b>·</b><span>Shop online or in store</span></div>
+    </section>
+
+    <section class="landing-section landing-how" id="how-it-works">
+      <div class="section-heading">
+        <span class="landing-section-kicker">A clearer way to shop local</span>
+        <h2>Find it nearby.<br><em>Choose what works for you.</em></h2>
+        <p>Start with the product or the store. MallMaze helps you see your local options and take the next step.</p>
+      </div>
+      <div class="landing-steps">
+        <article class="landing-step">
+          <span class="step-number">01</span><span class="step-icon step-icon-search" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="7.2"></circle><path d="m16 16 5 5"></path></svg></span>
+          <h3>Search around you</h3><p>Look for a product, a category, or a store and see what local shops have listed.</p>
+          <a href="products.html">Search products <span aria-hidden="true">→</span></a>
+        </article>
+        <article class="landing-step">
+          <span class="step-number">02</span><span class="step-icon step-icon-compare" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h11M4 19h7"></path><path d="m17 10 3 2-3 2"></path></svg></span>
+          <h3>Compare your options</h3><p>Check store details, listed products, and prices before deciding where to shop.</p>
+          <a href="compare.html">Compare prices <span aria-hidden="true">→</span></a>
+        </article>
+        <article class="landing-step">
+          <span class="step-number">03</span><span class="step-icon step-icon-shop" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9h16l-1 11H5L4 9Z"></path><path d="M3 9 5 4h14l2 5M9 13v3M15 13v3"></path></svg></span>
+          <h3>Shop your way</h3><p>Choose delivery when available, reserve an eligible item, or visit the store yourself.</p>
+          <a href="reservations.html">Explore Reserve &amp; Try <span aria-hidden="true">→</span></a>
+        </article>
+      </div>
+    </section>
+
+    <section class="landing-store-section" id="for-stores">
+      <div class="landing-store-art" aria-hidden="true">
+        <div class="store-art-glow"></div>
+        <div class="store-dashboard-card">
+          <div class="store-dashboard-top"><span class="landing-brand-mark">M</span><span><b>MallMaze</b><small>Store workspace</small></span><i>●</i></div>
+          <div class="store-dashboard-title"><span>YOUR STORE</span><b>All in one place</b></div>
+          <div class="store-dashboard-row"><span class="dashboard-mini-icon">▦</span><span><b>Products &amp; stock</b><small>Update what shoppers can see</small></span><i>›</i></div>
+          <div class="store-dashboard-row"><span class="dashboard-mini-icon dashboard-mini-blue">▤</span><span><b>Orders &amp; requests</b><small>Keep store activity together</small></span><i>›</i></div>
+          <div class="store-dashboard-row"><span class="dashboard-mini-icon dashboard-mini-green">↗</span><span><b>Your digital storefront</b><small>One link for your customers</small></span><i>›</i></div>
+          <div class="store-dashboard-footer"><span>Manage your shop</span><span>→</span></div>
+        </div>
+        <span class="store-art-tag store-art-tag-one">Your shop, online</span><span class="store-art-tag store-art-tag-two">Tools for daily work</span>
+      </div>
+      <div class="landing-store-copy">
+        <span class="landing-section-kicker landing-section-kicker-light">For independent stores</span>
+        <h2>Give your store<br><em>a place online.</em></h2>
+        <p>Bring your store profile, listed products, stock updates, and customer activity into one MallMaze workspace. Start with the tools your store needs today.</p>
+        <ul class="store-benefits">
+          <li><span>✓</span> A shareable page for your store</li>
+          <li><span>✓</span> Product and inventory tools</li>
+          <li><span>✓</span> A clearer path from discovery to order</li>
+        </ul>
+        <div class="landing-store-actions">
+          <a class="landing-primary" href="signin.html?role=shop&amp;next=register-store.html">Register your store <span aria-hidden="true">↗</span></a>
+          <a class="landing-text-link landing-text-link-light" href="dashboard.html">Explore the store portal <span aria-hidden="true">→</span></a>
+        </div>
+        <small class="landing-store-note">Store registration and access are subject to account and store verification.</small>
+      </div>
+    </section>
+
+    <section class="landing-final-cta">
+      <div><span class="landing-section-kicker">Start with what is close</span><h2>Good finds may be<br><em>just around the corner.</em></h2></div>
+      <div class="final-cta-actions"><a class="landing-primary" href="shop.html">Explore MallMaze <span aria-hidden="true">↗</span></a><a href="signin.html">Sign in to your account <span aria-hidden="true">→</span></a></div>
+    </section>
+  </main>
+
+  <footer class="landing-footer">
+    <a class="landing-brand" href="/" aria-label="MallMaze home"><span class="landing-brand-mark">M</span><span>MallMaze</span></a>
+    <p>Discover local stores. Shop with more choice.</p>
+    <nav aria-label="Footer navigation"><a href="shop.html">Shop</a><a href="autoshelf.html?view=stores">Stores</a><a href="signin.html">Sign in</a><a href="support.html">Support</a></nav>
+    <small>© 2026 MallMaze</small>
+  </footer>
+  <script src="assets/js/config.js" defer></script>
+  <script src="assets/js/api-client.js?v=auth-secure-20261219-1" defer></script>
+  <script src="assets/js/landing-page.js?v=landing-20261229-1" defer></script>
+</body>
 </html>

@@ -236,7 +236,7 @@
         setTimeout(() => { window.location.href = "/reservations.html"; }, 900);
       } catch (err) {
         if (/login required|401/i.test(String(err?.message || ""))) {
-          window.location.href = `/login.html?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+          window.location.href = `/signin.html?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
           return;
         }
         showToast(err?.message || "Could not reserve this item");

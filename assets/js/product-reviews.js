@@ -29,7 +29,7 @@
   }
 
   function loginHref() {
-    return `login.html?next=${encodeURIComponent(`product.html?id=${state.product?.id || ""}#product-reviews`)}`;
+    return `signin.html?next=${encodeURIComponent(`product.html?id=${state.product?.id || ""}#product-reviews`)}`;
   }
 
   function distribution(data) {

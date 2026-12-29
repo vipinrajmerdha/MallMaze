@@ -4,7 +4,7 @@
   const pageFile = location.pathname.split("/").pop() || "index.html";
   const nextUrl = `${pageFile}${location.search || ""}`;
   const portalParam = requiredRole === "admin" ? "admin" : requiredRole === "shop" ? "shop" : "customer";
-  const loginUrl = `login.html?role=${encodeURIComponent(portalParam)}&next=${encodeURIComponent(nextUrl)}`;
+  const loginUrl = `signin.html?role=${encodeURIComponent(portalParam)}&next=${encodeURIComponent(nextUrl)}`;
 
   function isAuthorized(user) {
     const role = String(user?.role || "").toLowerCase();

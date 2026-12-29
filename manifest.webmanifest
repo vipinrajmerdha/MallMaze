@@ -1,9 +1,9 @@
 {
-  "id": "/scan.html",
+  "id": "/",
   "name": "MallMaze - Local Shopping",
   "short_name": "MallMaze",
   "description": "Shop products from nearby stores, discover malls, and use Scan & Go.",
-  "start_url": "/index.html",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#f8fafc",

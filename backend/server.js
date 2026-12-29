@@ -1137,6 +1137,8 @@ function staticTarget(urlPath) {
   const first = relative.split(/[\\/]/)[0];
   const allowedRootFiles = new Set([
     "index.html",
+    "shop.html",
+    "signin.html",
     "payments.html",
     "inventory.html",
     "statistic.html",

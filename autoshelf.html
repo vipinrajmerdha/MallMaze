@@ -1371,7 +1371,7 @@
           console.warn(`AutoShelf ${label} saved locally but backend sync failed`, error);
           const msg = error?.message || "Backend sync failed";
           showToast(`${label}: ${msg}`);
-          window.alert(`${label} was saved in your browser only, NOT in PostgreSQL.\n\nReason: ${msg}\n\nIf it says "Login required", please sign in at login.html first.`);
+          window.alert(`${label} was saved in your browser only, NOT in PostgreSQL.\n\nReason: ${msg}\n\nIf it says "Login required", please sign in at signin.html first.`);
           return false;
         }
       }

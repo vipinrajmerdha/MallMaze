@@ -4,6 +4,8 @@ const path = require("path");
 const root = path.resolve(__dirname, "..");
 const requiredFiles = [
   "index.html",
+  "shop.html",
+  "signin.html",
   "products.html",
   "login.html",
   "cart.html",
@@ -14,6 +16,9 @@ const requiredFiles = [
   "assets/css/product-reviews.css",
   "backend/migrations/005_product_reviews.sql",
   "assets/js/main.js",
+  "assets/js/landing-page.js",
+  "assets/css/landing-page.css",
+  "assets/css/signin-page.css",
   "backend/server.js",
   "scripts/static-server.js"
 ];
@@ -45,7 +50,7 @@ for (const file of htmlFiles) {
   const html = read(file);
   const activeHtml = html.replace(/<!--[\s\S]*?-->/g, '');
 
-  if (!activeHtml.includes('assets/js/api-client.js') && !["offline.html", "sw-reset.html"].includes(file)) {
+  if (!activeHtml.includes('assets/js/api-client.js') && !["offline.html", "sw-reset.html", "login.html"].includes(file)) {
     fail(`${file} is missing active assets/js/api-client.js`);
   }
   if (!activeHtml.includes('favicon.ico')) {

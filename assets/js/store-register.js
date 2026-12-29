@@ -836,7 +836,7 @@
             }
             if (/login required|401/i.test(String(err?.message || ""))) {
               saveDraft(state);
-              window.location.href = `/login.html?role=shop&next=${encodeURIComponent("/autoshelf.html?view=create")}`;
+              window.location.href = `/signin.html?role=shop&next=${encodeURIComponent("/autoshelf.html?view=create")}`;
               return;
             }
             state.bannerMsg = err?.message || "Could not publish store. Make sure you are signed in.";

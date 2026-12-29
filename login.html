@@ -1,55 +1,19 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="manifest" href="/manifest.webmanifest">
-    <link rel="apple-touch-icon" sizes="180x180" href="/assets/media/mallmaze-app-icon-180.png">
-    <meta name="description" content="Sign in to MallMaze with your username and password or Google account." />
-    <title>Sign In - MallMaze</title>
-    <link rel="stylesheet" href="assets/css/tailwind.css">
-    <link rel="stylesheet" href="assets/css/react-styles.css?v=marketplace-20261209-3">
-    <link rel="stylesheet" href="assets/css/styles.css">
-    <link rel="stylesheet" href="assets/css/commerce-premium.css?v=account-menu-20261228-1">
-    <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
-    <meta property="og:title" content="MallMaze - Account Sign In" />
-    <meta property="og:description" content="Sign in to your MallMaze account with your username, password, or Google account." />
-    <meta property="og:type" content="website" />
-    <link rel="stylesheet" href="assets/css/account-center.css?v=account-center-20261228-2">
-  <link rel="stylesheet" href="assets/css/responsive.css?v=mallmaze-responsive-20261226-2">
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,follow">
+  <meta name="description" content="Continue to the dedicated MallMaze sign-in page.">
+  <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
+  <title>Continue to MallMaze sign in</title>
 </head>
-  <body class="bg-slate-50 min-h-screen flex flex-col">
-    <nav></nav>
-
-    <main class="container mx-auto px-4 py-8 sm:py-12 flex-1 flex items-center justify-center">
-      <div id="login-container" class="w-full"></div>
-    </main>
-
-    <footer class="bg-slate-900 text-white py-10 border-t border-slate-800 mt-14">
-      <div class="container mx-auto px-4">
-        <div class="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h3 class="font-display text-lg font-bold text-white">MallMaze</h3>
-            <p class="text-sm text-slate-400 mt-1">Local store shopping: delivery + Scan&Go.</p>
-          </div>
-          <div class="flex flex-wrap gap-3 text-sm">
-            <a href="index.html" class="text-slate-300 hover:text-white">Home</a>
-            <a href="products.html" class="text-slate-300 hover:text-white">Products</a>
-            <a href="deals.html" class="text-slate-300 hover:text-white">Deals</a>
-            <a href="cart.html" class="text-slate-300 hover:text-white">Cart</a>
-          </div>
-        </div>
-        <div class="border-t border-slate-800 pt-6 mt-6">
-          <p class="text-sm text-slate-500">© 2026 MallMaze. All rights reserved.</p>
-        </div>
-      </div>
-    </footer>
-
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="assets/js/config.js"></script>
-    <script src="assets/js/api-client.js?v=auth-secure-20261219-1"></script>
-    <script src="assets/js/runtime-guard.js"></script>
-    <script src="assets/js/main.js?v=readyvisit-20261229-1"></script>
-    <script src="assets/js/account-center.js?v=account-center-20261228-1"></script>
+<body>
+  <p>Opening MallMaze sign in… <a id="signin-link" href="/signin.html">Continue</a></p>
+  <script>
+    const destination = `/signin.html${location.search}${location.hash}`;
+    document.getElementById('signin-link').href = destination;
+    location.replace(destination);
+  </script>
 </body>
 </html>

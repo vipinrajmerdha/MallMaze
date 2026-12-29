@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>/index.html</loc></url>
+  <url><loc>/shop.html</loc></url>
   <url><loc>/malls.html</loc></url>
   <url><loc>/products.html</loc></url>
   <url><loc>/deals.html</loc></url>
@@ -20,7 +21,6 @@
   <url><loc>/verify-receipt.html</loc></url>
   <url><loc>/offline.html</loc></url>
   <url><loc>/store.html</loc></url>
-  <url><loc>/login.html</loc></url>
   <url><loc>/admin-dashboard.html</loc></url>
   <url><loc>/store-dashboard.html</loc></url>
 </urlset>

@@ -798,7 +798,7 @@
         event.preventDefault();
         const hasSession = Boolean(window.MM_API?.token?.() || window.MM_API?.usesHttpOnlyCookie?.());
         if (!hasSession) {
-          window.location.href = `/login.html?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+          window.location.href = `/signin.html?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
           return;
         }
         const button = document.getElementById('readyvisit-submit');
@@ -836,7 +836,7 @@
           await loadReadyVisitRequests();
         } catch (error) {
           if (error.status === 401) {
-            window.location.href = `/login.html?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+            window.location.href = `/signin.html?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
             return;
           }
           if (status) status.textContent = error.message || 'Could not send the request. Please try again.';
@@ -1133,7 +1133,7 @@
           showPickupPass(res.reservation?.id);
         } catch (err) {
           if (/login required|\(401\)|unauthorized/i.test(String(err?.message || ""))) {
-            window.location.href = `/login.html?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+            window.location.href = `/signin.html?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
             return;
           }
           showToast(err.message || "Failed to create reservation", "error");

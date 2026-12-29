@@ -99,7 +99,7 @@
       if (!uCheck.available) return { error: { message: uCheck.message } };
 
       const origin = window.location.origin;
-      const redirectUrl = origin + '/login.html?verified=true';
+      const redirectUrl = origin + '/signin.html?verified=true';
 
       const { data, error } = await client.auth.signUp({
         email: cleanEmail,
@@ -193,7 +193,7 @@
       const cleanEmail = String(email || '').trim().toLowerCase();
       if (!cleanEmail) return { error: { message: 'Please enter your email address.' } };
 
-      const redirectUrl = window.location.origin + '/login.html?reset=true';
+      const redirectUrl = window.location.origin + '/signin.html?reset=true';
       const { data, error } = await client.auth.resetPasswordForEmail(cleanEmail, {
         redirectTo: redirectUrl
       });
@@ -281,7 +281,7 @@
       const client = getClient();
       if (!client) throw new Error('Supabase client is not available.');
       const cleanEmail = String(email || '').trim().toLowerCase();
-      const redirectUrl = window.location.origin + '/login.html?verified=true';
+      const redirectUrl = window.location.origin + '/signin.html?verified=true';
       const { data, error } = await client.auth.resend({
         type: 'signup',
         email: cleanEmail,
