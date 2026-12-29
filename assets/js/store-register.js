@@ -40,7 +40,7 @@
         representative_name: "",
         representative_email: "",
         representative_phone: "",
-        representative_relationship: "",
+        representative_relationship: "owner",
         city: "Hyderabad",
         phone: "",
         hours: "",
@@ -212,6 +212,7 @@
           state.bannerIsError = true;
         }
       }
+      state.store.representative_relationship = state.store.representative_relationship || "owner";
 
       const updatePreviewOnly = () => {
         const frame = container.querySelector("#sr-preview-frame");

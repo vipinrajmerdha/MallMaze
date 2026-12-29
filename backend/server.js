@@ -505,25 +505,33 @@ function clampInt32(value) {
 }
 
 let lastProjectionError = "";
-let pgProjectionQueue = Promise.resolve();
+let pendingPgProjection = null;
+let pgProjectionWorker = null;
 
 function queuePgProjectionSync(pool, db) {
   // app_state is the transactional source of truth. The mm_* tables are
-  // reporting projections, so keep them current in order without making
-  // authentication or checkout wait for dozens of row-by-row upserts.
-  const snapshot = JSON.parse(JSON.stringify(db || {}));
-  const task = pgProjectionQueue.then(
-    () => syncPgProjection(pool, snapshot),
-    () => syncPgProjection(pool, snapshot)
-  );
-  pgProjectionQueue = task.then(
-    () => { lastProjectionError = ""; },
-    (error) => {
-      lastProjectionError = error?.message || String(error);
-      console.error("[DB PROJECTION ERROR]", lastProjectionError);
-    }
-  );
-  return task;
+  // reporting projections. Keep one worker and coalesce pending snapshots so
+  // a burst of sign-ins does not enqueue a full projection per session write.
+  pendingPgProjection = { pool, snapshot: JSON.parse(JSON.stringify(db || {})) };
+  if (!pgProjectionWorker) {
+    pgProjectionWorker = (async () => {
+      while (pendingPgProjection) {
+        const next = pendingPgProjection;
+        pendingPgProjection = null;
+        try {
+          await syncPgProjection(next.pool, next.snapshot);
+          lastProjectionError = "";
+        } catch (error) {
+          lastProjectionError = error?.message || String(error);
+          console.error("[DB PROJECTION ERROR]", lastProjectionError);
+        }
+      }
+    })().finally(() => {
+      pgProjectionWorker = null;
+      if (pendingPgProjection) queuePgProjectionSync(pendingPgProjection.pool, pendingPgProjection.snapshot);
+    });
+  }
+  return pgProjectionWorker;
 }
 
 async function syncPgProjection(pool, db) {
