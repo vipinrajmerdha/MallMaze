@@ -505,6 +505,26 @@ function clampInt32(value) {
 }
 
 let lastProjectionError = "";
+let pgProjectionQueue = Promise.resolve();
+
+function queuePgProjectionSync(pool, db) {
+  // app_state is the transactional source of truth. The mm_* tables are
+  // reporting projections, so keep them current in order without making
+  // authentication or checkout wait for dozens of row-by-row upserts.
+  const snapshot = JSON.parse(JSON.stringify(db || {}));
+  const task = pgProjectionQueue.then(
+    () => syncPgProjection(pool, snapshot),
+    () => syncPgProjection(pool, snapshot)
+  );
+  pgProjectionQueue = task.then(
+    () => { lastProjectionError = ""; },
+    (error) => {
+      lastProjectionError = error?.message || String(error);
+      console.error("[DB PROJECTION ERROR]", lastProjectionError);
+    }
+  );
+  return task;
+}
 
 async function syncPgProjection(pool, db) {
   const data = normalizeDb(db);
@@ -938,7 +958,7 @@ async function readDb() {
   return normalized;
 }
 
-async function writeDb(db) {
+async function writeDb(db, options = {}) {
   const normalized = normalizeDb(db);
   if (usePostgres()) {
     let pool = null;
@@ -958,12 +978,9 @@ async function writeDb(db) {
       fs.renameSync(tmpFile, DB_FILE);
       return;
     }
-    try {
-      await syncPgProjection(pool, normalized);
-      lastProjectionError = "";
-    } catch (projErr) {
-      lastProjectionError = projErr?.message || String(projErr);
-      console.error("[DB PROJECTION ERROR]", lastProjectionError);
+    const projectionTask = queuePgProjectionSync(pool, normalized);
+    if (options.waitForProjection === true) {
+      try { await projectionTask; } catch { /* app_state remains authoritative */ }
     }
     return;
   }
@@ -3588,7 +3605,7 @@ const routes = {
   },
   "POST /api/auth/google/nonce": async (req, res) => {
     if (!env.googleClientId) return send(res, 503, { error: "Google sign-in is not configured yet." });
-    const ipLimit = checkRateLimit(`google-nonce-ip:${clientIp(req)}`, 20, 15 * 60 * 1000);
+    const ipLimit = await checkRateLimit(`google-nonce-ip:${clientIp(req)}`, 20, 15 * 60 * 1000);
     if (!ipLimit.allowed) {
       return send(res, 429, { error: `Too many Google sign-in requests. Please wait ${ipLimit.retryAfter}s.` });
     }
@@ -7574,7 +7591,21 @@ const server = http.createServer(async (req, res) => {
 });
 
 if (require.main === module) {
-  server.listen(PORT, () => console.log(`MallMaze app listening on http://localhost:${PORT}`));
+  server.listen(PORT, () => {
+    console.log(`MallMaze app listening on http://localhost:${PORT}`);
+    if (usePostgres()) {
+      void (async () => {
+        try {
+          const db = await readDb();
+          const pool = await getPgPool();
+          await queuePgProjectionSync(pool, db);
+        } catch (error) {
+          lastProjectionError = error?.message || String(error);
+          console.error("[DB PROJECTION REBUILD ERROR]", lastProjectionError);
+        }
+      })();
+    }
+  });
   const gracefulShutdown = (signal) => {
     log("info", "server_shutdown_start", { signal });
     server.close(async () => {
