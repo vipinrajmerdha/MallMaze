@@ -9878,7 +9878,7 @@ async function init() {
     persist();
   }
   const shopperExperience = enableShopperExperience(location.pathname.split('/').pop() || 'index.html');
-  renderNavbar();
+  if (!isStoreRegistrationPage) renderNavbar();
 
   if (isAuthPage || isStoreRegistrationPage) {
     // Sign-in must not wait for the shopper catalog or its Render cold start.
@@ -9909,7 +9909,7 @@ async function init() {
     try { sessionStorage.removeItem('mm_session_only'); } catch { }
     state.user = null;
     persist();
-    renderNavbar();
+    if (!isStoreRegistrationPage) renderNavbar();
     if (['login.html', 'signin.html'].includes(file) && loginViewMounted && hadSessionState) renderLogin();
   };
   window.addEventListener('mm:auth-expired', clearExpiredClientSession);
@@ -9918,7 +9918,7 @@ async function init() {
   if (state.user && !window.MM_API?.token?.() && !usesHttpOnlyCookie) {
     state.user = null;
     persist();
-    renderNavbar();
+    if (!isStoreRegistrationPage) renderNavbar();
   }
 
   try {
@@ -9929,7 +9929,7 @@ async function init() {
           if (res?.user) {
             state.user = res.user;
             persist();
-            renderNavbar();
+            if (!isStoreRegistrationPage) renderNavbar();
             hydrateCloudCartWishlist().catch(() => {});
           } else if (res && res.authenticated === false) {
             clearExpiredClientSession();

@@ -159,14 +159,14 @@
       try { account = (await window.MM_API?.me?.())?.user || null; } catch { account = null; }
       if (!account) {
         container.innerHTML = `
-          <section class="sr-access-card" aria-labelledby="sr-access-title">
+          <div class="sr-page sr-access-page"><div class="sr-shell"><section class="sr-access-card" aria-labelledby="sr-access-title">
             <span class="sr-access-icon" aria-hidden="true">MM</span>
             <p class="sr-kicker">MallMaze Store Partner</p>
             <h1 id="sr-access-title">Sign in to start your store application</h1>
             <p>Use your existing MallMaze account or create one. We’ll verify the account email and mobile before accepting a store application.</p>
             <a class="sr-btn-primary sr-access-cta" href="/signin.html?role=shop&amp;next=register-store.html">Continue to secure sign in <span aria-hidden="true">→</span></a>
             <a class="sr-access-secondary" href="/autoshelf.html?view=stores">Browse local stores</a>
-          </section>`;
+          </section></div></div>`;
         return;
       }
       state.account = account;
