@@ -3899,9 +3899,14 @@ const routes = {
       } catch (error) {
         return send(res, 400, { error: error.message || "A supporting document is invalid." });
       }
-      const placeId = String(body.google_place_id || "").trim().slice(0, 200);
-      const placeCheck = placeId ? (db.business_place_checks || []).find((item) => item.user_id === user.id && item.place_id === placeId) : null;
-      if (placeId && !placeCheck) return send(res, 400, { error: "Select your business through the Google Places search before submitting its place ID." });
+      const requestedPlaceId = String(body.google_place_id || "").trim().slice(0, 200);
+      const placeCheck = requestedPlaceId ? (db.business_place_checks || []).find((item) => item.user_id === user.id && item.place_id === requestedPlaceId) : null;
+      // A draft can retain a Place ID after its account-scoped check is missing,
+      // for example after a session change or selection on another service.
+      // Google Maps is optional, so keep the submitted street address and send
+      // the location for manual review instead of rejecting the entire application.
+      const placeSelectionNeedsReview = Boolean(requestedPlaceId && !placeCheck);
+      const placeId = placeCheck ? requestedPlaceId : "";
       const submittedLatitude = body.latitude == null || body.latitude === "" ? null : Number(body.latitude);
       const submittedLongitude = body.longitude == null || body.longitude === "" ? null : Number(body.longitude);
       const hasManualCoordinates = Number.isFinite(submittedLatitude) && Number.isFinite(submittedLongitude)
@@ -3926,8 +3931,8 @@ const routes = {
         id: `store-${Date.now()}-${crypto.randomBytes(5).toString("hex")}`,
         name: displayName, category, address, address_line: address, city: String(body.city || "").trim() || "Hyderabad",
         state: String(body.state || "").trim() || "Telangana", postal_code: String(body.postal_code || "").trim(),
-        latitude: manualPinSelected ? submittedLatitude : (placeCheck?.latitude ?? (hasManualCoordinates ? submittedLatitude : null)),
-        longitude: manualPinSelected ? submittedLongitude : (placeCheck?.longitude ?? (hasManualCoordinates ? submittedLongitude : null)), phone, owner_name: representativeName,
+        latitude: manualPinSelected ? submittedLatitude : (placeCheck?.latitude ?? (placeSelectionNeedsReview ? null : (hasManualCoordinates ? submittedLatitude : null))),
+        longitude: manualPinSelected ? submittedLongitude : (placeCheck?.longitude ?? (placeSelectionNeedsReview ? null : (hasManualCoordinates ? submittedLongitude : null))), phone, owner_name: representativeName,
         owner_user_id: user.id, owner_email: representativeEmail, owner_phone: representativePhone,
         verification_status: "pending", status: "pending", is_published: false,
         application_status: "pending_review", legal_business_name: legalName, business_type: businessType,
@@ -3952,7 +3957,12 @@ const routes = {
       syncStorePartnerRole(db, user);
       await writeDb(db);
       await invalidateCatalogCache([application.id]);
-      send(res, 201, { ok: true, store: publicStore(application), message: "Your store application is saved and pending MallMaze review. Verify the representative mobile before store approval; the storefront, shopper checkout, and payouts remain paused until approval and bank verification." });
+      send(res, 201, {
+        ok: true,
+        store: publicStore(application),
+        location_notice: placeSelectionNeedsReview ? "The saved Google Maps selection could not be confirmed. Your written shop address was saved for manual location review; you can add a confirmed map pin later." : "",
+        message: "Your store application is saved and pending MallMaze review. Verify the representative mobile before store approval; the storefront, shopper checkout, and payouts remain paused until approval and bank verification."
+      });
     });
   },
   "POST /api/stores/access-requests": async (req, res) => {

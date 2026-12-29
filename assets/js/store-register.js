@@ -935,7 +935,7 @@
               state.applicationSubmitted = true;
               state.submittedStoreId = String(savedStore.id || "");
               const savedProductCount = Math.max(0, state.products.length - productErrors.length);
-              const reviewNote = "The application remains pending until the representative mobile is verified and MallMaze approves the store. Shopper visibility, checkout, and payouts stay paused until approval and bank verification.";
+              const reviewNote = `The application remains pending until the representative mobile is verified and MallMaze approves the store. Shopper visibility, checkout, and payouts stay paused until approval and bank verification.${res?.location_notice ? ` ${res.location_notice}` : ""}`;
               state.postSubmitNote = productErrors.length
                 ? `${reviewNote} ${productErrors.length} starter product${productErrors.length === 1 ? " did" : "s did"} not save. Open Products & stock to add or retry them.`
                 : savedProductCount === 0
