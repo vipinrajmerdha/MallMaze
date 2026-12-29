@@ -5151,7 +5151,19 @@ function renderLogin() {
       });
       completeSignIn(response);
     } catch (err) {
-      showServerError(err.message || 'Could not create your account. Please try again.');
+      if (err?.status === 409 && err?.data?.conflict === 'username') {
+        showServerError(err.message || 'That username is already in use. Choose a different username.');
+        signupUsernameInput?.focus();
+      } else if (err?.status === 409 && err?.data?.conflict === 'email') {
+        if (idInput) {
+          idInput.value = email;
+          idInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        showServerError(err.message || 'An account already uses this email. Sign in or choose Continue with Google if you used Google before.');
+        showLoginBtn?.focus();
+      } else {
+        showServerError(err.message || 'Could not create your account. Please try again.');
+      }
     } finally {
       if (signupSubmitBtn) signupSubmitBtn.disabled = false;
       if (signupSubmitBtn) signupSubmitBtn.textContent = 'Create account';

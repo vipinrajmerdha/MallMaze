@@ -3660,10 +3660,13 @@ const routes = {
     return withDbLock(async () => {
       const db = await readDb();
       if (findUserByIdentity(db.users, identity)) {
-        return send(res, 409, { error: "These details are already linked to a MallMaze account. Sign in or try different details." });
+        return send(res, 409, {
+          error: "An account already uses this email. Sign in with that account, or choose Continue with Google if you used Google before.",
+          conflict: "email"
+        });
       }
       if ((db.users || []).some((user) => normalizeUsername(user.username) === username)) {
-        return send(res, 409, { error: "These details are already linked to a MallMaze account. Sign in or try different details." });
+        return send(res, 409, { error: "That username is already in use. Choose a different username.", conflict: "username" });
       }
       const nowIso = new Date().toISOString();
       const user = {
