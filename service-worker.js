@@ -1,4 +1,4 @@
-const CACHE = 'mallmaze-static-v81';
+const CACHE = 'mallmaze-static-v82';
 
 const ASSETS = [
   '/',
@@ -8,6 +8,7 @@ const ASSETS = [
   '/assets/media/mallmaze-app-icon-192.png',
   '/assets/media/mallmaze-app-icon-512.png',
   '/reservations.html',
+  '/visit-requests.html',
   '/malls.html',
   '/mall.html',
   '/products.html',
@@ -33,6 +34,8 @@ const ASSETS = [
   '/offline.html',
   '/assets/js/main.js?v=account-ux-20261228-2',
   '/assets/js/main.js?v=catalog-cards-20261228-2',
+  '/assets/js/main.js?v=readyvisit-20261229-1',
+  '/assets/js/store-visit-requests.js?v=readyvisit-20261229-1',
   '/assets/js/product-reviews.js?v=reviews-20261228-1',
   '/assets/css/product-reviews.css?v=reviews-20261228-1',
   '/assets/js/home-video-guard.js?v=video-guard-20261210-1',
@@ -55,6 +58,7 @@ const ASSETS = [
   '/assets/js/config.js',
   '/assets/js/api-client.js?v=product-photo-studio-20261219-2',
   '/assets/js/api-client.js?v=reviews-20261228-1',
+  '/assets/js/api-client.js?v=readyvisit-20261229-1',
   '/assets/js/product-camera-studio.js?v=product-photo-studio-20261228-1',
   '/assets/css/product-camera-studio.css?v=product-photo-studio-20261220-2',
   '/assets/js/auth-guard.js?v=store-access-20261214-1',
@@ -68,7 +72,8 @@ const ASSETS = [
   '/assets/css/commerce-premium.css?v=account-menu-20261228-1',
   '/assets/css/account-center.css?v=account-center-20261228-2',
   '/assets/js/account-center.js?v=account-center-20261228-1',
-  '/assets/css/reservations-ux.css?v=reservations-ux-20261209-4'
+  '/assets/css/reservations-ux.css?v=reservations-ux-20261228-4',
+  '/assets/css/readyvisit.css?v=readyvisit-20261229-1'
 ];
 
 self.addEventListener('install', (event) => {

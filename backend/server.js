@@ -379,9 +379,10 @@ async function getPgPool() {
 
 function normalizeDb(db) {
   const safe = db && typeof db === "object" ? db : {};
-  for (const key of ["users", "sessions", "otp_challenges", "orders", "payments", "delivery_jobs", "support_tickets", "feedback", "product_reviews", "scan_receipts", "stock_events", "stores", "products", "reservations", "store_payouts", "delivery_partners", "returns"]) {
+  for (const key of ["users", "sessions", "otp_challenges", "orders", "payments", "delivery_jobs", "support_tickets", "feedback", "product_reviews", "scan_receipts", "stock_events", "stores", "products", "reservations", "visit_requests", "store_payouts", "delivery_partners", "returns"]) {
     if (!Array.isArray(safe[key])) safe[key] = [];
   }
+  clearExpiredVisitRequestPhotos(safe);
   if (!safe.user_carts || typeof safe.user_carts !== "object" || Array.isArray(safe.user_carts)) safe.user_carts = {};
   if (!safe.user_wishlists || typeof safe.user_wishlists !== "object" || Array.isArray(safe.user_wishlists)) safe.user_wishlists = {};
   for (const recipient of [...safe.stores, ...safe.delivery_partners]) {
@@ -431,6 +432,29 @@ function normalizeDb(db) {
     }
   }
   return safe;
+}
+
+function clearExpiredVisitRequestPhotos(db, now = Date.now()) {
+  const photoCutoff = now - 48 * 60 * 60 * 1000;
+  let changed = false;
+  for (const request of Array.isArray(db?.visit_requests) ? db.visit_requests : []) {
+    if (!request || typeof request !== "object" || !request.photo_data_url) continue;
+    const createdAt = Date.parse(request.created_at || "");
+    if (!Number.isFinite(createdAt) || createdAt < photoCutoff) {
+      request.photo_data_url = "";
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function hasExpiredVisitRequestPhotos(db, now = Date.now()) {
+  const photoCutoff = now - 48 * 60 * 60 * 1000;
+  return (Array.isArray(db?.visit_requests) ? db.visit_requests : []).some((request) => {
+    if (!request || typeof request !== "object" || !request.photo_data_url) return false;
+    const createdAt = Date.parse(request.created_at || "");
+    return !Number.isFinite(createdAt) || createdAt < photoCutoff;
+  });
 }
 
 function hasPersistedBankSecrets(db) {
@@ -897,8 +921,9 @@ async function readDb() {
       }
       const rawData = result.rows[0].data || {};
       const persistedSecrets = hasPersistedBankSecrets(rawData);
+      const expiredVisitPhotos = hasExpiredVisitRequestPhotos(rawData);
       const normalized = normalizeDb(rawData);
-      if (persistedSecrets) await writeDb(normalized);
+      if (persistedSecrets || expiredVisitPhotos) await writeDb(normalized);
       return normalized;
     } catch (err) {
       warnPgFallback(err);
@@ -907,8 +932,9 @@ async function readDb() {
   ensureDb();
   const rawData = readJson(DB_FILE, {});
   const persistedSecrets = hasPersistedBankSecrets(rawData);
+  const expiredVisitPhotos = hasExpiredVisitRequestPhotos(rawData);
   const normalized = normalizeDb(rawData);
-  if (persistedSecrets) await writeDb(normalized);
+  if (persistedSecrets || expiredVisitPhotos) await writeDb(normalized);
   return normalized;
 }
 
@@ -1153,6 +1179,7 @@ function staticTarget(urlPath) {
     "support.html",
     "sw-reset.html",
     "verify-receipt.html",
+    "visit-requests.html",
     "walkthrough.html",
     "wishlist.html",
     "service-worker.js",
@@ -6189,6 +6216,196 @@ const routes = {
       })
     );
     send(res, out.status, out.body);
+  },
+
+  "POST /api/visit-requests": async (req, res) => {
+    const body = await readBody(req, 600 * 1024);
+    const idemHeader = String(req.headers["idempotency-key"] || "").trim();
+    const idemKey = idemHeader ? `visit-request:${idemHeader}` : "";
+    const { result: out } = await runIdempotent(idemKey, () =>
+      withDbLock(async () => {
+        const db = await readDb();
+        const gate = requireAuth(req, db);
+        if (gate.error) return { status: gate.status, body: { ok: false, error: gate.error } };
+
+        const customerId = String(gate.user.sub || gate.user.id || "");
+        const storeId = String(body.store_id || body.storeId || "").trim();
+        const store = (db.stores || []).find((item) => String(item.id) === storeId);
+        const itemText = String(body.item_text || body.itemText || "").trim().slice(0, 500);
+        if (!storeId || !store) return { status: 404, body: { ok: false, error: "Choose an available MallMaze store." } };
+        if (!storeIsVerified(store) || store.is_published === false || String(store.verification_status || store.status || "").toLowerCase() === "suspended") {
+          return { status: 409, body: { ok: false, error: "This store is not accepting visit requests right now." } };
+        }
+        if (itemText.length < 3) return { status: 400, body: { ok: false, error: "Describe the item or shopping need in a little more detail." } };
+
+        const productId = String(body.product_id || body.productId || "").trim();
+        let product = productId ? (db.products || []).find((item) => String(item.id) === productId) : null;
+        if (productId && !product) {
+          const catalog = await catalogResponse();
+          product = (catalog.products || []).find((item) => String(item.id) === productId) || null;
+        }
+        if (productId && (!product || String(product.store_id || product.storeId || "") !== storeId)) {
+          return { status: 400, body: { ok: false, error: "That product is not listed at the selected store." } };
+        }
+
+        const photoDataUrl = String(body.photo_data_url || "");
+        if (photoDataUrl && (photoDataUrl.length > 380 * 1024 || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(photoDataUrl))) {
+          return { status: 400, body: { ok: false, error: "The reference photo must be a small JPEG, PNG, or WebP image." } };
+        }
+
+        const visitAt = String(body.visit_at || "").trim();
+        if (visitAt && !Number.isFinite(Date.parse(visitAt))) {
+          return { status: 400, body: { ok: false, error: "Choose a valid visit time or leave it blank." } };
+        }
+        const activeCount = (db.visit_requests || []).filter((item) => String(item.customer_id) === customerId && ["pending_store", "needs_details"].includes(String(item.status))).length;
+        if (activeCount >= 20) return { status: 429, body: { ok: false, error: "You have too many open visit requests. Refresh your requests and try again later." } };
+
+        const now = new Date().toISOString();
+        const request = {
+          id: `VR-${crypto.randomUUID()}`,
+          customer_id: customerId,
+          customer_name: String(gate.user.name || "MallMaze shopper").trim().slice(0, 100),
+          store_id: storeId,
+          store_name: String(store.name || "Local store").trim().slice(0, 120),
+          product_id: productId || "",
+          product_name: String(product?.name || body.product_name || "").trim().slice(0, 160),
+          item_text: itemText,
+          category: String(body.category || product?.category || "").trim().slice(0, 80),
+          variant: String(body.variant || "").trim().slice(0, 120),
+          photo_data_url: photoDataUrl,
+          visit_at: visitAt || "",
+          support_request: String(body.support_request || "").trim().slice(0, 500),
+          status: "pending_store",
+          store_response: null,
+          created_at: now,
+          updated_at: now
+        };
+        db.visit_requests = [request, ...(db.visit_requests || [])];
+        await writeDb(db);
+        return { status: 201, body: { ok: true, visit_request: { ...request, photo_data_url: "" } } };
+      })
+    );
+    send(res, out.status, out.body);
+  },
+
+  "GET /api/visit-requests": async (req, res, parsed) => {
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { ok: false, error: gate.error });
+    const storeId = String(parsed.searchParams.get("store_id") || "").trim();
+    const uid = String(gate.user.sub || gate.user.id || "");
+    let rows = db.visit_requests || [];
+    if (storeId) {
+      if (String(gate.user.role || "").toLowerCase() !== "admin" && !storeOwnedBy(db, storeId, uid)) {
+        return send(res, 403, { ok: false, error: "Store owner access required" });
+      }
+      rows = rows.filter((item) => String(item.store_id) === storeId);
+    } else {
+      rows = rows.filter((item) => String(item.customer_id) === uid);
+    }
+    send(res, 200, { ok: true, visit_requests: rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))) });
+  },
+
+  "POST /api/visit-requests/respond": async (req, res) => {
+    const body = await readBody(req);
+    return withDbLock(async () => {
+      const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { ok: false, error: gate.error });
+      const requestId = String(body.id || body.request_id || "").trim();
+      const visitRequest = (db.visit_requests || []).find((item) => String(item.id) === requestId);
+      if (!visitRequest) return send(res, 404, { ok: false, error: "Visit request not found." });
+      const uid = String(gate.user.sub || gate.user.id || "");
+      if (String(gate.user.role || "").toLowerCase() !== "admin" && !storeOwnedBy(db, visitRequest.store_id, uid)) {
+        return send(res, 403, { ok: false, error: "Only this store's owner can reply to the request." });
+      }
+      if (!["pending_store", "needs_details"].includes(String(visitRequest.status))) {
+        return send(res, 409, { ok: false, error: "This request has already been answered or closed." });
+      }
+      const status = String(body.status || "").trim().toLowerCase();
+      if (!["confirmed", "not_available", "needs_details"].includes(status)) {
+        return send(res, 400, { ok: false, error: "Choose a valid response." });
+      }
+      const responseNote = String(body.response_note || "").trim().slice(0, 500);
+      if (status === "needs_details" && responseNote.length < 3) {
+        return send(res, 400, { ok: false, error: "Write the question or details you need from the shopper." });
+      }
+      const supportStatus = String(body.support_status || "not_requested").trim().toLowerCase();
+      if (!["not_requested", "confirmed", "partial", "unable"].includes(supportStatus)) {
+        return send(res, 400, { ok: false, error: "Choose a valid support response." });
+      }
+      const priceRaw = body.confirmed_price;
+      const price = priceRaw === "" || priceRaw == null ? null : Number(priceRaw);
+      if (price !== null && (!Number.isFinite(price) || price < 0 || price > 100000000)) {
+        return send(res, 400, { ok: false, error: "Enter a valid item price." });
+      }
+      const holdUntil = String(body.hold_until || "").trim();
+      if (holdUntil && (status !== "confirmed" || !Number.isFinite(Date.parse(holdUntil)) || Date.parse(holdUntil) <= Date.now())) {
+        return send(res, 400, { ok: false, error: "A set-aside time must be a future time on a confirmed visit." });
+      }
+      visitRequest.status = status;
+      visitRequest.store_response = {
+        item: String(body.confirmed_item || visitRequest.product_name || "").trim().slice(0, 160),
+        variant: String(body.confirmed_variant || visitRequest.variant || "").trim().slice(0, 120),
+        price_inr: price,
+        hold_until: holdUntil.slice(0, 80),
+        support_status: visitRequest.support_request ? supportStatus : "not_requested",
+        note: responseNote,
+        responded_by: uid,
+        responded_at: new Date().toISOString()
+      };
+      visitRequest.photo_data_url = "";
+      visitRequest.updated_at = visitRequest.store_response.responded_at;
+      await writeDb(db);
+      send(res, 200, { ok: true, visit_request: visitRequest });
+    });
+  },
+
+  "POST /api/visit-requests/reply": async (req, res) => {
+    const body = await readBody(req);
+    return withDbLock(async () => {
+      const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { ok: false, error: gate.error });
+      const requestId = String(body.id || body.request_id || "").trim();
+      const visitRequest = (db.visit_requests || []).find((item) => String(item.id) === requestId);
+      if (!visitRequest) return send(res, 404, { ok: false, error: "Visit request not found." });
+      const uid = String(gate.user.sub || gate.user.id || "");
+      if (String(visitRequest.customer_id) !== uid) return send(res, 403, { ok: false, error: "You can only reply to your own visit request." });
+      if (String(visitRequest.status) !== "needs_details") {
+        return send(res, 409, { ok: false, error: "The store is not waiting for more details on this request." });
+      }
+      const reply = String(body.reply || body.message || "").trim().slice(0, 500);
+      if (reply.length < 3) return send(res, 400, { ok: false, error: "Add a little more detail before sending your reply." });
+      visitRequest.customer_reply = reply;
+      visitRequest.customer_replied_at = new Date().toISOString();
+      visitRequest.status = "pending_store";
+      visitRequest.updated_at = visitRequest.customer_replied_at;
+      await writeDb(db);
+      send(res, 200, { ok: true, visit_request: visitRequest });
+    });
+  },
+
+  "POST /api/visit-requests/cancel": async (req, res) => {
+    const body = await readBody(req);
+    return withDbLock(async () => {
+      const db = await readDb();
+      const gate = requireAuth(req, db);
+      if (gate.error) return send(res, gate.status, { ok: false, error: gate.error });
+      const requestId = String(body.id || body.request_id || "").trim();
+      const visitRequest = (db.visit_requests || []).find((item) => String(item.id) === requestId);
+      if (!visitRequest) return send(res, 404, { ok: false, error: "Visit request not found." });
+      const uid = String(gate.user.sub || gate.user.id || "");
+      if (String(visitRequest.customer_id) !== uid) return send(res, 403, { ok: false, error: "You can only cancel your own visit request." });
+      if (!["pending_store", "needs_details"].includes(String(visitRequest.status))) {
+        return send(res, 409, { ok: false, error: "This request has already been answered and cannot be cancelled." });
+      }
+      visitRequest.status = "cancelled";
+      visitRequest.photo_data_url = "";
+      visitRequest.updated_at = new Date().toISOString();
+      await writeDb(db);
+      send(res, 200, { ok: true, visit_request: visitRequest });
+    });
   },
 
   "POST /api/reservations/verify-pickup": async (req, res) => {

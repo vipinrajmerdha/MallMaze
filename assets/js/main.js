@@ -3698,7 +3698,7 @@ function renderLogin() {
   const requiresShopPortal = [
     'dashboard.html', 'store-dashboard.html', 'pos-orders.html', 'payments.html',
     'inventory.html', 'customers.html', 'reports.html', 'profit-loss.html',
-    'expenses.html', 'statistics.html'
+    'expenses.html', 'statistics.html', 'visit-requests.html'
   ].includes(requestedPage);
   let requiresAdminPortal = loginRole === 'admin' || requestedPage === 'admin-dashboard.html';
   const hasPortalAccess = (user) => {

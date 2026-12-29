@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="assets/css/react-styles.css?v=marketplace-20261227-1">
     <link rel="stylesheet" href="assets/css/styles.css">
     <link rel="stylesheet" href="assets/css/reservations-ux.css?v=reservations-ux-20261228-4">
+    <link rel="stylesheet" href="assets/css/readyvisit.css?v=readyvisit-20261229-1">
     <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -86,6 +87,93 @@
         <span class="reservation-step-line" aria-hidden="true"></span>
         <div class="reservation-howto-step"><span class="reservation-step-number">3</span><span><strong>Visit and try</strong><small>Show your pickup pass</small></span></div>
       </div>
+
+      <section class="readyvisit-shell" aria-labelledby="readyvisit-title">
+        <div class="readyvisit-intro">
+          <div class="readyvisit-intro-copy">
+            <span class="readyvisit-kicker"><span aria-hidden="true">✦</span> READYVISIT · STORE CONFIRMATION</span>
+            <h2 id="readyvisit-title">Show us what you need. Know before you go.</h2>
+            <p>Describe an item or add a reference photo. Your chosen store can confirm the item, price, visit time, and any support you request before you travel.</p>
+            <div class="readyvisit-promise-row" aria-label="ReadyVisit safeguards">
+              <span>Store confirms stock</span><span>Pay at the store</span><span>Photo shared only with this store</span>
+            </div>
+          </div>
+          <div class="readyvisit-flow-mark" aria-hidden="true">
+            <span class="readyvisit-flow-icon">⌕</span><i></i><span class="readyvisit-flow-icon">✓</span><i></i><span class="readyvisit-flow-icon">↗</span>
+          </div>
+        </div>
+
+        <div class="readyvisit-body">
+          <form id="readyvisit-form" class="readyvisit-form">
+            <div class="readyvisit-form-head">
+              <div><span class="readyvisit-step-label">YOUR SHOPPING REQUEST</span><h3>What should the store check?</h3></div>
+              <span class="readyvisit-private-pill"><span aria-hidden="true">●</span> Private request</span>
+            </div>
+
+            <label class="readyvisit-field">
+              <span>Item or shopping need <b aria-hidden="true">*</b></span>
+              <textarea id="readyvisit-item" name="item_text" rows="3" maxlength="500" required placeholder="Example: black running shoes, size 8, cushioned sole, around ₹4,000"></textarea>
+              <small>Include a model, size, colour, budget, or what you need it for.</small>
+            </label>
+
+            <div class="readyvisit-capture-row">
+              <label class="readyvisit-photo-picker" for="readyvisit-photo">
+                <span class="readyvisit-capture-icon" aria-hidden="true">▧</span>
+                <span><strong>Add a reference photo</strong><small>Store checks it; no AI image match yet</small></span>
+                <input id="readyvisit-photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" />
+              </label>
+              <button class="readyvisit-voice-button" id="readyvisit-voice" type="button" aria-pressed="false">
+                <span class="readyvisit-capture-icon" aria-hidden="true">◉</span>
+                <span><strong>Speak your request</strong><small id="readyvisit-voice-status">Type instead if voice input is unavailable</small></span>
+              </button>
+            </div>
+            <div id="readyvisit-photo-preview" class="readyvisit-photo-preview" hidden>
+              <img id="readyvisit-photo-image" alt="Private reference photo preview" />
+              <span id="readyvisit-photo-name"></span>
+              <button type="button" id="readyvisit-photo-remove" aria-label="Remove reference photo">Remove</button>
+            </div>
+
+            <div class="readyvisit-two-fields">
+              <label class="readyvisit-field">
+                <span>Choose a store <b aria-hidden="true">*</b></span>
+                <select id="readyvisit-store" name="store_id" required><option value="">Loading stores…</option></select>
+              </label>
+              <label class="readyvisit-field">
+                <span>When might you visit? <em>Optional</em></span>
+                <input id="readyvisit-time" name="visit_at" type="datetime-local" />
+              </label>
+            </div>
+
+            <label class="readyvisit-field">
+              <span>Anything that would help your visit? <em>Optional</em></span>
+              <textarea id="readyvisit-support" name="support_request" rows="2" maxlength="500" placeholder="Example: please show the item at the entrance, communicate by text, or have a seat available"></textarea>
+              <small>Share only practical instructions. No diagnosis is needed.</small>
+            </label>
+
+            <div class="readyvisit-submit-row">
+              <p id="readyvisit-form-status" role="status" aria-live="polite">The store must confirm details before they are treated as available or held.</p>
+              <button class="readyvisit-submit" id="readyvisit-submit" type="submit"><span>Ask this store to confirm</span><span aria-hidden="true">→</span></button>
+            </div>
+          </form>
+
+          <aside class="readyvisit-side-note">
+            <div class="readyvisit-side-icon" aria-hidden="true">✓</div>
+            <span class="readyvisit-step-label">WHAT HAPPENS NEXT</span>
+            <h3>A real answer before the trip</h3>
+            <ol>
+              <li><span>1</span><p><strong>You send one request</strong><small>Only the store you choose receives it.</small></p></li>
+              <li><span>2</span><p><strong>The shop checks and replies</strong><small>It can confirm, suggest another item, or say it cannot help.</small></p></li>
+              <li><span>3</span><p><strong>You decide whether to visit</strong><small>See the store’s response and any hold time first.</small></p></li>
+            </ol>
+            <p class="readyvisit-side-footnote">A request is not a reservation. A store may say it has set an item aside, but MallMaze does not lock stock or take payment.</p>
+          </aside>
+        </div>
+
+        <div id="readyvisit-requests-wrap" class="readyvisit-requests-wrap" hidden>
+          <div class="readyvisit-requests-heading"><div><span class="readyvisit-step-label">YOUR VISIT REQUESTS</span><h3>Store replies</h3></div><button id="readyvisit-refresh" type="button" aria-label="Refresh visit requests">Refresh</button></div>
+          <div id="readyvisit-requests" class="readyvisit-request-list" role="list"></div>
+        </div>
+      </section>
 
       <!-- Your Reservations Section (auto-hidden when 0 holds so Stores & Products take center stage) -->
       <section id="my-reservations-section" class="mb-10" hidden>
@@ -278,7 +366,7 @@
     <script src="assets/js/config.js"></script>
     <script src="assets/js/api-client.js?v=auth-secure-20261211-2"></script>
     <script src="assets/js/runtime-guard.js" defer></script>
-    <script src="assets/js/main.js?v=catalog-cards-20261228-1" defer></script>
+    <script src="assets/js/main.js?v=readyvisit-20261229-1" defer></script>
     <script src="assets/js/qr.js"></script>
     <script>
       let reservationsList = [];
@@ -294,6 +382,10 @@
       let reservationProductQuery = '';
       let reservationStoreFilter = 'all';
       let reservationInStockOnly = false;
+      let readyVisitPhotoData = '';
+      let readyVisitSelectedProduct = null;
+      let readyVisitSpeechRecognition = null;
+      let readyVisitSearchTimer = null;
 
       // Load on start
       document.addEventListener("DOMContentLoaded", () => {
@@ -311,6 +403,19 @@
           reservationInStockOnly = event.target.checked;
           renderReserveProducts();
         });
+        document.getElementById('readyvisit-form')?.addEventListener('submit', submitReadyVisitRequest);
+        document.getElementById('readyvisit-photo')?.addEventListener('change', handleReadyVisitPhoto);
+        document.getElementById('readyvisit-photo-remove')?.addEventListener('click', clearReadyVisitPhoto);
+        document.getElementById('readyvisit-refresh')?.addEventListener('click', loadReadyVisitRequests);
+        document.getElementById('readyvisit-voice')?.addEventListener('click', toggleReadyVisitVoiceInput);
+        document.getElementById('readyvisit-item')?.addEventListener('input', () => {
+          readyVisitSelectedProduct = null;
+          const selected = document.getElementById('readyvisit-store');
+          if (selected) selected.disabled = false;
+        });
+        window.setInterval(() => {
+          if (document.visibilityState === 'visible') loadReadyVisitRequests();
+        }, 60000);
         document.getElementById('reserve-clear-catalog-filters')?.addEventListener('click', () => {
           if (reservationCatalogLoadFailed) {
             reservationCatalogLoaded = false;
@@ -355,6 +460,7 @@
             option.textContent = `${store.name || store.store_name}${city ? ` (${city})` : ''}`;
             select.append(option);
           });
+          populateReadyVisitStoreSelect(stores);
           select.disabled = false;
           submit.disabled = false;
           if (!syncReservationStoreSelection()) return;
@@ -380,6 +486,7 @@
           reservationCatalogStores = (data.stores || []).filter(store => store && (store.id || store.store_id));
           reservationCatalogProducts = (data.products || []).filter(product => product && (product.id || product.name));
           reservationCatalogLoaded = true;
+          populateReadyVisitStoreSelect(reservationCatalogStores);
           const stores = reservationCatalogStores.slice(0, 12);
 
           const storeFilter = document.getElementById('reserve-store-filter');
@@ -498,6 +605,7 @@
                   <button type="button" data-quick-reserve="${idx}" class="mt-auto pt-2 w-full" ${outOfStock ? 'disabled aria-label="Out of stock"' : ''}>
                     <span class="inline-flex w-full min-h-9 items-center justify-center rounded-xl bg-amber-400 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-300 transition">${outOfStock ? 'Out of stock' : 'Reserve &amp; Try'}</span>
                   </button>
+                  <button type="button" data-readyvisit-product="${idx}" class="readyvisit-card-link">Ask the store to check first</button>
                 </div>
               </article>
             `;
@@ -510,12 +618,19 @@
               openNewReservationModal(p);
             });
           });
+          productsWrap.querySelectorAll('[data-readyvisit-product]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const product = filteredProducts[Number(btn.getAttribute('data-readyvisit-product'))];
+              if (product) prefillReadyVisit(product);
+            });
+          });
       }
 
       async function loadReservations() {
         const mySection = document.getElementById("my-reservations-section");
         const grid = document.getElementById("reservations-grid");
         loadReserveCatalog();
+        loadReadyVisitRequests();
         const hasSession = Boolean(window.MM_API?.token?.() || window.MM_API?.usesHttpOnlyCookie?.());
         if (!hasSession) {
           reservationsList = [];
@@ -550,6 +665,249 @@
 
       function escapeReservationText(value) {
         return String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
+      }
+
+      function populateReadyVisitStoreSelect(stores) {
+        const select = document.getElementById('readyvisit-store');
+        if (!select) return;
+        const previous = select.value;
+        select.replaceChildren(new Option('Choose a store', ''));
+        (stores || []).forEach(store => {
+          const id = String(store.id || store.store_id || '');
+          if (!id) return;
+          const place = store.area || store.city || store.location || '';
+          select.append(new Option(`${store.name || store.store_name || 'Local store'}${place ? ` · ${place}` : ''}`, id));
+        });
+        if (Array.from(select.options).some(option => option.value === previous)) select.value = previous;
+        select.disabled = select.options.length <= 1;
+        if (select.disabled) select.firstElementChild.textContent = 'No stores available';
+      }
+
+      function prefillReadyVisit(product) {
+        readyVisitSelectedProduct = product;
+        const item = document.getElementById('readyvisit-item');
+        const storeSelect = document.getElementById('readyvisit-store');
+        const text = [product.name, product.size ? `size ${product.size}` : '', product.color || ''].filter(Boolean).join(', ');
+        if (item) item.value = text;
+        if (storeSelect) {
+          const storeId = reservationProductStoreId(product);
+          storeSelect.disabled = false;
+          if (storeId && Array.from(storeSelect.options).some(option => option.value === storeId)) {
+            storeSelect.value = storeId;
+            storeSelect.disabled = true;
+          }
+        }
+        document.getElementById('readyvisit-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setTimeout(() => item?.focus(), 350);
+      }
+
+      async function handleReadyVisitPhoto(event) {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        if (!/^image\/(?:jpeg|png|webp)$/i.test(file.type || '')) {
+          showToast('Choose a JPEG, PNG, or WebP reference photo.', 'error');
+          event.target.value = '';
+          return;
+        }
+        if (file.size > 12 * 1024 * 1024) {
+          showToast('That photo is too large. Choose one under 12 MB.', 'error');
+          event.target.value = '';
+          return;
+        }
+        const name = document.getElementById('readyvisit-photo-name');
+        if (name) name.textContent = 'Preparing a private, compressed photo…';
+        try {
+          const bitmap = await createImageBitmap(file);
+          const scale = Math.min(1, 960 / Math.max(bitmap.width, bitmap.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+          canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+          canvas.getContext('2d', { alpha: false }).drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          bitmap.close?.();
+          let blob = null;
+          for (const quality of [0.78, 0.62, 0.48]) {
+            blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', quality));
+            if (blob && blob.size <= 250 * 1024) break;
+          }
+          if (!blob || blob.size > 280 * 1024) throw new Error('This photo could not be compressed enough. Try a smaller image.');
+          readyVisitPhotoData = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('The photo could not be read.'));
+            reader.readAsDataURL(blob);
+          });
+          const preview = document.getElementById('readyvisit-photo-preview');
+          const image = document.getElementById('readyvisit-photo-image');
+          if (image) image.src = readyVisitPhotoData;
+          if (name) name.textContent = `${file.name} · ${(blob.size / 1024).toFixed(0)} KB`;
+          if (preview) preview.hidden = false;
+        } catch (error) {
+          readyVisitPhotoData = '';
+          event.target.value = '';
+          document.getElementById('readyvisit-photo-preview').hidden = true;
+          showToast(error.message || 'The photo could not be prepared.', 'error');
+        }
+      }
+
+      function clearReadyVisitPhoto() {
+        readyVisitPhotoData = '';
+        const input = document.getElementById('readyvisit-photo');
+        const image = document.getElementById('readyvisit-photo-image');
+        if (input) input.value = '';
+        if (image) image.removeAttribute('src');
+        const preview = document.getElementById('readyvisit-photo-preview');
+        if (preview) preview.hidden = true;
+      }
+
+      function toggleReadyVisitVoiceInput() {
+        if (readyVisitSpeechRecognition) {
+          readyVisitSpeechRecognition.stop();
+          return;
+        }
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const status = document.getElementById('readyvisit-voice-status');
+        if (!SpeechRecognition) {
+          if (status) status.textContent = 'Voice input is not supported here. Please type your request.';
+          return;
+        }
+        const recognition = new SpeechRecognition();
+        recognition.lang = navigator.language || 'en-IN';
+        recognition.interimResults = false;
+        recognition.continuous = false;
+        recognition.maxAlternatives = 1;
+        readyVisitSpeechRecognition = recognition;
+        recognition.onstart = () => {
+          document.getElementById('readyvisit-voice')?.setAttribute('aria-pressed', 'true');
+          if (status) status.textContent = 'Listening… tap again to stop';
+        };
+        recognition.onresult = event => {
+          const spoken = String(event.results?.[0]?.[0]?.transcript || '').trim();
+          const item = document.getElementById('readyvisit-item');
+          if (item && spoken) item.value = `${item.value.trim()}${item.value.trim() ? ' ' : ''}${spoken}`.slice(0, 500);
+        };
+        recognition.onerror = () => { if (status) status.textContent = 'Could not hear that. Please type your request.'; };
+        recognition.onend = () => {
+          readyVisitSpeechRecognition = null;
+          document.getElementById('readyvisit-voice')?.setAttribute('aria-pressed', 'false');
+          if (status && status.textContent === 'Listening… tap again to stop') status.textContent = 'Voice transcription is not saved by MallMaze.';
+        };
+        try { recognition.start(); } catch { if (status) status.textContent = 'Voice input could not start. Please type instead.'; }
+      }
+
+      async function submitReadyVisitRequest(event) {
+        event.preventDefault();
+        const hasSession = Boolean(window.MM_API?.token?.() || window.MM_API?.usesHttpOnlyCookie?.());
+        if (!hasSession) {
+          window.location.href = `/login.html?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+          return;
+        }
+        const button = document.getElementById('readyvisit-submit');
+        const itemText = String(document.getElementById('readyvisit-item')?.value || '').trim();
+        const storeId = String(document.getElementById('readyvisit-store')?.value || '');
+        const status = document.getElementById('readyvisit-form-status');
+        if (!itemText || !storeId) return;
+        button.disabled = true;
+        button.querySelector('span:first-child').textContent = 'Sending to the store…';
+        if (status) status.textContent = 'Sending your private request…';
+        const localTime = String(document.getElementById('readyvisit-time')?.value || '');
+        const matchedProductId = readyVisitSelectedProduct && String(reservationProductStoreId(readyVisitSelectedProduct) || '') === storeId
+          ? String(readyVisitSelectedProduct.id || '')
+          : '';
+        try {
+          await window.MM_API.createVisitRequest({
+            store_id: storeId,
+            product_id: matchedProductId,
+            product_name: readyVisitSelectedProduct?.name || '',
+            item_text: itemText,
+            category: readyVisitSelectedProduct?.category || '',
+            variant: [readyVisitSelectedProduct?.size, readyVisitSelectedProduct?.color].filter(Boolean).join(' · '),
+            photo_data_url: readyVisitPhotoData,
+            visit_at: localTime ? new Date(localTime).toISOString() : '',
+            support_request: String(document.getElementById('readyvisit-support')?.value || '').trim()
+          });
+          document.getElementById('readyvisit-form').reset();
+          readyVisitSelectedProduct = null;
+          clearReadyVisitPhoto();
+          const storeSelect = document.getElementById('readyvisit-store');
+          storeSelect.disabled = false;
+          storeSelect.value = '';
+          if (status) status.textContent = 'Sent. This is a request, not a hold; wait for the store’s reply before travelling.';
+          showToast('Request sent to the store.', 'success');
+          await loadReadyVisitRequests();
+        } catch (error) {
+          if (error.status === 401) {
+            window.location.href = `/login.html?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+            return;
+          }
+          if (status) status.textContent = error.message || 'Could not send the request. Please try again.';
+          showToast(error.message || 'Could not send the request.', 'error');
+        } finally {
+          button.disabled = false;
+          button.querySelector('span:first-child').textContent = 'Ask this store to confirm';
+        }
+      }
+
+      function readyVisitStatusLabel(status) {
+        return ({ pending_store: 'Waiting for store', confirmed: 'Store confirmed', not_available: 'Not available', needs_details: 'Store needs details', cancelled: 'Cancelled' })[status] || 'Request update';
+      }
+
+      function formatReadyVisitTime(value) {
+        if (!value) return '';
+        const parsed = new Date(value);
+        return Number.isNaN(parsed.getTime()) ? '' : parsed.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+      }
+
+      async function loadReadyVisitRequests() {
+        const wrap = document.getElementById('readyvisit-requests-wrap');
+        const list = document.getElementById('readyvisit-requests');
+        if (!wrap || !list) return;
+        const hasSession = Boolean(window.MM_API?.token?.() || window.MM_API?.usesHttpOnlyCookie?.());
+        if (!hasSession) { wrap.hidden = true; return; }
+        try {
+          const data = await window.MM_API.visitRequests();
+          const rows = data.visit_requests || [];
+          wrap.hidden = rows.length === 0;
+          list.innerHTML = rows.map(request => {
+            const response = request.store_response || {};
+            const photo = /^data:image\/(?:jpeg|png|webp);base64,/.test(String(request.photo_data_url || '')) ? request.photo_data_url : '';
+            const status = escapeReservationText(readyVisitStatusLabel(request.status));
+            return `<article class="readyvisit-request-card" role="listitem">
+              <div class="readyvisit-request-copy">
+                ${photo ? `<img class="readyvisit-request-thumb" src="${photo}" alt="Your private reference photo" loading="lazy">` : ''}
+                <div><div class="readyvisit-request-meta"><span class="readyvisit-status readyvisit-status-${escapeReservationText(request.status)}">${status}</span><span>${escapeReservationText(request.store_name || 'Local store')}</span></div>
+                <h4>${escapeReservationText(request.item_text || request.product_name || 'Shopping request')}</h4>
+                ${request.support_request ? `<p><strong>Visit request:</strong> ${escapeReservationText(request.support_request)}</p>` : ''}
+                ${request.visit_at ? `<p><strong>Preferred visit:</strong> ${escapeReservationText(formatReadyVisitTime(request.visit_at))}</p>` : ''}
+                ${request.store_response ? `<div class="readyvisit-store-reply"><strong>${request.status === 'needs_details' ? 'The store needs one more detail' : 'Store reply'}</strong><p>${response.item ? `${escapeReservationText(response.item)}${response.variant ? ` · ${escapeReservationText(response.variant)}` : ''}` : ''}${response.price_inr != null ? ` · ₹${Number(response.price_inr).toLocaleString('en-IN')}` : ''}</p>${response.hold_until ? `<p>Store says it will set this aside until ${escapeReservationText(formatReadyVisitTime(response.hold_until) || response.hold_until)}. MallMaze does not lock stock.</p>` : ''}${request.support_request ? `<p>Support: ${escapeReservationText(response.support_status || 'not confirmed')}</p>` : ''}${response.note ? `<p>${escapeReservationText(response.note)}</p>` : ''}</div>` : '<p class="readyvisit-wait-copy">The store has not confirmed availability yet.</p>'}
+                ${request.customer_reply ? `<div class="readyvisit-shopper-reply"><strong>Your latest reply</strong><p>${escapeReservationText(request.customer_reply)}</p></div>` : ''}
+                ${request.status === 'needs_details' ? `<form class="readyvisit-followup" data-readyvisit-reply-form="${escapeReservationText(request.id)}"><label for="readyvisit-reply-${escapeReservationText(request.id)}">Reply to the store</label><textarea id="readyvisit-reply-${escapeReservationText(request.id)}" name="reply" maxlength="500" required placeholder="Add the detail the store asked for"></textarea><button type="submit">Send reply</button></form>` : ''}</div>
+              </div>
+              <div class="readyvisit-request-actions"><span>Sent ${escapeReservationText(formatReadyVisitTime(request.created_at))}</span>${['pending_store', 'needs_details'].includes(request.status) ? `<button type="button" data-readyvisit-cancel="${escapeReservationText(request.id)}">Cancel request</button>` : ''}</div>
+            </article>`;
+          }).join('');
+          list.querySelectorAll('[data-readyvisit-cancel]').forEach(button => button.addEventListener('click', async () => {
+            button.disabled = true;
+            try { await window.MM_API.cancelVisitRequest({ id: button.dataset.readyvisitCancel }); await loadReadyVisitRequests(); }
+            catch (error) { showToast(error.message || 'Could not cancel the request.', 'error'); button.disabled = false; }
+          }));
+          list.querySelectorAll('[data-readyvisit-reply-form]').forEach(form => form.addEventListener('submit', async event => {
+            event.preventDefault();
+            const button = form.querySelector('button[type="submit"]');
+            const reply = String(new FormData(form).get('reply') || '').trim();
+            if (!reply) return;
+            button.disabled = true;
+            try {
+              await window.MM_API.replyToVisitRequest({ id: form.dataset.readyvisitReplyForm, reply });
+              await loadReadyVisitRequests();
+            } catch (error) {
+              showToast(error.message || 'Could not send your reply.', 'error');
+              button.disabled = false;
+            }
+          }));
+        } catch (error) {
+          wrap.hidden = false;
+          list.innerHTML = `<p class="readyvisit-load-error">${escapeReservationText(error.message || 'Could not load visit requests.')}</p>`;
+        }
       }
 
       function safeReservationImage(value) {

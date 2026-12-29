@@ -238,6 +238,20 @@
       if (params?.store_id) q.set("store_id", params.store_id);
       return request(`/reservations${q.toString() ? `?${q.toString()}` : ""}`);
     },
+    createVisitRequest: (payload, idempotencyKey) => request("/visit-requests", {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey || newIdempotencyKey() },
+      body: payload,
+      timeoutMs: 30000
+    }),
+    visitRequests: (params) => {
+      const q = new URLSearchParams();
+      if (params?.store_id) q.set("store_id", params.store_id);
+      return request(`/visit-requests${q.toString() ? `?${q.toString()}` : ""}`);
+    },
+    respondVisitRequest: (payload) => request("/visit-requests/respond", { method: "POST", body: payload }),
+    replyToVisitRequest: (payload) => request("/visit-requests/reply", { method: "POST", body: payload }),
+    cancelVisitRequest: (payload) => request("/visit-requests/cancel", { method: "POST", body: payload }),
     cancelReservation: (payload) => request("/reservations/cancel", { method: "POST", body: payload }),
     verifyPickup: (payload) => request("/reservations/verify-pickup", { method: "POST", body: payload }),
     storeAnalytics: (storeId) => request(`/store/analytics?store_id=${encodeURIComponent(String(storeId || ""))}`),
