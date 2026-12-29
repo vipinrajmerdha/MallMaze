@@ -3520,7 +3520,8 @@ const routes = {
   "GET /api/maps/config": async (_req, res) => send(res, 200, {
     ok: true,
     maps_js_api_key: env.googleMapsBrowserKey,
-    maps_configured: Boolean(env.googleMapsBrowserKey)
+    maps_configured: Boolean(env.googleMapsBrowserKey),
+    places_verification_configured: Boolean(env.googlePlacesApiKey)
   }),
   "GET /api/catalog": async (_req, res, parsed) => {
     const full = await catalogResponse({
@@ -3793,10 +3794,15 @@ const routes = {
     const db = await readDb();
     const gate = requireAuth(req, db);
     if (gate.error) return send(res, gate.status, { error: gate.error });
-    if (!env.googlePlacesApiKey) return send(res, 503, { error: "Google Places is not configured. Enter the address manually." });
     const body = await readBody(req);
     const placeId = String(body.place_id || "").trim().slice(0, 200);
-    if (!placeId) return send(res, 400, { error: "Select a place from the search results." });
+    if (!placeId) return send(res, 400, { error: "Select or pin a Google Maps place first." });
+    const cachedPlace = (db.business_place_checks || []).find((item) => item.user_id === gate.user.id && item.place_id === placeId);
+    const cachedAt = Date.parse(cachedPlace?.checked_at || "");
+    if (cachedPlace && Number.isFinite(cachedAt) && Date.now() - cachedAt >= 0 && Date.now() - cachedAt < 30 * 24 * 60 * 60 * 1000) {
+      return send(res, 200, { ...cachedPlace, attribution: "Powered by Google", cached: true });
+    }
+    if (!env.googlePlacesApiKey) return send(res, 503, { error: "Google Places verification is not configured on MallMaze." });
     try {
       const response = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
         headers: { "X-Goog-Api-Key": env.googlePlacesApiKey, "X-Goog-FieldMask": "id,displayName,formattedAddress,location,addressComponents" }
@@ -3813,8 +3819,11 @@ const routes = {
         address_components: Array.isArray(place.addressComponents) ? place.addressComponents : [],
         checked_at: new Date().toISOString()
       };
-      db.business_place_checks = [checkedPlace, ...(db.business_place_checks || []).filter((item) => !(item.user_id === checkedPlace.user_id && item.place_id === checkedPlace.place_id))].slice(0, 5000);
-      await writeDb(db);
+      await withDbLock(async () => {
+        const latestDb = await readDb();
+        latestDb.business_place_checks = [checkedPlace, ...(latestDb.business_place_checks || []).filter((item) => !(item.user_id === checkedPlace.user_id && item.place_id === checkedPlace.place_id))].slice(0, 5000);
+        await writeDb(latestDb);
+      });
       send(res, 200, { ...checkedPlace, attribution: "Powered by Google" });
     } catch {
       send(res, 502, { error: "Could not load the selected Google place." });
@@ -3901,12 +3910,10 @@ const routes = {
       }
       const requestedPlaceId = String(body.google_place_id || "").trim().slice(0, 200);
       const placeCheck = requestedPlaceId ? (db.business_place_checks || []).find((item) => item.user_id === user.id && item.place_id === requestedPlaceId) : null;
-      // A draft can retain a Place ID after its account-scoped check is missing,
-      // for example after a session change or selection on another service.
-      // Google Maps is optional, so keep the submitted street address and send
-      // the location for manual review instead of rejecting the entire application.
-      const placeSelectionNeedsReview = Boolean(requestedPlaceId && !placeCheck);
-      const placeId = placeCheck ? requestedPlaceId : "";
+      if (!requestedPlaceId || !placeCheck) {
+        return send(res, 400, { error: "Verify the shop’s Google Maps place before submitting. Select or move the map pin onto the shop and wait for the verified place link." });
+      }
+      const placeId = requestedPlaceId;
       const submittedLatitude = body.latitude == null || body.latitude === "" ? null : Number(body.latitude);
       const submittedLongitude = body.longitude == null || body.longitude === "" ? null : Number(body.longitude);
       const hasManualCoordinates = Number.isFinite(submittedLatitude) && Number.isFinite(submittedLongitude)
@@ -3931,8 +3938,8 @@ const routes = {
         id: `store-${Date.now()}-${crypto.randomBytes(5).toString("hex")}`,
         name: displayName, category, address, address_line: address, city: String(body.city || "").trim() || "Hyderabad",
         state: String(body.state || "").trim() || "Telangana", postal_code: String(body.postal_code || "").trim(),
-        latitude: manualPinSelected ? submittedLatitude : (placeCheck?.latitude ?? (placeSelectionNeedsReview ? null : (hasManualCoordinates ? submittedLatitude : null))),
-        longitude: manualPinSelected ? submittedLongitude : (placeCheck?.longitude ?? (placeSelectionNeedsReview ? null : (hasManualCoordinates ? submittedLongitude : null))), phone, owner_name: representativeName,
+        latitude: manualPinSelected ? submittedLatitude : (placeCheck.latitude ?? (hasManualCoordinates ? submittedLatitude : null)),
+        longitude: manualPinSelected ? submittedLongitude : (placeCheck.longitude ?? (hasManualCoordinates ? submittedLongitude : null)), phone, owner_name: representativeName,
         owner_user_id: user.id, owner_email: representativeEmail, owner_phone: representativePhone,
         verification_status: "pending", status: "pending", is_published: false,
         application_status: "pending_review", legal_business_name: legalName, business_type: businessType,
@@ -3960,7 +3967,6 @@ const routes = {
       send(res, 201, {
         ok: true,
         store: publicStore(application),
-        location_notice: placeSelectionNeedsReview ? "The saved Google Maps selection could not be confirmed. Your written shop address was saved for manual location review; you can add a confirmed map pin later." : "",
         message: "Your store application is saved and pending MallMaze review. Verify the representative mobile before store approval; the storefront, shopper checkout, and payouts remain paused until approval and bank verification."
       });
     });

@@ -215,12 +215,13 @@
     const pick = (type) => components.find((c) => Array.isArray(c.types) && c.types.includes(type))?.long_name || "";
     const establishment = results.find((r) => Array.isArray(r.types) && (r.types.includes("establishment") || r.types.includes("point_of_interest") || r.types.includes("store")));
     const placeName = establishment?.address_components?.[0]?.long_name || "";
+    const linkedPlace = establishment || primary;
     return {
       formatted_address: String(primary.formatted_address || "").trim(),
       city: pick("locality") || pick("administrative_area_level_2") || "",
       state: pick("administrative_area_level_1") || "",
       postal_code: pick("postal_code") || "",
-      place_id: String(primary.place_id || ""),
+      place_id: String(linkedPlace.place_id || primary.place_id || ""),
       place_name: String(placeName || "").trim()
     };
   }
