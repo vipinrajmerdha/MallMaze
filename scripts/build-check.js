@@ -15,6 +15,7 @@ const requiredFiles = [
   "assets/js/product-reviews.js",
   "assets/css/product-reviews.css",
   "backend/migrations/005_product_reviews.sql",
+  "backend/migrations/006_store_verification_views.sql",
   "assets/js/main.js",
   "assets/js/landing-page.js",
   "assets/css/landing-page.css",

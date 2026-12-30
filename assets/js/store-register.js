@@ -265,7 +265,7 @@
               <p>MallMaze has received your store details. We’ll review the business and location before the storefront becomes visible to shoppers.</p>
               ${state.postSubmitNote ? `<div class="sr-status-banner">${T.esc(state.postSubmitNote)}</div>` : ""}
               <div class="sr-success-actions"><a class="sr-btn-primary" href="/inventory.html?store=${encodeURIComponent(state.submittedStoreId)}">Products &amp; stock <span aria-hidden="true">→</span></a><a class="sr-link-btn" href="/store-dashboard.html?store=${encodeURIComponent(state.submittedStoreId)}">Open store workspace</a><a class="sr-link-btn" href="/autoshelf.html?view=stores">Browse local stores</a></div>
-              <p class="sr-hint">The application stays pending until mobile verification and store approval. Shopper visibility, checkout, and payouts stay paused until approval and bank verification.</p>
+              <p class="sr-hint">The application stays pending until mobile verification and store approval. Shoppers can see the storefront after approval; online checkout and payouts also require bank verification.</p>
             </section>`;
         }
         if (state.step === 1) {
@@ -1029,7 +1029,7 @@
               state.submittedStoreId = String(savedStore.id || "");
               const savedProductCount = Math.max(0, state.products.length - productErrors.length);
               const verifiedPlaceName = String(res?.store?.google_place_name || "").trim();
-              const reviewNote = `The application remains pending until the representative mobile is verified and MallMaze approves the store. Google Maps location checked${verifiedPlaceName ? ` for ${verifiedPlaceName}` : ""}; MallMaze reviews ownership separately. Shopper visibility, checkout, and payouts stay paused until approval and bank verification.`;
+              const reviewNote = `The application remains pending until the representative mobile is verified and MallMaze approves the store. Google Maps location checked${verifiedPlaceName ? ` for ${verifiedPlaceName}` : ""}; MallMaze reviews ownership separately. Shoppers can see the storefront after approval; online checkout and payouts also require bank verification.`;
               state.postSubmitNote = productErrors.length
                 ? `${reviewNote} ${productErrors.length} starter product${productErrors.length === 1 ? " did" : "s did"} not save. Open Products & stock to add or retry them.`
                 : savedProductCount === 0

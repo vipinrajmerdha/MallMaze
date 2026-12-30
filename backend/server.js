@@ -370,6 +370,14 @@ async function getPgPool() {
       create index if not exists idx_mm_product_reviews_product on mm_product_reviews(product_id, status, created_at desc);
       create index if not exists idx_mm_product_reviews_user on mm_product_reviews(user_id, updated_at desc);
     `);
+    // The application JSONB record is the source of truth. Keep the
+    // Supabase-only review views present on every deployment, including
+    // existing projects that do not run the standalone migration scripts.
+    const storeViewsSql = fs.readFileSync(
+      path.join(ROOT, "backend", "migrations", "006_store_verification_views.sql"),
+      "utf8"
+    );
+    await pool.query(storeViewsSql);
   } catch (err) {
     await pool.end().catch(() => {});
     throw err;
@@ -2374,6 +2382,16 @@ function storeIsVerified(store) {
   return false;
 }
 
+function isBusinessRegistrationApplication(store) {
+  if (String(store?.registration_source || "") === "business_verification_wizard") return true;
+  // Earlier records could lose registration_source during normalization while
+  // keeping their application fields. Keep those records on the same review
+  // path so a legacy-shaped pending application cannot bypass mobile/GST checks.
+  return Boolean(store?.application_status && (
+    store?.representative_email || store?.legal_business_name || store?.google_place_id || store?.submitted_at
+  ));
+}
+
 function isSupabasePostgresUrl() {
   const url = String(process.env.DATABASE_URL || "").toLowerCase();
   return url.includes("supabase.co") || url.includes("supabase.com");
@@ -2850,6 +2868,8 @@ function normalizeStorePayload(input) {
     category: String(input.category || "Local Store").trim(),
     owner_name: String(input.owner_name || input.owner || "").trim(),
     owner_user_id: String(input.owner_user_id || input.ownerUserId || "").trim(),
+    owner_email: String(input.owner_email || "").trim().toLowerCase().slice(0, 254),
+    owner_phone: String(input.owner_phone || "").trim().slice(0, 30),
     phone: String(input.phone || "").trim(),
     address: String(input.address || "").trim(),
     city: String(input.city || "Hyderabad").trim(),
@@ -2874,6 +2894,7 @@ function normalizeStorePayload(input) {
     offers_scan_go: input.offers_scan_go !== false && input.offersScanGo !== false,
     show_hours: input.show_hours !== false && input.showHours !== false,
     is_published: input.is_published !== undefined ? Boolean(input.is_published) : true,
+    published_at: input.published_at || null,
     verification_status: String(input.verification_status || input.status || "pending").trim(),
     verification_doc: String(input.verification_doc || input.verificationDoc || "").trim(),
     verification_photo_url: String(input.verification_photo_url || input.verificationPhoto || "").trim(),
@@ -2916,6 +2937,13 @@ function normalizeStorePayload(input) {
     representative_email_verified: input.representative_email_verified === true,
     representative_phone_verified: input.representative_phone_verified === true,
     application_status: String(input.application_status || "").trim(),
+    registration_source: String(input.registration_source || "").trim().slice(0, 80),
+    submitted_at: input.submitted_at || null,
+    additional_information_request: String(input.additional_information_request || "").trim().slice(0, 500),
+    rejection_reason: String(input.rejection_reason || "").trim().slice(0, 500),
+    suspension_reason: String(input.suspension_reason || "").trim().slice(0, 500),
+    suspended_at: input.suspended_at || null,
+    access_requests: Array.isArray(input.access_requests) ? input.access_requests.slice(-100) : [],
     duplicate_review: input.duplicate_review === true,
     potential_duplicates: Array.isArray(input.potential_duplicates) ? input.potential_duplicates.slice(0, 20) : [],
     application_audit: Array.isArray(input.application_audit) ? input.application_audit.slice(-100) : [],
@@ -3458,7 +3486,9 @@ const routes = {
               (select count(*)::int from mm_stores) as mm_stores,
               (select count(*)::int from mm_products) as mm_products,
               (select count(*)::int from mm_users) as mm_users,
-              (select count(*)::int from mm_orders) as mm_orders
+              (select count(*)::int from mm_orders) as mm_orders,
+              (select count(*)::int from mallmaze_admin.unverified_stores) as unverified_stores,
+              (select count(*)::int from mallmaze_admin.verified_stores) as verified_stores
           `);
           projection = {
             ok: !lastProjectionError,
@@ -4000,7 +4030,7 @@ const routes = {
       send(res, 201, {
         ok: true,
         store: publicStore(application),
-        message: "Your store application is saved and pending MallMaze review. Verify the representative mobile before store approval; the storefront, shopper checkout, and payouts remain paused until approval and bank verification."
+        message: "Your store application is saved and pending MallMaze review. Verify the representative mobile before store approval. Shoppers can see your storefront after approval; online checkout and payouts also require bank verification."
       });
     });
   },
@@ -4146,6 +4176,16 @@ const routes = {
       });
       const uid = gate.user.sub || gate.user.id;
       store.owner_user_id = existing?.owner_user_id || String(uid);
+      const adminEditing = String(gate.user.role || "").toLowerCase() === "admin";
+      store.registration_source = String(
+        existing?.registration_source
+        || (isBusinessRegistrationApplication(existing) ? "business_verification_wizard" : "")
+        || (adminEditing ? body.registration_source : "")
+        || ""
+      ).trim().slice(0, 80);
+      store.submitted_at = existing?.submitted_at || (adminEditing ? body.submitted_at : null) || null;
+      store.owner_email = String(existing?.owner_email || (gate.user.email_verified_at ? gate.user.email : adminEditing ? body.owner_email : "") || "").trim().toLowerCase().slice(0, 254);
+      store.owner_phone = String(existing?.owner_phone || (gate.user.phone_verified_at ? gate.user.phone : adminEditing ? body.owner_phone : "") || "").trim().slice(0, 30);
       if (existing) {
         const access = requireShopAccess(req, db, store.id);
         if (access.error) return send(res, access.status, { error: access.error });
@@ -4174,7 +4214,7 @@ const routes = {
         }
         store.verification_status = existing.verification_status || "pending";
         store.verified_at = existing.verified_at || null;
-        if (existing.registration_source === "business_verification_wizard" && !existing.verified_at) {
+        if (isBusinessRegistrationApplication(existing) && !existing.verified_at) {
           const representative = (db.users || []).find((user) => String(user.id) === String(existing.owner_user_id || ""));
           const representativeEmail = String(store.representative_email || "").toLowerCase();
           const representativePhone = normalizePhoneValue(store.representative_phone);
@@ -6677,7 +6717,13 @@ const routes = {
     if (gate.error) return send(res, gate.status, { error: gate.error });
     const status = String(parsed.searchParams.get("status") || "all");
     let stores = db.stores || [];
-    if (status !== "all") stores = stores.filter((s) => String(s.verification_status) === status);
+    if (status === "unverified") {
+      stores = stores.filter((store) => !storeIsVerified(store));
+    } else if (status === "verified") {
+      stores = stores.filter(storeIsVerified);
+    } else if (status !== "all") {
+      stores = stores.filter((store) => String(store.verification_status || store.status || "pending").toLowerCase() === status);
+    }
     const storeRows = storesWithProducts({ ...db, stores }, { includeBank: true }).map((store) => {
       const record = stores.find((item) => String(item.id) === String(store.id)) || {};
       return {
@@ -6722,7 +6768,7 @@ const routes = {
     const id = String(body.store_id || body.id || "");
     const store = (db.stores || []).find((s) => String(s.id) === id);
     if (!store) return send(res, 404, { error: "Store not found" });
-    const businessApplication = store.registration_source === "business_verification_wizard";
+    const businessApplication = isBusinessRegistrationApplication(store);
     const representative = businessApplication
       ? (db.users || []).find((user) => String(user.id) === String(store.owner_user_id || ""))
       : null;
@@ -6752,13 +6798,14 @@ const routes = {
     }
     store.verification_status = "verified";
     store.status = "active";
-    store.application_status = businessApplication ? "approved_pending_publish" : "approved";
+    store.application_status = "approved";
     if (businessApplication) {
       store.representative_email_verified = true;
       store.representative_phone_verified = true;
     }
-    store.is_published = !businessApplication;
+    store.is_published = true;
     store.verified_at = new Date().toISOString();
+    store.published_at = store.verified_at;
     store.updated_at = new Date().toISOString();
     store.application_audit = [...(Array.isArray(store.application_audit) ? store.application_audit : []), { action: "approved", actor_user_id: gate.user.id, at: store.verified_at }];
     if (body.owner_user_id) store.owner_user_id = String(body.owner_user_id);

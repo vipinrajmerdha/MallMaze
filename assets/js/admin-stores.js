@@ -42,8 +42,12 @@
     const query = String(byId('as-search').value || '').trim().toLowerCase();
     return stores.filter((store) => {
       const statusMatches = currentStatus === 'all'
-        || (currentStatus === 'verified' ? isVerified(store) : statusOf(store) === currentStatus);
-      const text = [store.name, store.city, store.category, store.id, store.owner_name].join(' ').toLowerCase();
+        || (currentStatus === 'verified' ? isVerified(store)
+          : currentStatus === 'unverified' ? !isVerified(store)
+            : statusOf(store) === currentStatus);
+      const text = [store.name, store.legal_business_name, store.city, store.category, store.id,
+        store.owner_name, store.owner_email, store.owner_phone, store.representative_email,
+        store.representative_phone, store.application_status].join(' ').toLowerCase();
       return statusMatches && (!query || text.includes(query));
     });
   }
@@ -74,7 +78,7 @@
     const products = Array.isArray(store.products) ? store.products : [];
     const activeProducts = products.filter((product) => product.is_active !== false).length;
     const bank = store.bank || {};
-    const contact = store.owner_email || store.email || 'No email on file';
+    const contact = store.owner_email || store.email || store.representative_email || 'No email on file';
     const bankLabel = bank.account_number_masked ? `${bank.account_number_masked} · ${bank.ifsc_code || 'IFSC pending'}` : 'Not provided';
     detail.innerHTML = `
       <div class="as-detail-title-row">
@@ -107,8 +111,9 @@
         ${store.rejection_reason ? `<div class="as-detail-cell"><span>Rejection reason</span><strong>${escapeHtml(store.rejection_reason)}</strong></div>` : ''}
         ${store.suspension_reason ? `<div class="as-detail-cell"><span>Suspension reason</span><strong>${escapeHtml(store.suspension_reason)}</strong></div>` : ''}
         <div class="as-detail-cell"><span>Store owner</span><strong>${escapeHtml(store.owner_name || 'Not listed')}</strong></div>
-        <div class="as-detail-cell"><span>Contact</span><strong>${escapeHtml(store.owner_phone || store.phone || 'No phone on file')}</strong></div>
+        <div class="as-detail-cell"><span>Representative mobile</span><strong>${escapeHtml(store.representative_phone || store.owner_phone || store.phone || 'No phone on file')}</strong></div>
         <div class="as-detail-cell"><span>Email</span><strong>${escapeHtml(contact)}</strong></div>
+        <div class="as-detail-cell"><span>Storefront visibility</span><strong>${store.is_published === false ? 'Hidden until approval' : 'Visible to shoppers'}</strong></div>
         <div class="as-detail-cell"><span>Location</span><strong>${escapeHtml([store.address || store.address_line, store.city, store.state, store.postal_code].filter(Boolean).join(', ') || 'Address pending')}</strong></div>
         <div class="as-detail-cell"><span>Products</span><strong>${activeProducts} active · ${products.length} total</strong></div>
         <div class="as-detail-cell"><span>Payout setup</span><strong>${escapeHtml(store.payout_ready ? 'Ready' : `${store.payout_status || 'Pending'} · bank ${store.bank_verification_status || 'pending'}`)}</strong></div>
