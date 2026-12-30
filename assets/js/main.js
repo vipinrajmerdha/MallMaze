@@ -1,7 +1,6 @@
 const STORAGE_KEYS = {
   user: 'mm_user',
   location: 'mm_location',
-  cart: 'mm_cart',
   rewards: 'mm_rewards',
   orders: 'mm_orders',
   queue: 'mm_queue',
@@ -262,10 +261,30 @@ function readUserSession() {
   }
 }
 
+function cartOwnerIdentity(user) {
+  const identity = user?.id || user?.user_id || user?.sub || user?.email;
+  return identity ? String(identity).trim().toLowerCase() : 'guest';
+}
+
+function cartStorageKeyForUser(user) {
+  const identity = cartOwnerIdentity(user);
+  return identity === 'guest' ? 'mm_cart_v2_guest' : `mm_cart_v2_user:${encodeURIComponent(identity)}`;
+}
+
+const initialUserSession = readUserSession();
+let activeCartStorageKey = cartStorageKeyForUser(initialUserSession);
+let __mmCartOwnerIdentity = cartOwnerIdentity(initialUserSession);
+let __mmPendingGuestCart = [];
+let __mmAwaitingCartHydration = Boolean(initialUserSession);
+let __mmCartHydrationGeneration = 0;
+let __mmCloudSyncTimer = null;
+let __mmHydratingCloudState = false;
+window.MM_GET_CART_STORAGE_KEY = () => activeCartStorageKey;
+
 const state = {
-  user: readUserSession(),
+  user: initialUserSession,
   location: read(STORAGE_KEYS.location, ''),
-  cart: read(STORAGE_KEYS.cart, []),
+  cart: read(activeCartStorageKey, []),
   rewards: read(STORAGE_KEYS.rewards, { total: 0, earned: 0, redeemed: 0 }),
   orders: read(STORAGE_KEYS.orders, []),
   queue: read(STORAGE_KEYS.queue, []),
@@ -433,6 +452,18 @@ async function loadAppData() {
 }
 
 function persist() {
+  const nextCartOwnerIdentity = cartOwnerIdentity(state.user);
+  if (nextCartOwnerIdentity !== __mmCartOwnerIdentity) {
+    __mmCartHydrationGeneration += 1;
+    __mmHydratingCloudState = false;
+    if (__mmCartOwnerIdentity === 'guest' && nextCartOwnerIdentity !== 'guest') {
+      __mmPendingGuestCart = Array.isArray(state.cart) ? state.cart.map((item) => ({ ...item })) : [];
+    }
+    activeCartStorageKey = cartStorageKeyForUser(state.user);
+    state.cart = read(activeCartStorageKey, []);
+    __mmCartOwnerIdentity = nextCartOwnerIdentity;
+    __mmAwaitingCartHydration = nextCartOwnerIdentity !== 'guest';
+  }
   try {
     const sessionOnly = sessionStorage.getItem('mm_session_only') === '1';
     localStorage.removeItem(STORAGE_KEYS.user);
@@ -445,7 +476,7 @@ function persist() {
     if (!window.MM_API?.usesHttpOnlyCookie?.()) write(STORAGE_KEYS.user, state.user);
   }
   write(STORAGE_KEYS.location, state.location);
-  write(STORAGE_KEYS.cart, state.cart);
+  write(activeCartStorageKey, state.cart);
   write(STORAGE_KEYS.rewards, state.rewards);
   write(STORAGE_KEYS.orders, state.orders);
   write(STORAGE_KEYS.queue, state.queue);
@@ -459,10 +490,8 @@ function persist() {
   syncCloudCartWishlist();
 }
 
-let __mmCloudSyncTimer = null;
-let __mmHydratingCloudState = false;
 function syncCloudCartWishlist() {
-  if (__mmHydratingCloudState) return;
+  if (__mmHydratingCloudState || __mmAwaitingCartHydration) return;
   const hasSession = Boolean(state.user && window.MM_API?.hasApi?.() && (window.MM_API?.token?.() || window.MM_API?.usesHttpOnlyCookie?.()));
   if (!hasSession) return;
   if (__mmCloudSyncTimer) clearTimeout(__mmCloudSyncTimer);
@@ -475,19 +504,42 @@ function syncCloudCartWishlist() {
 async function hydrateCloudCartWishlist() {
   const hasSession = Boolean(state.user && window.MM_API?.hasApi?.() && (window.MM_API?.token?.() || window.MM_API?.usesHttpOnlyCookie?.()));
   if (!hasSession) return;
+  const hydrationGeneration = __mmCartHydrationGeneration;
+  const hydrationOwner = cartOwnerIdentity(state.user);
   try {
     const [cartRes, wlRes] = await Promise.all([
       window.MM_API?.getCart?.().catch(() => null),
       window.MM_API?.getWishlist?.().catch(() => null)
     ]);
+    if (hydrationGeneration !== __mmCartHydrationGeneration || hydrationOwner !== cartOwnerIdentity(state.user)) return;
     __mmHydratingCloudState = true;
     let changed = false;
-    if (Array.isArray(cartRes?.items) && cartRes.items.length && !state.cart.length) {
-      state.cart = cartRes.items;
-      changed = true;
-    } else if (state.cart.length && (!Array.isArray(cartRes?.items) || !cartRes.items.length)) {
-      window.MM_API?.saveCart?.(state.cart).catch(() => {});
-    }
+    const cloudCart = Array.isArray(cartRes?.items) ? cartRes.items : [];
+    const localCart = Array.isArray(state.cart) ? state.cart : [];
+    const cartItemsByKey = new Map();
+    const cartKey = (item) => [
+      item?.product_id || item?.productId || item?.id || item?.sku || '',
+      item?.store_id || item?.storeId || '',
+      item?.size || item?.variant || item?.variant_id || ''
+    ].map((part) => String(part).trim().toLowerCase()).join('|');
+    [cloudCart, localCart, __mmPendingGuestCart].forEach((group) => {
+      (Array.isArray(group) ? group : []).forEach((item) => {
+        if (!item || typeof item !== 'object') return;
+        const productIdentity = item?.product_id || item?.productId || item?.id || item?.sku || '';
+        if (!String(productIdentity).trim()) return;
+        const key = cartKey(item);
+        const previous = cartItemsByKey.get(key);
+        const quantity = Math.max(1, Number(item.quantity ?? item.qty ?? 1) || 1);
+        if (!previous) cartItemsByKey.set(key, { ...item, quantity });
+        else cartItemsByKey.set(key, { ...previous, ...item, quantity: Math.max(Number(previous.quantity || 1), quantity) });
+      });
+    });
+    state.cart = [...cartItemsByKey.values()];
+    changed = JSON.stringify(state.cart) !== JSON.stringify(cloudCart);
+    __mmPendingGuestCart = [];
+    write('mm_cart_v2_guest', []);
+    write(activeCartStorageKey, state.cart);
+    if (changed) window.MM_API?.saveCart?.(state.cart).catch(() => {});
     if (Array.isArray(wlRes?.items) && wlRes.items.length && !state.wishlist.length) {
       state.wishlist = wlRes.items;
       changed = true;
@@ -495,12 +547,15 @@ async function hydrateCloudCartWishlist() {
       window.MM_API?.saveWishlist?.(state.wishlist).catch(() => {});
     }
     if (changed) {
-      write(STORAGE_KEYS.cart, state.cart);
       write(STORAGE_KEYS.wishlist, state.wishlist);
       renderNavbar();
     }
   } finally {
-    __mmHydratingCloudState = false;
+    if (hydrationGeneration === __mmCartHydrationGeneration && hydrationOwner === cartOwnerIdentity(state.user)) {
+      __mmHydratingCloudState = false;
+      __mmAwaitingCartHydration = false;
+      syncCloudCartWishlist();
+    }
   }
 }
 

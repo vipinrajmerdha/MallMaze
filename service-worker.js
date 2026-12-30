@@ -1,4 +1,4 @@
-const CACHE = 'mallmaze-static-v89';
+const CACHE = 'mallmaze-static-v90';
 
 const ASSETS = [
   '/',
@@ -34,15 +34,13 @@ const ASSETS = [
   '/verify-receipt.html',
   '/sw-reset.html',
   '/offline.html',
-  '/assets/js/main.js?v=account-ux-20261228-2',
-  '/assets/js/main.js?v=catalog-cards-20261228-2',
-  '/assets/js/main.js?v=readyvisit-20261229-1',
-  '/assets/js/main.js?v=landing-signin-20261229-3',
-  '/assets/js/main.js?v=store-registration-layout-20261229-1',
-  '/assets/js/store-register.js?v=phone-otp-fix-20261229-1',
+  '/assets/js/main.js?v=account-cart-registration-20261230-1',
+  '/assets/js/store-register.js?v=registration-draft-google-copy-20261230-1',
   '/assets/css/store-register.css?v=maps-location-20261229-1',
   '/assets/js/maps-integration.js?v=maps-location-20261229-1',
   '/assets/js/geolocation.js?v=maps-location-20261229-1',
+  '/assets/js/store-page.js?v=account-cart-registration-20261230-1',
+  '/assets/js/qc-enhancements.js?v=account-cart-registration-20261230-1',
   '/assets/js/store-visit-requests.js?v=readyvisit-20261229-1',
   '/assets/js/product-reviews.js?v=reviews-20261228-1',
   '/assets/css/product-reviews.css?v=reviews-20261228-1',

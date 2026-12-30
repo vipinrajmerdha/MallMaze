@@ -17,7 +17,7 @@
     <link rel="stylesheet" href="assets/css/tokens.css?v=qc-20261226-1">
     <link rel="stylesheet" href="assets/css/qc-ui.css?v=qc-20261227-17">
     <script src="assets/js/storefront-theme.js?v=store-gallery-20261229-1"></script>
-    <script src="assets/js/store-register.js?v=maps-location-20261229-1"></script>
+    <script src="assets/js/store-register.js?v=registration-draft-google-copy-20261230-1"></script>
     <script src="assets/js/pos-mobile.js"></script>
 
     <!--
@@ -34,7 +34,7 @@
       <script src="assets/js/geolocation.js" defer></script>
     <script src="assets/js/fast-shopping.js" defer></script>
     <script src="assets/js/qr.js" defer></script>
-      <script src="assets/js/main.js?v=catalog-cards-20261228-1" defer></script>
+      <script src="assets/js/main.js?v=account-cart-registration-20261230-1" defer></script>
     -->
     <style>
       .vs-hero {
@@ -1173,14 +1173,21 @@
     <script src="assets/js/maps-integration.js?v=maps-location-20261229-1" defer></script>
     <script src="assets/js/qr.js" defer></script>
     <script src="assets/js/product-camera-studio.js?v=product-photo-studio-20261228-1" defer></script>
-    <script src="assets/js/main.js?v=catalog-cards-20261228-1" defer></script>
+    <script src="assets/js/main.js?v=account-cart-registration-20261230-1" defer></script>
     <script>
       const STORAGE_KEY = "mm_virtual_stores_v1";
       const APP_MALLS_KEY = "mm_custom_malls";
       const APP_STORES_KEY = "mm_custom_stores";
       const APP_PRODUCTS_KEY = "mm_custom_products";
       const APP_STOCK_KEY = "mm_stock";
-      const CART_KEY = "mm_cart";
+      const CART_KEY = (() => {
+        try {
+          const rawUser = sessionStorage.getItem("mm_user") || localStorage.getItem("mm_user");
+          const user = rawUser ? JSON.parse(rawUser) : null;
+          const identity = user?.id || user?.user_id || user?.sub || user?.email;
+          return identity ? `mm_cart_v2_user:${encodeURIComponent(String(identity).trim().toLowerCase())}` : "mm_cart_v2_guest";
+        } catch { return "mm_cart_v2_guest"; }
+      })();
       const WISHLIST_KEY = "mm_wishlist";
       const VIRTUAL_MALL_ID = "mallmaze-local-stores";
       const fallbackBanner = "assets/media/hero-mall.jpg";
@@ -1388,7 +1395,7 @@
       }
 
       function updateHeaderCounts() {
-        const cart = readJson(CART_KEY, []);
+        const cart = readJson(window.MM_GET_CART_STORAGE_KEY?.() || CART_KEY, []);
         const wishlist = readJson(WISHLIST_KEY, []);
         const cartCount = cart.reduce((sum, item) => sum + Number(item.quantity || 1), 0);
         const wishCount = wishlist.length;
@@ -1430,11 +1437,11 @@
 
       function addProductToCart(store, product) {
         const payload = productPayload(store, product);
-        const cart = readJson(CART_KEY, []);
+        const cart = readJson(window.MM_GET_CART_STORAGE_KEY?.() || CART_KEY, []);
         const existing = cart.find((item) => String(item.id) === String(payload.id));
         if (existing) existing.quantity = Number(existing.quantity || 1) + 1;
         else cart.push({ ...payload, quantity: 1 });
-        writeJson(CART_KEY, cart);
+        writeJson(window.MM_GET_CART_STORAGE_KEY?.() || CART_KEY, cart);
         updateHeaderCounts();
         showToast(`${product.name} added to cart.`);
       }
@@ -2987,6 +2994,6 @@
       setTimeout(initAutoshelfLocationBanner, 200);
   
     </script>
-    <script src="assets/js/qc-enhancements.js?v=qc-20261227-16" defer></script>
+    <script src="assets/js/qc-enhancements.js?v=account-cart-registration-20261230-1" defer></script>
   </body>
 </html>

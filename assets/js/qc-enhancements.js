@@ -682,7 +682,10 @@
 
   function addItemToLocalCart(item) {
     try {
-      const cart = JSON.parse(localStorage.getItem("mm_cart") || "[]");
+      const storageKey = typeof window.MM_GET_CART_STORAGE_KEY === "function"
+        ? window.MM_GET_CART_STORAGE_KEY()
+        : "mm_cart_v2_guest";
+      const cart = JSON.parse(localStorage.getItem(storageKey) || "[]");
       const list = Array.isArray(cart) ? cart : [];
       const id = String(item.product_id || item.id || "");
       const idx = list.findIndex((c) => String(c.product_id || c.id || "") === id);
@@ -696,7 +699,7 @@
         image: item.image || FALLBACK_IMG,
         quantity: 1
       });
-      localStorage.setItem("mm_cart", JSON.stringify(list));
+      localStorage.setItem(storageKey, JSON.stringify(list));
       if (window.MM_API?.saveCart && (window.MM_API.token?.() || window.MM_API.usesHttpOnlyCookie?.())) {
         window.MM_API.saveCart(list).catch(() => {});
       }

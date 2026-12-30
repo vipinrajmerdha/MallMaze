@@ -3767,7 +3767,7 @@ const routes = {
     const db = await readDb();
     const gate = requireAuth(req, db);
     if (gate.error) return send(res, gate.status, { error: gate.error });
-    if (!env.googlePlacesApiKey) return send(res, 503, { error: "Google Places search is not configured. Enter the address manually." });
+    if (!env.googlePlacesApiKey) return send(res, 503, { error: "MallMaze cannot search Google Maps right now. Use the map pin and try again later; the shop location must be confirmed before submission." });
     const body = await readBody(req);
     const input = String(body.input || "").trim().slice(0, 180);
     if (input.length < 3) return send(res, 400, { error: "Enter at least 3 characters to search." });
@@ -3778,7 +3778,7 @@ const routes = {
         body: JSON.stringify({ input, includedRegionCodes: ["in"], includeQueryPredictions: false, sessionToken: String(body.session_token || "").slice(0, 128) })
       });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) return send(res, 502, { error: "Google Places search is temporarily unavailable." });
+      if (!response.ok) return send(res, 502, { error: "Google Maps search is temporarily unavailable. Please try again shortly." });
       const predictions = (payload.suggestions || []).map((item) => item.placePrediction).filter(Boolean).map((item) => ({
         place_id: item.placeId,
         text: item.text?.text || "",
@@ -3787,7 +3787,7 @@ const routes = {
       })).filter((item) => item.place_id && item.text).slice(0, 5);
       send(res, 200, { predictions, attribution: "Powered by Google" });
     } catch {
-      send(res, 502, { error: "Google Places search is temporarily unavailable." });
+      send(res, 502, { error: "Google Maps search is temporarily unavailable. Please try again shortly." });
     }
   },
   "POST /api/business/places/details": async (req, res) => {
@@ -3796,19 +3796,19 @@ const routes = {
     if (gate.error) return send(res, gate.status, { error: gate.error });
     const body = await readBody(req);
     const placeId = String(body.place_id || "").trim().slice(0, 200);
-    if (!placeId) return send(res, 400, { error: "Select or pin a Google Maps place first." });
+    if (!placeId) return send(res, 400, { error: "Place the map pin on the shop so MallMaze can confirm its location on Google Maps." });
     const cachedPlace = (db.business_place_checks || []).find((item) => item.user_id === gate.user.id && item.place_id === placeId);
     const cachedAt = Date.parse(cachedPlace?.checked_at || "");
     if (cachedPlace && Number.isFinite(cachedAt) && Date.now() - cachedAt >= 0 && Date.now() - cachedAt < 30 * 24 * 60 * 60 * 1000) {
       return send(res, 200, { ...cachedPlace, attribution: "Powered by Google", cached: true });
     }
-    if (!env.googlePlacesApiKey) return send(res, 503, { error: "Google Places verification is not configured on MallMaze." });
+    if (!env.googlePlacesApiKey) return send(res, 503, { error: "MallMaze cannot check this shop on Google Maps right now. Please try again later." });
     try {
       const response = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
         headers: { "X-Goog-Api-Key": env.googlePlacesApiKey, "X-Goog-FieldMask": "id,displayName,formattedAddress,location,addressComponents" }
       });
       const place = await response.json().catch(() => ({}));
-      if (!response.ok) return send(res, 502, { error: "Could not load the selected Google place." });
+      if (!response.ok) return send(res, 502, { error: "Google Maps could not confirm this shop pin. Move it onto the storefront entrance and try again." });
       const checkedPlace = {
         user_id: gate.user.id,
         place_id: place.id || placeId,
@@ -3826,7 +3826,7 @@ const routes = {
       });
       send(res, 200, { ...checkedPlace, attribution: "Powered by Google" });
     } catch {
-      send(res, 502, { error: "Could not load the selected Google place." });
+      send(res, 502, { error: "Google Maps could not confirm this shop pin. Move it onto the storefront entrance and try again." });
     }
   },
   "POST /api/business/gst/verify": async (req, res) => {
@@ -3911,7 +3911,7 @@ const routes = {
       const requestedPlaceId = String(body.google_place_id || "").trim().slice(0, 200);
       const placeCheck = requestedPlaceId ? (db.business_place_checks || []).find((item) => item.user_id === user.id && item.place_id === requestedPlaceId) : null;
       if (!requestedPlaceId || !placeCheck) {
-        return send(res, 400, { error: "Verify the shop’s Google Maps place before submitting. Select or move the map pin onto the shop and wait for the verified place link." });
+        return send(res, 400, { error: "Google Maps has not confirmed this shop yet. While at the shop, tap ‘Use this device’, or move the map pin onto the storefront entrance. Wait for ‘Shop confirmed on Google Maps’, then submit again. Typing an address alone cannot confirm the location." });
       }
       const placeId = requestedPlaceId;
       const submittedLatitude = body.latitude == null || body.latitude === "" ? null : Number(body.latitude);

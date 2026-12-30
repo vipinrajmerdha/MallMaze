@@ -1,6 +1,6 @@
 /* Dedicated Branded Store Page Controller (matches mallmaze-design-reference.pdf pages 1-2)
  * Zero MallMaze chrome: only a single "Explore MallMaze" button to "/".
- * Preserves cart (mm_cart + /api/cart), reservations (/api/reservations), and Scan & Go.
+ * Preserves the account-scoped MallMaze cart, reservations (/api/reservations), and Scan & Go.
  */
 (function () {
   "use strict";
@@ -8,6 +8,7 @@
   const T = window.MM_STORE_THEME;
   const rootEl = document.getElementById("store-app");
   if (!rootEl || !T) return;
+  let resolvedCartStorageKey = null;
 
   const state = {
     store: null,
@@ -22,7 +23,7 @@
 
   function readCart() {
     try {
-      const parsed = JSON.parse(localStorage.getItem("mm_cart") || "[]");
+      const parsed = JSON.parse(localStorage.getItem(cartStorageKey()) || "[]");
       return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
@@ -31,11 +32,22 @@
 
   function writeCart(items) {
     state.cart = items;
-    try { localStorage.setItem("mm_cart", JSON.stringify(items)); } catch { /* ignore */ }
+    try { localStorage.setItem(cartStorageKey(), JSON.stringify(items)); } catch { /* ignore */ }
     if (window.MM_API?.saveCart && (window.MM_API.token?.() || window.MM_API.usesHttpOnlyCookie?.())) {
       window.MM_API.saveCart(items).catch(() => {});
     }
     updateCartBadges();
+  }
+
+  function cartStorageKey() {
+    if (resolvedCartStorageKey) return resolvedCartStorageKey;
+    if (typeof window.MM_GET_CART_STORAGE_KEY === "function") return window.MM_GET_CART_STORAGE_KEY();
+    try {
+      const raw = sessionStorage.getItem("mm_user") || localStorage.getItem("mm_user");
+      const user = raw ? JSON.parse(raw) : null;
+      const identity = user?.id || user?.user_id || user?.sub || user?.email;
+      return identity ? `mm_cart_v2_user:${encodeURIComponent(String(identity).trim().toLowerCase())}` : "mm_cart_v2_guest";
+    } catch { return "mm_cart_v2_guest"; }
   }
 
   function cartCount() {
@@ -413,6 +425,19 @@
   }
 
   async function init() {
+    // The dedicated storefront does not load main.js. Resolve an HttpOnly session
+    // before choosing a local cart key so one signed-in account never reuses another's.
+    if (!resolvedCartStorageKey && !sessionUserIdentity() && window.MM_API?.me &&
+        (window.MM_API.token?.() || window.MM_API.usesHttpOnlyCookie?.())) {
+      try {
+        const auth = await window.MM_API.me();
+        const identity = userIdentity(auth?.user);
+        if (identity) {
+          resolvedCartStorageKey = `mm_cart_v2_user:${encodeURIComponent(identity)}`;
+          state.cart = readCart();
+        }
+      } catch { /* unauthenticated storefront visitors use the guest cart */ }
+    }
     const key = resolveStoreKey();
     if (!key) {
       renderError("No store specified");
@@ -429,6 +454,18 @@
     } catch (err) {
       renderError(err?.message || "Store not found");
     }
+  }
+
+  function userIdentity(user) {
+    const identity = user?.id || user?.user_id || user?.sub || user?.email;
+    return identity ? String(identity).trim().toLowerCase() : "";
+  }
+
+  function sessionUserIdentity() {
+    try {
+      const raw = sessionStorage.getItem("mm_user") || localStorage.getItem("mm_user");
+      return userIdentity(raw ? JSON.parse(raw) : null);
+    } catch { return ""; }
   }
 
   if (document.readyState === "loading") {

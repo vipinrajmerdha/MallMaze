@@ -6,6 +6,7 @@
   "use strict";
 
   const DRAFT_KEY = "mm_store_reg_draft_v1";
+  let activeDraftKey = DRAFT_KEY;
   const T = window.MM_STORE_THEME;
 
   const STEPS = [
@@ -78,9 +79,9 @@
     };
   }
 
-  function loadDraft() {
+  function loadDraft(key = activeDraftKey) {
     try {
-      const raw = localStorage.getItem(DRAFT_KEY);
+      const raw = localStorage.getItem(key);
       if (!raw) return emptyDraft();
       const parsed = JSON.parse(raw);
       return {
@@ -98,9 +99,9 @@
     }
   }
 
-  function saveDraft(state) {
+  function saveDraft(state, key = activeDraftKey) {
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({
+      localStorage.setItem(key, JSON.stringify({
         step: state.step,
         editingId: state.editingId,
         store: state.store,
@@ -146,7 +147,7 @@
       if (!s.state.trim()) errs.state = "Enter the state.";
       if (!/^[1-9][0-9]{5}$/.test(String(s.postal_code || "").trim())) errs.postal_code = "Enter a valid 6-digit PIN code.";
       if (!state.editingId && (!s.google_place_id || state.verifiedGooglePlaceId !== s.google_place_id)) {
-        errs.google_place_id = "Verify this shop’s Google Maps place. Use your device or move the map pin onto the shop and wait for confirmation.";
+        errs.google_place_id = "We can’t submit until Google Maps confirms this shop. Tap ‘Use this device’ while at the shop, or move the pin directly over its entrance. Wait for ‘Shop confirmed on Google Maps’, then continue. Typing an address alone doesn’t complete this check.";
       }
     }
     state.errors = errs;
@@ -158,7 +159,7 @@
       if (!container || !T) return;
       const params = new URLSearchParams(window.location.search);
       const editId = params.get("edit") || "";
-      let state = loadDraft();
+      let state = emptyDraft();
 
       let account = null;
       try { account = (await window.MM_API?.me?.())?.user || null; } catch { account = null; }
@@ -174,6 +175,13 @@
           </section></div></div>`;
         return;
       }
+      const accountIdentity = account.id || account.user_id || account.sub || account.email;
+      const draftIdentity = accountIdentity || `one-time-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      activeDraftKey = `mm_store_reg_draft_v2:${encodeURIComponent(String(draftIdentity).trim().toLowerCase())}`;
+      // The previous draft key was shared by every account in this browser.
+      // Drop it so an old demo or another person's store cannot prefill this form.
+      try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore storage restrictions */ }
+      state = loadDraft(activeDraftKey);
       state.account = account;
       state.store.representative_name = state.store.representative_name || account.name || "";
       state.store.representative_email = String(account.email || state.store.representative_email || "").trim().toLowerCase();
@@ -296,12 +304,12 @@
         if (state.step === 2) {
           const mapQuery = s.latitude != null && s.longitude != null ? `${s.latitude},${s.longitude}` : (s.address || s.google_place_name || s.name);
           return `
-            <div class="sr-step-intro"><span>STEP 2 OF 4</span><h2 class="sr-form-title">Shop location</h2><p>Choose the exact storefront so nearby shoppers can find it and MallMaze can check service distance.</p></div>
+            <div class="sr-step-intro"><span>STEP 2 OF 4</span><h2 class="sr-form-title">Shop location</h2><p>Pin the real shop on Google Maps. This confirms the storefront location for nearby shoppers and delivery checks.</p></div>
             ${Object.values(e).length ? `<div class="sr-status-banner is-error">${Object.values(e).map((message) => T.esc(message)).join(" ")}</div>` : ""}
-            <div class="sr-field"><label class="sr-label" for="sr-address">Full shop address <span class="sr-required">Required</span></label><input id="sr-address" class="sr-input ${s.address ? "is-filled" : ""} ${e.address ? "is-error" : ""}" type="text" maxlength="300" placeholder="Shop number, building, street and area" value="${T.esc(s.address)}" autocomplete="street-address" /><p id="sr-address-hint" class="sr-hint" role="status">A verified Google Maps place link is required. Use your device or move the map pin onto the shop; you can correct the written address after verification.</p>${e.address ? `<p class="sr-error-text">${T.esc(e.address)}</p>` : ""}</div>
+            <div class="sr-field"><label class="sr-label" for="sr-address">Full shop address <span class="sr-required">Required</span></label><input id="sr-address" class="sr-input ${s.address ? "is-filled" : ""} ${e.address ? "is-error" : ""}" type="text" maxlength="300" placeholder="Shop number, building, street and area" value="${T.esc(s.address)}" autocomplete="street-address" /><p id="sr-address-hint" class="sr-hint" role="status">To confirm this is a real shop location, tap ‘Use this device’ while at the shop or move the pin onto its entrance. If you edit the address, confirm the map pin again.</p>${e.address ? `<p class="sr-error-text">${T.esc(e.address)}</p>` : ""}</div>
             <section class="sr-map-picker-card" aria-labelledby="sr-map-picker-title">
               <div class="sr-map-picker-head"><div><strong id="sr-map-picker-title">Confirm the shop pin</strong><p>Press “Use this device” or tap the map and move the pin to the shop entrance.</p></div><button type="button" id="sr-use-device-location" class="sr-btn-ghost">Use this device</button></div>
-              <p class="sr-map-pin-label" id="sr-pin-label" role="status">${s.latitude != null && s.longitude != null ? `Current pin: ${Number(s.latitude).toFixed(6)}, ${Number(s.longitude).toFixed(6)} · ${state.verifiedGooglePlaceId && state.verifiedGooglePlaceId === s.google_place_id ? "Google place verified" : "Google verification required"}` : "A verified Google Maps place link is required to submit this store."}</p>
+              <p class="sr-map-pin-label" id="sr-pin-label" role="status">${s.latitude != null && s.longitude != null ? `Shop pin saved · ${state.verifiedGooglePlaceId && state.verifiedGooglePlaceId === s.google_place_id ? "Google Maps confirmed" : "Waiting for Google Maps confirmation"}` : "The shop location is not confirmed yet. Use the device button or place the pin on the shop entrance."}</p>
               ${e.google_place_id ? `<p class="sr-error-text" role="alert">${T.esc(e.google_place_id)}</p>` : ""}
               <div id="sr-location-map" class="sr-location-map" role="application" aria-label="Map to select the exact store entrance"></div>
               <p class="sr-hint">Your device location is requested only when you press “Use this device”. The pin helps nearby shoppers find this storefront.</p>
@@ -413,7 +421,7 @@
             throw new Error("MallMaze Google Places verification is unavailable. Please try again shortly.");
           }
           const place = await window.MM_API.businessPlaceDetails(placeId);
-          if (!place?.place_id) throw new Error("Google Places could not confirm this map pin. Move the pin onto the shop and try again.");
+          if (!place?.place_id) throw new Error("Google Maps could not confirm this shop pin. Move it onto the storefront entrance and try again.");
           return place;
         };
 
@@ -429,7 +437,7 @@
           try {
             const details = await window.MM_MAPS?.reverseGeocode?.(latitude, longitude);
             if (requestId !== placeVerificationRequest) return;
-            if (!details?.place_id) throw new Error("Google Maps did not return a place link for this pin. Move the pin directly onto the shop and try again.");
+            if (!details?.place_id) throw new Error("Google Maps could not match this pin to a shop. Move it directly onto the storefront entrance and try again.");
             const verifiedPlace = await verifyGooglePlace(details.place_id);
             if (requestId !== placeVerificationRequest) return;
             let filled = false;
@@ -466,8 +474,8 @@
             updatePreviewOnly();
             const placeLabel = state.store.google_place_name ? ` (${state.store.google_place_name})` : "";
             const msg = filled
-              ? `Google Maps place link verified${placeLabel}. Confirm the pin and address.`
-              : `Google Maps place link verified${placeLabel}. Enter the shop address below.`;
+              ? `Shop confirmed on Google Maps${placeLabel}. Check the pin and address.`
+              : `Shop confirmed on Google Maps${placeLabel}. Enter the shop address below.`;
             if (label) label.textContent = msg;
             if (addrHint) addrHint.textContent = msg;
           } catch (error) {
@@ -476,9 +484,9 @@
             state.store.google_place_name = "";
             state.verifiedGooglePlaceId = "";
             saveDraft(state);
-            const message = /not configured/i.test(String(error?.message || ""))
-              ? "Google Places verification is not configured on MallMaze yet. A verified Google link is required before this store can be submitted."
-              : (error?.message || "Google Places could not verify this pin. Move it onto the shop and try again.");
+            const message = /not configured|cannot check|temporarily unavailable|unavailable/i.test(String(error?.message || ""))
+              ? "MallMaze can’t check this location on Google Maps right now. Please try again later; the store application can be submitted once the shop pin is confirmed."
+              : "Google Maps couldn’t confirm a shop at this pin. Zoom in and move the pin directly onto the storefront entrance, then wait for the confirmation message.";
             if (label) label.textContent = message;
             if (addrHint) addrHint.textContent = message;
           }
@@ -500,7 +508,7 @@
           if (!window.MM_GEO?.getCurrentPosition) {
             const label = container.querySelector("#sr-pin-label");
             const addrHint = container.querySelector("#sr-address-hint");
-            const msg = "This browser cannot share its location. Tap the Google Map and move the pin onto the shop; typing the address alone will not verify the place link.";
+            const msg = "This browser can’t share its location. Tap the map and move the pin onto the shop entrance. Google Maps must confirm the pin before you can submit.";
             if (label) label.textContent = msg;
             if (addrHint) addrHint.textContent = msg;
             return;
@@ -520,7 +528,7 @@
           } catch (error) {
             const label = container.querySelector("#sr-pin-label");
             const addrHint = container.querySelector("#sr-address-hint");
-            const msg = error?.message || "Could not read device location. Tap the Google Map and move the pin onto the shop to verify its place link.";
+            const msg = "We couldn’t get your device location. Tap the map and move the pin onto the shop entrance instead.";
             if (label) label.textContent = msg;
             if (addrHint) addrHint.textContent = msg;
           } finally {
@@ -532,7 +540,7 @@
         if (savedPlaceId) {
           const requestId = ++placeVerificationRequest;
           const label = container.querySelector("#sr-pin-label");
-          if (label) label.textContent = "Rechecking the saved Google Maps place link…";
+          if (label) label.textContent = "Rechecking the saved shop location on Google Maps…";
           try {
             const verifiedPlace = await verifyGooglePlace(savedPlaceId);
             if (requestId !== placeVerificationRequest || String(state.store.google_place_id || "") !== savedPlaceId) return;
@@ -540,14 +548,14 @@
             state.verifiedGooglePlaceId = verifiedPlace.place_id;
             state.store.google_place_name = verifiedPlace.name || state.store.google_place_name || "";
             saveDraft(state);
-            if (label) label.textContent = `Google Maps place link verified${state.store.google_place_name ? ` (${state.store.google_place_name})` : ""}. Confirm the pin and address.`;
+            if (label) label.textContent = `Shop confirmed on Google Maps${state.store.google_place_name ? ` (${state.store.google_place_name})` : ""}. Check the pin and address.`;
           } catch (error) {
             if (requestId !== placeVerificationRequest || String(state.store.google_place_id || "") !== savedPlaceId) return;
             state.store.google_place_id = "";
             state.store.google_place_name = "";
             state.verifiedGooglePlaceId = "";
             saveDraft(state);
-            if (label) label.textContent = error?.message || "The saved Google Maps link needs to be selected again.";
+            if (label) label.textContent = "Google Maps could not confirm the saved pin. Move it onto the shop entrance and wait for confirmation.";
           }
         }
       };
@@ -743,7 +751,7 @@
               } catch (error) { state.bannerMsg = error.message || "Could not load this place."; state.bannerIsError = true; render(); }
             }));
           } catch (error) {
-            if (requestId === placeRequest && placeResults) placeResults.innerHTML = `<p class="sr-hint">${T.esc(error.message || "Google Places is unavailable. Enter the address manually.")}</p>`;
+            if (requestId === placeRequest && placeResults) placeResults.innerHTML = `<p class="sr-hint">${T.esc(error.message || "Google Maps search is unavailable. Confirm the shop by moving the map pin onto its entrance.")}</p>`;
           }
         }, 300);
       });
@@ -988,7 +996,7 @@
                 productErrors.push(productError?.message || p.name);
               }
             }
-            localStorage.removeItem(DRAFT_KEY);
+            localStorage.removeItem(activeDraftKey);
             if (state.editingId) {
               window.location.href = `/store/${encodeURIComponent(savedStore.slug || savedStore.id)}`;
             } else {
@@ -997,7 +1005,7 @@
               state.submittedStoreId = String(savedStore.id || "");
               const savedProductCount = Math.max(0, state.products.length - productErrors.length);
               const verifiedPlaceName = String(res?.store?.google_place_name || "").trim();
-              const reviewNote = `The application remains pending until the representative mobile is verified and MallMaze approves the store. Google Maps place link verified${verifiedPlaceName ? ` for ${verifiedPlaceName}` : ""}. Shopper visibility, checkout, and payouts stay paused until approval and bank verification.`;
+              const reviewNote = `The application remains pending until the representative mobile is verified and MallMaze approves the store. Google Maps confirmed this shop${verifiedPlaceName ? ` as ${verifiedPlaceName}` : ""}. Shopper visibility, checkout, and payouts stay paused until approval and bank verification.`;
               state.postSubmitNote = productErrors.length
                 ? `${reviewNote} ${productErrors.length} starter product${productErrors.length === 1 ? " did" : "s did"} not save. Open Products & stock to add or retry them.`
                 : savedProductCount === 0
