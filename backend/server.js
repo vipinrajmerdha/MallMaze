@@ -1206,7 +1206,6 @@ function staticTarget(urlPath) {
     "queue.html",
     "register-store.html",
     "reservations.html",
-    "merchant-pitch.html",
     "scan.html",
     "scan-receipt.html",
     "store-dashboard.html",

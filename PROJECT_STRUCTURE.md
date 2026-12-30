@@ -59,7 +59,7 @@ MallMaze/
 |---|---|
 | **Public / Shopper** | `index.html` (public landing page), `shop.html` (marketplace homepage), `products.html`, `product.html`, `compare.html`, `deals.html`, `malls.html`, `mall.html`, `cart.html`, `wishlist.html`, `checkout-success.html`, `orders.html`, `order.html`, `reservations.html`, `scan.html`, `scan-receipt.html`, `verify-receipt.html`, `queue.html`, `notifications.html`, `support.html`, `feedback.html`, `signin.html` (standalone sign-in), `login.html` (compatibility redirect), `dashboard.html`, `offline.html` |
 | **Branded Store Page** | `store.html` (served at `/store/<slug>` via Cloudflare Pages Function) |
-| **Merchant / Store Owner & POS** | `autoshelf.html` (`?view=create` 4-step wizard), `register-store.html`, `store-dashboard.html`, `pos.html`, `pos-orders.html`, `inventory.html`, `customers.html`, `payments.html`, `expenses.html`, `reports.html`, `profit-loss.html`, `statistic.html`, `statistics.html`, `merchant-pitch.html`, `walkthrough.html` |
+| **Merchant / Store Owner & POS** | `autoshelf.html` (`?view=create` 4-step wizard), `register-store.html`, `store-dashboard.html`, `pos.html`, `pos-orders.html`, `inventory.html`, `customers.html`, `payments.html`, `expenses.html`, `reports.html`, `profit-loss.html`, `statistic.html`, `statistics.html`, `walkthrough.html` |
 | **Admin Console** | `admin-dashboard.html`, `admin-stores.html`, `admin-delivery-partners.html`, `data-viewer.html` |
 | **Utilities** | `sw-reset.html` |
 
