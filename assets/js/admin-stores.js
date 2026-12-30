@@ -121,6 +121,7 @@
         <div class="as-detail-cell"><span>Created</span><strong>${escapeHtml(store.created_at ? new Date(store.created_at).toLocaleDateString() : 'Not recorded')}</strong></div>
       </div>
       ${store.application_audit?.length ? `<section class="as-detail-section"><h3>Application audit</h3>${store.application_audit.map((event) => `<div class="as-product-row"><span>${escapeHtml(event.action)}${event.reason ? ` · ${escapeHtml(event.reason)}` : ''}</span><strong>${escapeHtml(event.at ? new Date(event.at).toLocaleString() : '')}</strong></div>`).join('')}</section>` : ''}
+      ${store.verification_evidence_type ? `<section class="as-detail-section"><h3>Approval evidence</h3><div class="as-detail-cell"><span>Basis</span><strong>${escapeHtml(store.verification_evidence_type.replaceAll('_', ' '))}</strong></div>${store.verification_evidence_note ? `<p>${escapeHtml(store.verification_evidence_note)}</p>` : ''}<div class="as-detail-cell"><span>Reviewed by</span><strong>${escapeHtml(store.verification_evidence_reviewed_by || 'Administrator')} · ${escapeHtml(store.verification_evidence_reviewed_at ? new Date(store.verification_evidence_reviewed_at).toLocaleString() : '')}</strong></div></section>` : ''}
       ${store.business_documents_metadata?.length ? `<section class="as-detail-section"><h3>Private supporting documents</h3>${store.business_documents_metadata.map((document) => `<div class="as-product-row"><span>${escapeHtml(document.name)} · ${Math.ceil(Number(document.size || 0) / 1024)} KB</span><button class="as-button as-button-quiet" type="button" data-business-document="${escapeHtml(document.id)}">Download</button></div>`).join('')}</section>` : ''}
       ${store.access_requests?.length ? `<section class="as-detail-section"><h3>Access requests</h3>${store.access_requests.map((request) => `<div class="as-product-row"><span>${escapeHtml(request.user_name || request.user_email || request.user_id)} · ${escapeHtml(request.status)}${request.message ? ` · ${escapeHtml(request.message)}` : ''}</span><strong>${escapeHtml(request.created_at ? new Date(request.created_at).toLocaleString() : '')}</strong></div>`).join('')}</section>` : ''}
       <section class="as-detail-section as-store-performance" aria-label="Selected store performance">
@@ -209,13 +210,50 @@
     const gstReview = store.gstin && (store.gst_verification_status !== 'active' || store.gst_name_match === false)
       ? `\n\nGST status: ${store.gst_verification_status || 'manual review required'}; provider name ${store.gst_name_match ? 'matches' : 'does not match or is unavailable'}. Confirm that you reviewed the GST result.`
       : '';
-    if (approved && !window.confirm(`Approve ${store.name}?${duplicateSummary}${gstReview}`)) return;
+    let verificationPayload = {};
+    if (approved) {
+      const documents = Array.isArray(store.business_documents_metadata) ? store.business_documents_metadata : [];
+      const documentsAvailable = store.business_documents_enabled !== false;
+      const matchingGst = Boolean(store.gstin && String(store.gst_verification_status || '').toLowerCase() === 'active' && store.gst_name_match === true);
+      const evidenceOptions = [
+        ...(documents.length && documentsAvailable ? [{ key: '1', type: 'business_document', label: 'Reviewed business document(s)' }] : []),
+        ...(matchingGst ? [{ key: '2', type: 'gst_match', label: 'Active GST record with matching business name' }] : []),
+        { key: '3', type: 'in_person_check', label: 'In-person storefront check' }
+      ];
+      const defaultChoice = evidenceOptions.find((item) => item.type === 'gst_match')?.key
+        || evidenceOptions.find((item) => item.type === 'business_document')?.key
+        || '3';
+      const choice = (window.prompt(`Select the evidence used to verify ${store.name}:\n${evidenceOptions.map((item) => `${item.key} — ${item.label}`).join('\n')}\n\nEnter the number shown.`, defaultChoice) || '').trim();
+      if (!choice) return;
+      const evidenceType = evidenceOptions.find((item) => item.key === choice)?.type;
+      if (evidenceType === 'business_document') {
+        const list = documents.map((document, index) => `${index + 1}. ${document.name}`).join('\n');
+        const selected = (window.prompt(`Download and inspect the document(s) first, then enter the number(s) you reviewed.\n${list}\n\nExample: 1 or 1,2`, '1') || '').trim();
+        if (!selected) return;
+        const indexes = [...new Set(selected.split(',').map((value) => Number(value.trim())))];
+        const reviewed = indexes.filter((index) => Number.isInteger(index) && index >= 1 && index <= documents.length).map((index) => documents[index - 1].id);
+        if (!reviewed.length) { window.alert('Enter at least one valid document number after reviewing it.'); return; }
+        if (!window.confirm(`Confirm you downloaded and reviewed:\n${reviewed.map((id) => documents.find((document) => document.id === id)?.name).join('\n')}\n\nApprove ${store.name}?${duplicateSummary}${gstReview}`)) return;
+        verificationPayload = { verification_evidence_type: 'business_document', business_documents_reviewed: true, verification_evidence_document_ids: reviewed };
+      } else if (evidenceType === 'gst_match') {
+        if (!window.confirm(`Confirm the active GST provider result and matching business name for ${store.name}.${duplicateSummary}${gstReview}\n\nApprove this store?`)) return;
+        verificationPayload = { verification_evidence_type: 'gst_match' };
+      } else if (evidenceType === 'in_person_check') {
+        const note = (window.prompt(`Record what you observed at ${store.name}: storefront/signboard, business operation, and who or what established authority to represent it.\n\nAt least 20 characters are required.`, '') || '').trim();
+        if (note.length < 20) { window.alert('Add a specific in-person check note of at least 20 characters.'); return; }
+        if (!window.confirm(`Approve ${store.name} using the recorded in-person check?${duplicateSummary}${gstReview}`)) return;
+        verificationPayload = { verification_evidence_type: 'in_person_check', verification_evidence_note: note };
+      } else {
+        window.alert('Choose one of the available evidence options.');
+        return;
+      }
+    }
     const reason = approved ? '' : (window.prompt(`${requestInfo ? 'What information should the applicant provide' : suspend ? 'Why are you suspending' : 'Why are you rejecting'} ${store.name}?`, '') || '').trim();
     if (!approved && !reason) return;
     const button = byId(approved ? 'as-verify' : requestInfo ? 'as-request-info' : suspend ? 'as-suspend' : 'as-reject');
     if (button) { button.disabled = true; button.textContent = approved ? 'Approving…' : requestInfo ? 'Sending request…' : suspend ? 'Suspending…' : 'Rejecting…'; }
     try {
-      if (approved) await window.MM_API.verifyStore({ store_id: store.id, duplicate_review_confirmed: true, gst_review_confirmed: true });
+      if (approved) await window.MM_API.verifyStore({ store_id: store.id, duplicate_review_confirmed: true, gst_review_confirmed: true, ...verificationPayload });
       else if (requestInfo) await window.MM_API.requestStoreInformation({ store_id: store.id, reason });
       else if (suspend) await window.MM_API.suspendStore({ store_id: store.id, reason });
       else await window.MM_API.rejectStore({ store_id: store.id, reason });

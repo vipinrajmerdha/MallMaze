@@ -72,6 +72,7 @@
       submittedStoreId: "",
       postSubmitNote: "",
       pendingDocuments: [],
+      businessDocumentsEnabled: false,
       account: null,
       verifiedGooglePlaceId: "",
       contactChallenges: {},
@@ -138,7 +139,8 @@
       if (!s.representative_email.trim() || !state.account?.email_verified || s.representative_email.trim().toLowerCase() !== String(state.account?.email || "").trim().toLowerCase()) errs.representative_email = "Verify the account email used by the store representative.";
       const normalizedAccountPhone = String(state.account?.phone || "").replace(/[\s()-]/g, "");
       const normalizedRepresentativePhone = String(s.representative_phone || "").replace(/[\s()-]/g, "");
-      if (normalizedRepresentativePhone && normalizedRepresentativePhone !== normalizedAccountPhone) errs.representative_phone = "Use the mobile saved on this MallMaze account, or leave it blank until one is available.";
+      if (!normalizedRepresentativePhone) errs.representative_phone = "Add the store representative’s mobile number and verify it by SMS before submitting.";
+      else if (!state.account?.phone_verified || normalizedRepresentativePhone !== normalizedAccountPhone) errs.representative_phone = "Verify this mobile on your MallMaze account before submitting the store application.";
       if (!state.editingId) {
         if (s.gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(s.gstin.toUpperCase())) errs.gstin = "GSTIN must be 15 characters in the expected format.";
       }
@@ -162,6 +164,7 @@
       const params = new URLSearchParams(window.location.search);
       const editId = params.get("edit") || "";
       let state = emptyDraft();
+      let businessDocumentsEnabled = false;
 
       let account = null;
       try { account = (await window.MM_API?.me?.())?.user || null; } catch { account = null; }
@@ -171,12 +174,13 @@
             <span class="sr-access-icon" aria-hidden="true">MM</span>
             <p class="sr-kicker">MallMaze Store Partner</p>
             <h1 id="sr-access-title">Sign in to start your store application</h1>
-            <p>Use your existing MallMaze account or create one. Verify the account email to submit; add and verify a mobile before store approval.</p>
+            <p>Use your MallMaze account and verify both the account email and mobile before submitting the store application.</p>
             <a class="sr-btn-primary sr-access-cta" href="/signin.html?role=shop&amp;next=register-store.html">Continue to secure sign in <span aria-hidden="true">→</span></a>
             <a class="sr-access-secondary" href="/autoshelf.html?view=stores">Browse local stores</a>
           </section></div></div>`;
         return;
       }
+      try { businessDocumentsEnabled = Boolean((await window.MM_API?.authConfig?.())?.business_documents_enabled); } catch { businessDocumentsEnabled = false; }
       const accountIdentity = account.id || account.user_id || account.sub || account.email;
       const draftIdentity = accountIdentity || `one-time-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       activeDraftKey = `mm_store_reg_draft_v2:${encodeURIComponent(String(draftIdentity).trim().toLowerCase())}`;
@@ -185,6 +189,7 @@
       try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore storage restrictions */ }
       state = loadDraft(activeDraftKey);
       state.account = account;
+      state.businessDocumentsEnabled = businessDocumentsEnabled;
       state.store.representative_name = state.store.representative_name || account.name || "";
       state.store.representative_email = String(account.email || state.store.representative_email || "").trim().toLowerCase();
       state.store.representative_phone = String(account.phone || state.store.representative_phone || "").trim();
@@ -202,6 +207,7 @@
             const draftLocationChanged = reuseEditDraft && editLocationFields.some((key) => String(savedDraft.store?.[key] ?? "").trim() !== String(data.store?.[key] ?? "").trim());
             state = emptyDraft();
             state.account = account;
+            state.businessDocumentsEnabled = businessDocumentsEnabled;
             state.editingId = data.store.id;
             state.step = reuseEditDraft ? Math.min(4, Math.max(1, Number(savedDraft.step || 1))) : 1;
             state.device = reuseEditDraft ? savedDraft.device : state.device;
@@ -288,8 +294,8 @@
               <div class="sr-field"><label class="sr-label" for="sr-representative-relationship">Relationship to business <span class="sr-required">Required</span></label><select id="sr-representative-relationship" class="sr-input ${e.representative_relationship ? "is-error" : ""}">${[["owner","Owner"],["partner","Partner"],["director","Director"],["authorised_manager","Authorised manager"],["other","Other authorised representative"]].map(([value,label]) => `<option value="${value}" ${s.representative_relationship === value ? "selected" : ""}>${label}</option>`).join("")}</select>${e.representative_relationship ? `<p class="sr-error-text">${T.esc(e.representative_relationship)}</p>` : ""}</div>
             </div>
             <div class="sr-contact-verification">
-              <div class="sr-contact-heading"><strong>Verify account contact</strong><span>Email required to submit; mobile before approval</span></div>
-              <p class="sr-hint">The representative email must match this MallMaze account and be verified before submission. Mobile verification is optional for submission but required before approval. OTP confirms account access, not legal ownership.</p>
+              <div class="sr-contact-heading"><strong>Verify account contact</strong><span>Email and mobile required to submit</span></div>
+              <p class="sr-hint">The representative email and mobile must match this MallMaze account and be verified before submission. OTP confirms account access; MallMaze separately checks that the business is real and authorised.</p>
               ${["email","phone"].map((channel) => {
                 const value = channel === "email" ? s.representative_email : s.representative_phone;
                 const verified = Boolean(channel === "email" ? state.account?.email_verified && value.toLowerCase() === String(state.account?.email || "").toLowerCase() : state.account?.phone_verified && value.replace(/[\s()-]/g, "") === String(state.account?.phone || "").replace(/[\s()-]/g, ""));
@@ -297,15 +303,15 @@
                 const normalizedValue = channel === "phone" ? value.replace(/[\s()-]/g, "") : value.trim().toLowerCase();
                 const matchesChallenge = challenge && challenge.value === normalizedValue;
                 const contactInputAttrs = channel === "email" ? `${state.account?.email ? "readonly " : ""}autocomplete="email"` : `inputmode="tel" autocomplete="tel"`;
-                return `<div class="sr-contact-row"><div class="sr-contact-main"><label class="sr-label" for="sr-representative-${channel}">${channel === "email" ? "Account email" : "Account mobile (optional before approval)"}</label><input id="sr-representative-${channel}" class="sr-input ${verified ? "is-verified" : ""} ${e[`representative_${channel}`] ? "is-error" : ""}" type="${channel === "email" ? "email" : "tel"}" ${contactInputAttrs} value="${T.esc(value)}" placeholder="${channel === "email" ? "name@example.com" : "+91 90000 12345"}" />${e[`representative_${channel}`] ? `<p class="sr-error-text">${T.esc(e[`representative_${channel}`])}</p>` : ""}</div><div class="sr-contact-action"><span class="sr-verify-badge ${verified ? "is-verified" : ""}">${verified ? "Verified" : "Not verified"}</span><button type="button" class="sr-btn-ghost" data-sr-verify-contact="${channel}" ${verified || (channel === "phone" && !value.trim()) ? "disabled" : ""}>${verified ? "Done" : (matchesChallenge ? "Verify code" : (channel === "phone" && !value.trim() ? "Add number first" : "Send code"))}</button></div>${matchesChallenge && !verified ? `<div class="sr-otp-field"><label for="sr-contact-otp-${channel}">6-digit code</label><input id="sr-contact-otp-${channel}" class="sr-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-sr-contact-otp="${channel}" value="${T.esc(state.contactOtp[channel] || "")}" placeholder="Enter code" /><button type="button" class="sr-link-btn" data-sr-resend-contact="${channel}">Send another code</button></div>` : ""}</div>`;
+                return `<div class="sr-contact-row"><div class="sr-contact-main"><label class="sr-label" for="sr-representative-${channel}">${channel === "email" ? "Account email" : "Account mobile"} <span class="sr-required">Required</span></label><input id="sr-representative-${channel}" class="sr-input ${verified ? "is-verified" : ""} ${e[`representative_${channel}`] ? "is-error" : ""}" type="${channel === "email" ? "email" : "tel"}" ${contactInputAttrs} value="${T.esc(value)}" placeholder="${channel === "email" ? "name@example.com" : "+91 90000 12345"}" />${e[`representative_${channel}`] ? `<p class="sr-error-text">${T.esc(e[`representative_${channel}`])}</p>` : ""}</div><div class="sr-contact-action"><span class="sr-verify-badge ${verified ? "is-verified" : ""}">${verified ? "Verified" : "Not verified"}</span><button type="button" class="sr-btn-ghost" data-sr-verify-contact="${channel}" ${verified || (channel === "phone" && !value.trim()) ? "disabled" : ""}>${verified ? "Done" : (matchesChallenge ? "Verify code" : (channel === "phone" && !value.trim() ? "Add number first" : "Send code"))}</button></div>${matchesChallenge && !verified ? `<div class="sr-otp-field"><label for="sr-contact-otp-${channel}">6-digit code</label><input id="sr-contact-otp-${channel}" class="sr-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-sr-contact-otp="${channel}" value="${T.esc(state.contactOtp[channel] || "")}" placeholder="Enter code" /><button type="button" class="sr-link-btn" data-sr-resend-contact="${channel}">Send another code</button></div>` : ""}</div>`;
               }).join("")}
             </div>
             <div class="sr-section-heading"><strong>Customer contact</strong><span>Shown on your store profile</span></div>
             <div class="sr-form-grid"><div class="sr-field"><label class="sr-label" for="sr-business-email">Store email <span class="sr-required">Required</span></label><input id="sr-business-email" class="sr-input ${e.business_email ? "is-error" : ""}" type="email" autocomplete="email" value="${T.esc(s.business_email)}" placeholder="shop@example.com" />${e.business_email ? `<p class="sr-error-text">${T.esc(e.business_email)}</p>` : ""}</div><div class="sr-field"><label class="sr-label" for="sr-business-phone">Store phone <span class="sr-optional">Optional before approval</span></label><input id="sr-business-phone" class="sr-input ${e.business_phone ? "is-error" : ""}" type="tel" inputmode="tel" autocomplete="tel" value="${T.esc(s.business_phone)}" placeholder="Add a phone if available" />${e.business_phone ? `<p class="sr-error-text">${T.esc(e.business_phone)}</p>` : ""}</div></div>
             <div class="sr-field">
-              <label class="sr-label" for="sr-business-documents">Business proof <span class="sr-optional">Optional</span></label>
-              <input id="sr-business-documents" class="sr-input" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" />
-              <p class="sr-hint">GST certificate, shop licence, Udyam certificate, address proof, or authorisation letter. PDF/JPEG/PNG/WebP, up to 2 MB each; up to four files. You can submit without documents if you do not have them ready.</p>
+              <label class="sr-label" for="sr-business-documents">Business proof <span class="sr-optional">Optional at submission</span></label>
+              <input id="sr-business-documents" class="sr-input" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" ${state.businessDocumentsEnabled ? "" : "disabled"} />
+              <p class="sr-hint">${state.businessDocumentsEnabled ? "Upload a GST certificate, shop licence, Udyam certificate, address proof, or authorisation letter. Files are encrypted for admin review. PDF/JPEG/PNG/WebP, up to 2 MB each; up to four files. You can also submit without documents; approval then needs a verified matching GST record or a recorded in-person shop check." : "Private document upload is not enabled on this service yet. You can still submit; approval will need a verified matching GST record or a recorded in-person shop check."}</p>
               ${state.pendingDocuments.length ? `<ul class="sr-hint">${state.pendingDocuments.map((file) => `<li>${T.esc(file.name)} · ${Math.ceil(file.size / 1024)} KB</li>`).join("")}</ul>` : ""}
             </div>
             <button type="button" id="sr-next-btn" class="sr-btn-primary">Continue to shop location <span aria-hidden="true">→</span></button>
@@ -1006,7 +1012,7 @@
               slug,
               show_hours: Boolean(String(state.store.hours || "").trim()),
               is_published: state.editingId ? Boolean(state.store.is_published) : false,
-              ...(state.editingId ? {} : { documents: await Promise.all(state.pendingDocuments.map(async (file) => ({ name: file.name, data_url: await readFileAsDataUrl(file) }))) })
+              ...(state.pendingDocuments.length ? { documents: await Promise.all(state.pendingDocuments.map(async (file) => ({ name: file.name, data_url: await readFileAsDataUrl(file) }))) } : {})
             };
             const res = state.editingId
               ? await window.MM_API.saveAutoshelfStore(payload)
@@ -1029,7 +1035,7 @@
               state.submittedStoreId = String(savedStore.id || "");
               const savedProductCount = Math.max(0, state.products.length - productErrors.length);
               const verifiedPlaceName = String(res?.store?.google_place_name || "").trim();
-              const reviewNote = `The application remains pending until the representative mobile is verified and MallMaze approves the store. Google Maps location checked${verifiedPlaceName ? ` for ${verifiedPlaceName}` : ""}; MallMaze reviews ownership separately. Shoppers can see the storefront after approval; online checkout and payouts also require bank verification.`;
+              const reviewNote = `The application remains pending while MallMaze reviews business proof or confirms the storefront in person. Google Maps location checked${verifiedPlaceName ? ` for ${verifiedPlaceName}` : ""}; contact OTP confirms account access, not business ownership. Shoppers can see the storefront after approval; online checkout and payouts also require bank verification.`;
               state.postSubmitNote = productErrors.length
                 ? `${reviewNote} ${productErrors.length} starter product${productErrors.length === 1 ? " did" : "s did"} not save. Open Products & stock to add or retry them.`
                 : savedProductCount === 0

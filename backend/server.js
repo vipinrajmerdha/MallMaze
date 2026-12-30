@@ -2607,7 +2607,9 @@ function publicCatalogStore(store) {
     representative_email_verified, representative_phone_verified, application_status, duplicate_review, potential_duplicates, application_audit,
     access_requests, additional_information_request, rejected_at, rejection_reason, suspended_at, suspension_reason, submitted_at, registration_source,
     payout_account_ref, payout_bank_fingerprint, payout_status, bank_verification_status,
-    payout_provider_status, payout_verified_at, payout_error, payout_mock, ...publicFields
+    payout_provider_status, payout_verified_at, payout_error, payout_mock,
+    verification_evidence_type, verification_evidence_note, verification_evidence_reviewed_by,
+    verification_evidence_reviewed_at, verification_evidence_document_ids, ...publicFields
   } = store || {};
   return applyDefaultStoreBranding({ ...publicFields, offers_reserve: true });
 }
@@ -2936,6 +2938,13 @@ function normalizeStorePayload(input) {
     representative_relationship: String(input.representative_relationship || "").trim().slice(0, 80),
     representative_email_verified: input.representative_email_verified === true,
     representative_phone_verified: input.representative_phone_verified === true,
+    verification_evidence_type: String(input.verification_evidence_type || "").trim().slice(0, 40),
+    verification_evidence_note: String(input.verification_evidence_note || "").trim().slice(0, 500),
+    verification_evidence_reviewed_by: String(input.verification_evidence_reviewed_by || "").trim().slice(0, 120),
+    verification_evidence_reviewed_at: input.verification_evidence_reviewed_at || null,
+    verification_evidence_document_ids: Array.isArray(input.verification_evidence_document_ids)
+      ? input.verification_evidence_document_ids.map((id) => String(id || "").trim()).filter(Boolean).slice(0, 4)
+      : [],
     application_status: String(input.application_status || "").trim(),
     registration_source: String(input.registration_source || "").trim().slice(0, 80),
     submitted_at: input.submitted_at || null,
@@ -2948,7 +2957,7 @@ function normalizeStorePayload(input) {
     potential_duplicates: Array.isArray(input.potential_duplicates) ? input.potential_duplicates.slice(0, 20) : [],
     application_audit: Array.isArray(input.application_audit) ? input.application_audit.slice(-100) : [],
     business_documents: Array.isArray(input.business_documents) ? input.business_documents : [],
-    business_documents_metadata: Array.isArray(input.business_documents_metadata) ? input.business_documents_metadata.slice(0, 5) : [],
+    business_documents_metadata: Array.isArray(input.business_documents_metadata) ? input.business_documents_metadata.slice(0, 4) : [],
     created_at: input.created_at || now,
     updated_at: now
   };
@@ -3645,6 +3654,7 @@ const routes = {
       google_enabled: Boolean(env.googleClientId),
       email_otp_enabled: hasEmailOtpProvider() || env.otpDevMode,
       sms_otp_enabled: hasSmsOtpProvider() || env.otpDevMode,
+      business_documents_enabled: Boolean(env.businessDocEncryptionKey),
       otp_dev_mode: Boolean(env.otpDevMode && !env.isProduction)
     });
   },
@@ -3941,8 +3951,8 @@ const routes = {
       if (representativeEmail !== String(user.email || "").toLowerCase()) {
         return send(res, 403, { error: "The representative email must match the email verified on this MallMaze account." });
       }
-      if (representativePhone && representativePhone !== normalizePhoneValue(user.phone)) {
-        return send(res, 403, { error: "The representative mobile must match the mobile on this MallMaze account, or be left blank until one is available." });
+      if (!user?.phone_verified_at || !representativePhone || representativePhone !== normalizePhoneValue(user.phone)) {
+        return send(res, 403, { error: "Verify the store representative’s mobile by SMS on this MallMaze account before submitting the application." });
       }
       if (representativeName.length < 2 || !relationship || legalName.length < 2 || displayName.length < 2 || !businessType || !category || address.length < 8 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || (phone && !/^\+[1-9]\d{7,14}$/.test(phone))) {
         return send(res, 400, { error: "Complete the legal business, store, location, and representative details." });
@@ -3952,8 +3962,12 @@ const routes = {
       }
       if (gstin && !isValidGstin(gstin)) return send(res, 400, { error: "Enter a structurally valid GSTIN or leave it blank if the business is not GST registered." });
       const submittedDocuments = Array.isArray(body.documents) ? body.documents : [];
-      if (submittedDocuments.length > 5) return send(res, 400, { error: "Upload no more than five supporting documents." });
+      if (submittedDocuments.length > 4) return send(res, 400, { error: "Upload no more than four supporting documents." });
       if (submittedDocuments.length && !env.businessDocEncryptionKey) return send(res, 503, { error: "Private document storage is not configured. Contact MallMaze support before uploading documents." });
+      if (submittedDocuments.some((document) => {
+        const match = String(document?.data_url || "").match(/^data:[^;,]+;base64,([A-Za-z0-9+/=]+)$/);
+        return !match || Buffer.from(match[1], "base64").length > 2 * 1024 * 1024;
+      })) return send(res, 400, { error: "Each supporting document must be a valid PDF or image no larger than 2 MB." });
       let securedDocuments = [];
       try {
         securedDocuments = submittedDocuments.map((document) => encryptDocument({ dataUrl: document.data_url, name: document.name, encryptionSecret: env.businessDocEncryptionKey }));
@@ -4030,7 +4044,7 @@ const routes = {
       send(res, 201, {
         ok: true,
         store: publicStore(application),
-        message: "Your store application is saved and pending MallMaze review. Verify the representative mobile before store approval. Shoppers can see your storefront after approval; online checkout and payouts also require bank verification."
+        message: "Your store application is saved and pending MallMaze review. Both the representative email and mobile are verified. MallMaze will review business proof or confirm the storefront in person before approval."
       });
     });
   },
@@ -4156,7 +4170,7 @@ const routes = {
     });
   },
   "POST /api/autoshelf/stores": async (req, res) => {
-    const body = await readBody(req);
+    const body = await readBody(req, 28 * 1024 * 1024);
     return withDbLock(async () => {
       const db = await readDb();
       const gate = requireAuth(req, db);
@@ -4189,6 +4203,11 @@ const routes = {
       if (existing) {
         const access = requireShopAccess(req, db, store.id);
         if (access.error) return send(res, access.status, { error: access.error });
+        store.verification_evidence_type = String(existing.verification_evidence_type || "");
+        store.verification_evidence_note = String(existing.verification_evidence_note || "");
+        store.verification_evidence_reviewed_by = String(existing.verification_evidence_reviewed_by || "");
+        store.verification_evidence_reviewed_at = existing.verification_evidence_reviewed_at || null;
+        store.verification_evidence_document_ids = Array.isArray(existing.verification_evidence_document_ids) ? existing.verification_evidence_document_ids : [];
         const locationValue = (key) => Object.prototype.hasOwnProperty.call(body, key) ? String(body[key] ?? "") : String(existing[key] ?? "");
         const locationChanged = ["address", "city", "state", "postal_code", "google_place_id"].some((key) => locationValue(key).trim() !== String(existing[key] ?? "").trim())
           || ["latitude", "longitude"].some((key) => Object.prototype.hasOwnProperty.call(body, key)
@@ -4250,6 +4269,32 @@ const routes = {
         store.verification_status = "pending";
         store.payout_status = "pending";
         store.bank_verification_status = "pending";
+      }
+      const submittedDocuments = Array.isArray(body.documents) ? body.documents : [];
+      if (submittedDocuments.length) {
+        if (!existing || !isBusinessRegistrationApplication(existing)) {
+          return send(res, 400, { error: "Supporting business documents can only be attached to a store application." });
+        }
+        const existingDocuments = Array.isArray(existing.business_documents) ? existing.business_documents : [];
+        if (existingDocuments.length + submittedDocuments.length > 4) {
+          return send(res, 400, { error: "This application can hold up to four supporting documents in total." });
+        }
+        if (!env.businessDocEncryptionKey) return send(res, 503, { error: "Private document storage is not configured. Contact MallMaze support before uploading documents." });
+        if (submittedDocuments.some((document) => {
+          const match = String(document?.data_url || "").match(/^data:[^;,]+;base64,([A-Za-z0-9+/=]+)$/);
+          return !match || Buffer.from(match[1], "base64").length > 2 * 1024 * 1024;
+        })) return send(res, 400, { error: "Each supporting document must be a valid PDF or image no larger than 2 MB." });
+        let securedDocuments;
+        try {
+          securedDocuments = submittedDocuments.map((document) => encryptDocument({ dataUrl: document.data_url, name: document.name, encryptionSecret: env.businessDocEncryptionKey }));
+        } catch (error) {
+          return send(res, 400, { error: error.message || "A supporting document is invalid." });
+        }
+        store.business_documents = [...existingDocuments, ...securedDocuments];
+        store.business_documents_metadata = [
+          ...(Array.isArray(existing.business_documents_metadata) ? existing.business_documents_metadata : []),
+          ...securedDocuments.map(({ id, name, mime, size, uploaded_at }) => ({ id, name, mime, size, uploaded_at }))
+        ];
       }
       const ownerUser = (db.users || []).find((user) => String(user.id) === String(store.owner_user_id));
       if (ownerUser && String(ownerUser.role || "").toLowerCase() !== "admin") ownerUser.role = "shop";
@@ -6730,7 +6775,13 @@ const routes = {
         ...store,
         owner_email: String(record.owner_email || ""),
         owner_phone: String(record.owner_phone || ""),
-        business_documents_metadata: Array.isArray(record.business_documents_metadata) ? record.business_documents_metadata : []
+        business_documents_metadata: Array.isArray(record.business_documents_metadata) ? record.business_documents_metadata : [],
+        business_documents_enabled: Boolean(env.businessDocEncryptionKey),
+        verification_evidence_type: String(record.verification_evidence_type || ""),
+        verification_evidence_note: String(record.verification_evidence_note || ""),
+        verification_evidence_reviewed_by: String(record.verification_evidence_reviewed_by || ""),
+        verification_evidence_reviewed_at: record.verification_evidence_reviewed_at || null,
+        verification_evidence_document_ids: Array.isArray(record.verification_evidence_document_ids) ? record.verification_evidence_document_ids : []
       };
     });
     send(res, 200, { stores: storeRows });
@@ -6781,6 +6832,41 @@ const routes = {
       && normalizePhoneValue(store.representative_phone)
       && normalizePhoneValue(store.representative_phone) === normalizePhoneValue(representative.phone)
     );
+    let evidenceType = "";
+    let evidenceNote = "";
+    let evidenceDocumentIds = [];
+    if (businessApplication) {
+      evidenceType = String(body.verification_evidence_type || "").trim().toLowerCase();
+      if (evidenceType === "business_document") {
+        const availableDocumentIds = new Set((store.business_documents_metadata || []).map((document) => String(document.id || "")));
+        evidenceDocumentIds = Array.isArray(body.verification_evidence_document_ids)
+          ? [...new Set(body.verification_evidence_document_ids.map((documentId) => String(documentId || "").trim()).filter(Boolean))]
+          : [];
+        if (!env.businessDocEncryptionKey) {
+          return send(res, 409, { error: "Private business-document verification is not configured. Use a matching active GST record or record an in-person shop check." });
+        }
+        const encryptedDocuments = new Map((store.business_documents || []).map((document) => [String(document.id || ""), document]));
+        if (body.business_documents_reviewed !== true || !evidenceDocumentIds.length || evidenceDocumentIds.some((documentId) => !availableDocumentIds.has(documentId) || !encryptedDocuments.has(documentId))) {
+          return send(res, 409, { error: "Download and review at least one supporting business document before choosing document-based approval." });
+        }
+        try {
+          for (const documentId of evidenceDocumentIds) decryptDocument(encryptedDocuments.get(documentId), env.businessDocEncryptionKey);
+        } catch {
+          return send(res, 409, { error: "A selected business document cannot be opened for review. Ask the applicant to upload it again." });
+        }
+      } else if (evidenceType === "gst_match") {
+        if (!store.gstin || String(store.gst_verification_status || "").toLowerCase() !== "active" || store.gst_name_match !== true) {
+          return send(res, 409, { error: "GST-based approval needs an active provider result with a matching business name." });
+        }
+      } else if (evidenceType === "in_person_check") {
+        evidenceNote = String(body.verification_evidence_note || "").trim().slice(0, 500);
+        if (evidenceNote.length < 20) {
+          return send(res, 409, { error: "Record at least 20 characters describing the storefront and the person or business evidence checked during the visit." });
+        }
+      } else {
+        return send(res, 409, { error: "Choose a verification basis: reviewed business document, matching active GST, or recorded in-person shop check." });
+      }
+    }
     if (businessApplication && store.duplicate_review && body.duplicate_review_confirmed !== true) {
       return send(res, 409, { error: "Review the potential duplicate records and explicitly confirm before approval." });
     }
@@ -6807,7 +6893,17 @@ const routes = {
     store.verified_at = new Date().toISOString();
     store.published_at = store.verified_at;
     store.updated_at = new Date().toISOString();
-    store.application_audit = [...(Array.isArray(store.application_audit) ? store.application_audit : []), { action: "approved", actor_user_id: gate.user.id, at: store.verified_at }];
+    if (businessApplication) {
+      store.verification_evidence_type = evidenceType;
+      store.verification_evidence_note = evidenceNote;
+      store.verification_evidence_reviewed_by = String(gate.user.email || gate.user.id || "admin").slice(0, 120);
+      store.verification_evidence_reviewed_at = store.verified_at;
+      store.verification_evidence_document_ids = evidenceDocumentIds;
+    }
+    store.application_audit = [...(Array.isArray(store.application_audit) ? store.application_audit : []), {
+      action: "approved", actor_user_id: gate.user.id, at: store.verified_at,
+      ...(businessApplication ? { verification_evidence_type: evidenceType, verification_evidence_note: evidenceNote, verification_evidence_document_ids: evidenceDocumentIds } : {})
+    }];
     if (body.owner_user_id) store.owner_user_id = String(body.owner_user_id);
     db.stores = upsertById(db.stores, store);
     await writeDb(db);
