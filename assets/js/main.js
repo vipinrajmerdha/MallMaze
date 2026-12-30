@@ -235,14 +235,14 @@ function loadingState(opts) {
   const o = opts || {};
   const title = String(o.title || 'Loading...');
   return `
-    <div class="mm-card mm-card-pad max-w-2xl mx-auto">
+    <div class="mm-card mm-card-pad max-w-2xl mx-auto mm-loading-handoff" data-mm-loading-state aria-busy="true">
       <div class="flex items-start gap-4">
-        <div class="h-12 w-12 rounded-2xl bg-slate-100 border border-slate-200 animate-pulse"></div>
+        <div class="h-12 w-12 rounded-2xl bg-slate-100 border border-slate-200 mm-skeleton-shape" aria-hidden="true"></div>
         <div class="flex-1">
           <p class="font-extrabold">${title}</p>
           <div class="mt-3 space-y-2">
-            <div class="h-3 w-5/6 rounded bg-slate-100 border border-slate-200 animate-pulse"></div>
-            <div class="h-3 w-2/3 rounded bg-slate-100 border border-slate-200 animate-pulse"></div>
+            <div class="h-3 w-5/6 rounded bg-slate-100 border border-slate-200 mm-skeleton-shape" aria-hidden="true"></div>
+            <div class="h-3 w-2/3 rounded bg-slate-100 border border-slate-200 mm-skeleton-shape" aria-hidden="true"></div>
           </div>
         </div>
       </div>
@@ -1116,7 +1116,7 @@ function renderNavbar() {
     acctPanel?.classList.remove('open');
     acctBtn?.setAttribute('aria-expanded', 'false');
     acctPanel?.setAttribute('aria-hidden', 'true');
-    ['position', 'top', 'right', 'left', 'max-height'].forEach((property) => acctPanel?.style.removeProperty(property));
+    ['position', 'top', 'right', 'left', 'max-height', '--mm-menu-origin-x', '--mm-menu-origin-y'].forEach((property) => acctPanel?.style.removeProperty(property));
   };
   const positionAcctPanel = () => {
     if (!acctPanel || !acctBtn) return;
@@ -1129,6 +1129,10 @@ function renderNavbar() {
     acctPanel.style.setProperty('right', `${right}px`, 'important');
     acctPanel.style.setProperty('left', 'auto', 'important');
     acctPanel.style.setProperty('max-height', `${Math.max(140, window.innerHeight - top - 12)}px`, 'important');
+    const panelRect = acctPanel.getBoundingClientRect();
+    const originX = Math.max(14, Math.min(panelRect.width - 14, buttonRect.left + buttonRect.width / 2 - panelRect.left));
+    acctPanel.style.setProperty('--mm-menu-origin-x', `${originX}px`);
+    acctPanel.style.setProperty('--mm-menu-origin-y', '0px');
   };
   const openAcctPanel = () => {
     acctPanel?.classList.add('open');
@@ -10131,10 +10135,19 @@ async function init() {
     const file = location.pathname.split('/').pop() || 'index.html';
     if (file === 'index.html' || file === 'shop.html' || file === 'dashboard.html') renderIndex(window.appData);
     else if (file === 'products.html') renderProducts(window.appData);
+    requestAnimationFrame(() => {
+      const nextHeart = Array.from(document.querySelectorAll('.wishlist-toggle')).find((button) => button.getAttribute('data-id') === id);
+      if (!nextHeart) return;
+      nextHeart.classList.remove('mm-liquid-heart-pop');
+      void nextHeart.offsetWidth;
+      nextHeart.classList.add('mm-liquid-heart-pop');
+      window.setTimeout(() => nextHeart.classList.remove('mm-liquid-heart-pop'), 700);
+    });
   });
   // Basic keyboard accessibility: allow Escape to close location panel is already implemented.
 }
 init();
+initMallMazeMicrointeractions();
 function initHomeLocationDiscovery() {
   const wrap = document.getElementById('mm-home-location-discovery');
   if (!wrap) return;
@@ -10216,4 +10229,86 @@ function initHomeLocationDiscovery() {
     `).join('');
   };
   renderNearbyStores();
+}
+
+function initMallMazeMicrointeractions() {
+  if (window.__mmMicrointeractionsReady) return;
+  window.__mmMicrointeractionsReady = true;
+
+  const searchSelector = '.sm-nav-search, .product-search-form, #search-hero, .store-search-form';
+  document.addEventListener('focusin', (event) => {
+    const search = event.target.closest?.(searchSelector);
+    if (search) search.classList.add('mm-search-expanded');
+  });
+  document.addEventListener('focusout', (event) => {
+    const search = event.target.closest?.(searchSelector);
+    if (!search) return;
+    window.setTimeout(() => {
+      if (!search.contains(document.activeElement)) search.classList.remove('mm-search-expanded');
+    }, 0);
+  });
+
+  const magneticSelector = '.sm-auth-btn-pill, .sm-nav-search button, .qc-inline-filters-btn, .landing-primary, .product-search-submit, .mm-auth-btn-primary';
+  document.addEventListener('pointerover', (event) => {
+    if (event.pointerType === 'touch') return;
+    event.target.closest?.(magneticSelector)?.classList.add('mm-magnetic');
+  }, { passive: true });
+  document.addEventListener('pointermove', (event) => {
+    if (event.pointerType === 'touch' || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    const target = event.target.closest?.('.mm-magnetic');
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / Math.max(rect.width, 1) - 0.5;
+    const y = (event.clientY - rect.top) / Math.max(rect.height, 1) - 0.5;
+    target.style.setProperty('--mm-magnetic-x', `${Math.max(-3, Math.min(3, x * 5))}px`);
+    target.style.setProperty('--mm-magnetic-y', `${Math.max(-3, Math.min(3, y * 5))}px`);
+  }, { passive: true });
+  document.addEventListener('pointerout', (event) => {
+    const target = event.target.closest?.('.mm-magnetic');
+    if (!target || target.contains(event.relatedTarget)) return;
+    target.style.setProperty('--mm-magnetic-x', '0px');
+    target.style.setProperty('--mm-magnetic-y', '0px');
+  }, { passive: true });
+
+  const pointerHistory = new WeakMap();
+  document.addEventListener('pointermove', (event) => {
+    if (event.pointerType === 'touch' || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    const card = event.target.closest?.('.mm-card-product');
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    const nx = (event.clientX - rect.left) / Math.max(rect.width, 1);
+    const ny = (event.clientY - rect.top) / Math.max(rect.height, 1);
+    const previous = pointerHistory.get(card);
+    const elapsed = previous ? Math.max(8, event.timeStamp - previous.time) : 16;
+    const velocityX = previous ? Math.max(-1, Math.min(1, (event.clientX - previous.x) / elapsed * 12)) : 0;
+    const velocityY = previous ? Math.max(-1, Math.min(1, (event.clientY - previous.y) / elapsed * 12)) : 0;
+    pointerHistory.set(card, { x: event.clientX, y: event.clientY, time: event.timeStamp });
+    const rotateY = Math.max(-2.2, Math.min(2.2, (nx - 0.5) * 3.2 + velocityX * 0.38));
+    const rotateX = Math.max(-2.2, Math.min(2.2, (0.5 - ny) * 3.2 - velocityY * 0.38));
+    card.style.setProperty('--mm-tilt-x', `${rotateX.toFixed(2)}deg`);
+    card.style.setProperty('--mm-tilt-y', `${rotateY.toFixed(2)}deg`);
+    card.classList.add('mm-velocity-tilt');
+  }, { passive: true });
+  document.addEventListener('pointerout', (event) => {
+    const card = event.target.closest?.('.mm-card-product');
+    if (!card || card.contains(event.relatedTarget)) return;
+    card.style.setProperty('--mm-tilt-x', '0deg');
+    card.style.setProperty('--mm-tilt-y', '0deg');
+    card.classList.remove('mm-velocity-tilt');
+  }, { passive: true });
+
+  const markArrivals = (root) => {
+    const candidates = [];
+    if (root?.nodeType === 1 && root.matches?.('.mm-card-product')) candidates.push(root);
+    root?.querySelectorAll?.('.mm-card-product').forEach((card) => candidates.push(card));
+    candidates.filter((card) => !card.hasAttribute('data-mm-arrived')).forEach((card) => {
+      card.dataset.mmArrived = 'true';
+      card.classList.add('mm-content-arrive');
+      card.addEventListener('animationend', () => card.classList.remove('mm-content-arrive'), { once: true });
+    });
+  };
+  markArrivals(document);
+  new MutationObserver((records) => {
+    records.forEach((record) => record.addedNodes.forEach(markArrivals));
+  }).observe(document.body, { childList: true, subtree: true });
 }

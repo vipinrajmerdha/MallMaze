@@ -1,4 +1,4 @@
-const CACHE = 'mallmaze-static-v93';
+const CACHE = 'mallmaze-static-v94';
 
 const ASSETS = [
   '/',
@@ -34,8 +34,8 @@ const ASSETS = [
   '/verify-receipt.html',
   '/sw-reset.html',
   '/offline.html',
-  '/assets/js/main.js?v=registration-cart-audit-20261230-2',
-  '/assets/js/store-register.js?v=store-approval-visibility-20261230-1',
+  '/assets/js/main.js?v=microinteractions-20261230-1',
+  '/assets/js/store-register.js?v=store-verification-micro-20261230-2',
   '/assets/css/store-register.css?v=maps-location-20261229-1',
   '/assets/js/maps-integration.js?v=maps-location-20261229-1',
   '/assets/js/geolocation.js?v=maps-location-20261229-1',
@@ -69,6 +69,7 @@ const ASSETS = [
   '/assets/js/product-camera-studio.js?v=product-photo-studio-20261228-1',
   '/assets/css/product-camera-studio.css?v=product-photo-studio-20261220-2',
   '/assets/js/auth-guard.js?v=store-access-20261214-1',
+  '/assets/js/admin-stores.js?v=admin-hold-confirm-20261230-2',
   '/assets/js/merchant-workspace.js?v=merchant-workspace-20261213-2',
   '/assets/js/merchant-portal-ui.js?v=merchant-pos-20261213-3',
   '/assets/js/store-portal-nav.js?v=merchant-nav-20261219-1',

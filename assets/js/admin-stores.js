@@ -7,6 +7,72 @@
   let stores = [];
   let currentStatus = 'all';
   let selectedId = new URLSearchParams(location.search).get('store') || '';
+  const holdTimers = new WeakMap();
+  document.addEventListener('pointerdown', (event) => {
+    const button = event.target.closest?.('[data-hold-confirm]');
+    if (!button || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    button.setPointerCapture?.(event.pointerId);
+    button.classList.add('is-holding');
+    button.style.setProperty('--as-hold-progress', '0%');
+    const started = performance.now();
+    const timer = window.setInterval(() => {
+      const progress = Math.min(1, (performance.now() - started) / 850);
+      button.style.setProperty('--as-hold-progress', `${Math.round(progress * 100)}%`);
+      if (progress >= 1) {
+        window.clearInterval(timer);
+        holdTimers.delete(button);
+        button.dataset.holdReady = 'true';
+        button.classList.add('is-held');
+        try { navigator.vibrate?.(18); } catch { /* optional haptic feedback */ }
+      }
+    }, 16);
+    holdTimers.set(button, timer);
+  });
+  document.addEventListener('pointerup', (event) => {
+    const button = event.target.closest?.('[data-hold-confirm]');
+    if (!button) return;
+    const timer = holdTimers.get(button);
+    if (timer) {
+      window.clearInterval(timer);
+      holdTimers.delete(button);
+      button.classList.remove('is-holding');
+      button.style.setProperty('--as-hold-progress', '0%');
+      try { button.releasePointerCapture?.(event.pointerId); } catch { /* pointer may already be released */ }
+      window.setTimeout(() => button.classList.remove('is-held'), 120);
+    }
+  });
+  document.addEventListener('pointercancel', (event) => {
+    const button = event.target.closest?.('[data-hold-confirm]');
+    if (!button) return;
+    const timer = holdTimers.get(button);
+    if (timer) window.clearInterval(timer);
+    holdTimers.delete(button);
+    delete button.dataset.holdReady;
+    button.classList.remove('is-holding', 'is-held');
+    button.style.setProperty('--as-hold-progress', '0%');
+  });
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest?.('[data-hold-confirm]');
+    if (!button) return;
+    if (event.detail === 0) {
+      const action = button.id === 'as-suspend' ? 'suspend this store' : 'reject this store application';
+      if (window.confirm(`Confirm you want to ${action}?`)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    if (button.dataset.holdReady === 'true') {
+      delete button.dataset.holdReady;
+      button.classList.remove('is-holding', 'is-held');
+      button.style.setProperty('--as-hold-progress', '0%');
+      return;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    button.classList.add('hold-again');
+    try { navigator.vibrate?.(8); } catch { /* optional haptic feedback */ }
+    window.setTimeout(() => button.classList.remove('hold-again'), 420);
+  }, true);
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
@@ -86,10 +152,10 @@
         <span class="as-status" data-status="${escapeHtml(status)}">${escapeHtml(status)}</span>
       </div>
       <div class="as-detail-actions">
-        ${status === 'pending' ? `<button type="button" class="as-button as-button-primary" id="as-verify">Approve store</button><button type="button" class="as-button as-button-danger" id="as-reject">Reject application</button>` : ''}
+        ${status === 'pending' ? `<button type="button" class="as-button as-button-primary" id="as-verify">Approve store</button><button type="button" class="as-button as-button-danger as-hold-confirm" id="as-reject" data-hold-confirm title="Press and hold for 0.8 seconds to reject this application">Hold to reject</button>` : ''}
         ${status === 'pending' ? `<button type="button" class="as-button as-button-quiet" id="as-request-info">Request more information</button>` : ''}
         ${status === 'rejected' ? `<button type="button" class="as-button as-button-primary" id="as-verify">Approve store</button>` : ''}
-        ${isVerified(store) ? `<button type="button" class="as-button as-button-danger" id="as-suspend">Suspend store</button>` : ''}
+        ${isVerified(store) ? `<button type="button" class="as-button as-button-danger as-hold-confirm" id="as-suspend" data-hold-confirm title="Press and hold for 0.8 seconds to suspend this store">Hold to suspend</button>` : ''}
         <a class="as-button as-button-primary" href="dashboard.html?store=${encodeURIComponent(String(store.id))}">Open store workspace</a>
         <a class="as-button as-button-quiet" href="pos-orders.html?store=${encodeURIComponent(String(store.id))}">Orders</a>
         <a class="as-button as-button-quiet" href="inventory.html?store=${encodeURIComponent(String(store.id))}">Stock</a>

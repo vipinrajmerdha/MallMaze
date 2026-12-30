@@ -373,7 +373,7 @@
             <p class="sr-hint">This is your shareable MallMaze storefront address. You can edit it later.</p>
           </div>
           <div class="sr-trust-note"><span aria-hidden="true">✓</span><p><strong>No bank details needed here.</strong> Bank and payout information is collected later through the protected POS payout setup, after store review.</p></div>
-          <button type="button" id="sr-publish-btn" class="sr-btn-primary" ${state.busy ? "disabled" : ""}>${state.busy ? "Submitting application…" : (state.editingId ? "Save store changes" : "Submit store for review")}</button>
+          <button type="button" id="sr-publish-btn" class="sr-btn-primary" ${state.busy ? "disabled aria-busy=\"true\"" : "aria-busy=\"false\""}>${state.busy ? "Submitting application…" : (state.editingId ? "Save store changes" : "Submit store for review")}</button>
           <div class="sr-btn-row">
             <button type="button" id="sr-back-btn" class="sr-btn-ghost">← Back</button>
           </div>

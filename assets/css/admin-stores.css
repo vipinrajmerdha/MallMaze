@@ -311,3 +311,28 @@
   .as-search { width: 100%; }
   .as-detail-grid { grid-template-columns: 1fr; }
 }
+.as-hold-confirm {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  touch-action: manipulation;
+  user-select: none;
+}
+.as-hold-confirm::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: auto auto 0 0;
+  width: var(--as-hold-progress, 0%);
+  height: 4px;
+  background: #ffd978;
+  transition: width 40ms linear;
+  pointer-events: none;
+}
+.as-hold-confirm.is-holding { transform: scale(.985); }
+.as-hold-confirm.is-held { box-shadow: 0 0 0 3px rgba(220, 38, 38, .22); }
+.as-hold-confirm.hold-again { animation: as-hold-nudge 220ms ease-in-out 2; }
+@keyframes as-hold-nudge { 25% { translate: -2px 0; } 75% { translate: 2px 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .as-hold-confirm, .as-hold-confirm.hold-again { animation: none !important; transition: none !important; }
+}
