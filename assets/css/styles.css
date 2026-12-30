@@ -1555,8 +1555,8 @@ article {
   }
 
   .mm-magnetic {
-    transform: translate3d(var(--mm-magnetic-x, 0px), var(--mm-magnetic-y, 0px), 0);
-    transition: transform 150ms var(--mm-motion-ease);
+    transform: translate3d(var(--mm-magnetic-x, 0px), var(--mm-magnetic-y, 0px), 0) !important;
+    transition: transform 150ms var(--mm-motion-ease) !important;
     will-change: transform;
   }
 
@@ -1565,8 +1565,8 @@ article {
     transform-style: preserve-3d;
   }
   .mm-card-product.mm-velocity-tilt {
-    transform: perspective(900px) rotateX(var(--mm-tilt-x, 0deg)) rotateY(var(--mm-tilt-y, 0deg));
-    transition: none;
+    transform: perspective(900px) rotateX(var(--mm-tilt-x, 0deg)) rotateY(var(--mm-tilt-y, 0deg)) !important;
+    transition: none !important;
     will-change: transform;
   }
 
@@ -1585,7 +1585,7 @@ article {
   button[aria-pressed]:active,
   input[type="checkbox"]:active,
   input[type="radio"]:active {
-    transform: scale(.96);
+    scale: .96;
   }
   button[role="switch"][aria-checked="true"],
   button[aria-pressed="true"] {

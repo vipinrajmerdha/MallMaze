@@ -1,4 +1,4 @@
-const CACHE = 'mallmaze-static-v94';
+const CACHE = 'mallmaze-static-v95';
 
 const ASSETS = [
   '/',
@@ -76,6 +76,7 @@ const ASSETS = [
   '/assets/css/merchant-workspace.css?v=merchant-nav-20261219-1',
   '/assets/css/merchant-portal-ui.css?v=merchant-nav-20261219-1',
   '/assets/css/tailwind.css',
+  '/assets/css/styles.css?v=microinteractions-20261230-2',
   '/assets/css/react-styles.css?v=marketplace-20261227-1',
   '/assets/css/commerce-premium.css?v=account-menu-20261228-1',
   '/assets/css/account-center.css?v=account-center-20261228-2',
