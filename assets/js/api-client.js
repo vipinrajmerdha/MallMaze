@@ -165,7 +165,7 @@
     trackDelivery: (orderId) => request(`/delivery/track?order_id=${encodeURIComponent(String(orderId || ""))}`),
     registerStore: (payload) => request("/stores/register", { method: "POST", body: payload }),
     businessPlacesAutocomplete: (input, sessionToken) => request("/business/places/autocomplete", { method: "POST", body: { input, session_token: sessionToken } }),
-    businessPlaceDetails: (placeId) => request("/business/places/details", { method: "POST", body: { place_id: placeId } }),
+    businessPlaceDetails: (placeId, pin = {}) => request("/business/places/details", { method: "POST", body: { place_id: placeId, ...(pin.latitude != null ? { pin_latitude: pin.latitude } : {}), ...(pin.longitude != null ? { pin_longitude: pin.longitude } : {}) } }),
     verifyBusinessGstin: (gstin) => request("/business/gst/verify", { method: "POST", body: { gstin } }),
     submitStoreApplication: (payload) => request("/store-applications", { method: "POST", body: payload }),
     requestStoreAccess: (payload) => request("/stores/access-requests", { method: "POST", body: payload }),

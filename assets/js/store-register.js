@@ -67,6 +67,7 @@
       bannerMsg: "",
       bannerIsError: false,
       busy: false,
+      locationNeedsVerification: false,
       applicationSubmitted: false,
       submittedStoreId: "",
       postSubmitNote: "",
@@ -107,7 +108,8 @@
         store: state.store,
         filenames: state.filenames,
         products: state.products,
-        device: state.device
+        device: state.device,
+        locationNeedsVerification: Boolean(state.locationNeedsVerification)
       }));
     } catch { /* ignore quota */ }
   }
@@ -146,8 +148,8 @@
       if (!s.city.trim()) errs.city = "Enter the city.";
       if (!s.state.trim()) errs.state = "Enter the state.";
       if (!/^[1-9][0-9]{5}$/.test(String(s.postal_code || "").trim())) errs.postal_code = "Enter a valid 6-digit PIN code.";
-      if (!state.editingId && (!s.google_place_id || state.verifiedGooglePlaceId !== s.google_place_id)) {
-        errs.google_place_id = "We can’t submit until Google Maps confirms this shop. Tap ‘Use this device’ while at the shop, or move the pin directly over its entrance. Wait for ‘Shop confirmed on Google Maps’, then continue. Typing an address alone doesn’t complete this check.";
+      if ((!state.editingId || state.locationNeedsVerification) && (!s.google_place_id || state.verifiedGooglePlaceId !== s.google_place_id)) {
+        errs.google_place_id = "Google Maps has not matched this pin to a shop listing yet. Tap ‘Use this device’ while at the shop, or move the pin onto its entrance. Wait for ‘Google Maps location checked’, then continue. Typing an address alone doesn’t complete this check.";
       }
     }
     state.errors = errs;
@@ -194,9 +196,16 @@
         try {
           const data = await window.MM_API.storeBySlug(editId);
           if (data?.store) {
+            const savedDraft = state;
+            const reuseEditDraft = String(savedDraft.editingId || "") === String(data.store.id || "");
+            const editLocationFields = ["address", "city", "state", "postal_code", "google_place_id", "latitude", "longitude"];
+            const draftLocationChanged = reuseEditDraft && editLocationFields.some((key) => String(savedDraft.store?.[key] ?? "").trim() !== String(data.store?.[key] ?? "").trim());
             state = emptyDraft();
             state.account = account;
             state.editingId = data.store.id;
+            state.step = reuseEditDraft ? Math.min(4, Math.max(1, Number(savedDraft.step || 1))) : 1;
+            state.device = reuseEditDraft ? savedDraft.device : state.device;
+            state.locationNeedsVerification = reuseEditDraft && (Boolean(savedDraft.locationNeedsVerification) || draftLocationChanged);
             state.store = {
               ...state.store,
               ...data.store,
@@ -208,13 +217,14 @@
               offers_delivery: data.store.offers_delivery !== false,
               offers_reserve: true,
               offers_scan_go: Boolean(data.store.offers_scan_go),
-              show_hours: data.store.show_hours !== false
+              show_hours: data.store.show_hours !== false,
+              ...(reuseEditDraft ? savedDraft.store : {})
             };
             state.store.representative_email = String(state.store.representative_email || account.email || "").trim().toLowerCase();
             state.store.representative_phone = String(state.store.representative_phone || account.phone || "").trim();
             state.store.business_email = state.store.business_email || state.store.representative_email;
             state.store.business_phone = state.store.business_phone || state.store.representative_phone;
-            state.products = Array.isArray(data.products) ? data.products.map((p) => ({
+            state.products = reuseEditDraft && Array.isArray(savedDraft.products) ? savedDraft.products : Array.isArray(data.products) ? data.products.map((p) => ({
               id: p.id,
               name: p.name,
               price_inr: Number(p.price_inr ?? p.price ?? 0),
@@ -223,6 +233,7 @@
               sizes: Array.isArray(p.sizes) ? p.sizes : [],
               image_url: p.image_url || p.image || ""
             })) : [];
+            if (reuseEditDraft && savedDraft.filenames) state.filenames = { ...state.filenames, ...savedDraft.filenames };
           }
         } catch (err) {
           state.bannerMsg = err?.message || "Could not load store for editing.";
@@ -304,12 +315,12 @@
         if (state.step === 2) {
           const mapQuery = s.latitude != null && s.longitude != null ? `${s.latitude},${s.longitude}` : (s.address || s.google_place_name || s.name);
           return `
-            <div class="sr-step-intro"><span>STEP 2 OF 4</span><h2 class="sr-form-title">Shop location</h2><p>Pin the real shop on Google Maps. This confirms the storefront location for nearby shoppers and delivery checks.</p></div>
+            <div class="sr-step-intro"><span>STEP 2 OF 4</span><h2 class="sr-form-title">Shop location</h2><p>Match the pin to a Google Maps listing so shoppers can find the right location. MallMaze reviews store ownership separately.</p></div>
             ${Object.values(e).length ? `<div class="sr-status-banner is-error">${Object.values(e).map((message) => T.esc(message)).join(" ")}</div>` : ""}
             <div class="sr-field"><label class="sr-label" for="sr-address">Full shop address <span class="sr-required">Required</span></label><input id="sr-address" class="sr-input ${s.address ? "is-filled" : ""} ${e.address ? "is-error" : ""}" type="text" maxlength="300" placeholder="Shop number, building, street and area" value="${T.esc(s.address)}" autocomplete="street-address" /><p id="sr-address-hint" class="sr-hint" role="status">To confirm this is a real shop location, tap ‘Use this device’ while at the shop or move the pin onto its entrance. If you edit the address, confirm the map pin again.</p>${e.address ? `<p class="sr-error-text">${T.esc(e.address)}</p>` : ""}</div>
             <section class="sr-map-picker-card" aria-labelledby="sr-map-picker-title">
               <div class="sr-map-picker-head"><div><strong id="sr-map-picker-title">Confirm the shop pin</strong><p>Press “Use this device” or tap the map and move the pin to the shop entrance.</p></div><button type="button" id="sr-use-device-location" class="sr-btn-ghost">Use this device</button></div>
-              <p class="sr-map-pin-label" id="sr-pin-label" role="status">${s.latitude != null && s.longitude != null ? `Shop pin saved · ${state.verifiedGooglePlaceId && state.verifiedGooglePlaceId === s.google_place_id ? "Google Maps confirmed" : "Waiting for Google Maps confirmation"}` : "The shop location is not confirmed yet. Use the device button or place the pin on the shop entrance."}</p>
+              <p class="sr-map-pin-label" id="sr-pin-label" role="status">${s.latitude != null && s.longitude != null ? `Shop pin saved · ${state.verifiedGooglePlaceId && state.verifiedGooglePlaceId === s.google_place_id ? "Google Maps location checked" : "Waiting for Google Maps to check this location"}` : "No shop pin checked yet. Use the device button or place the pin on the shop entrance."}</p>
               ${e.google_place_id ? `<p class="sr-error-text" role="alert">${T.esc(e.google_place_id)}</p>` : ""}
               <div id="sr-location-map" class="sr-location-map" role="application" aria-label="Map to select the exact store entrance"></div>
               <p class="sr-hint">Your device location is requested only when you press “Use this device”. The pin helps nearby shoppers find this storefront.</p>
@@ -416,11 +427,14 @@
         const mapElement = container.querySelector("#sr-location-map");
         if (!mapElement || !window.MM_MAPS?.mountLocationPicker) return;
 
-        const verifyGooglePlace = async (placeId) => {
+        const verifyGooglePlace = async (placeId, latitude, longitude) => {
           if (!placeId || !window.MM_API?.businessPlaceDetails) {
             throw new Error("MallMaze Google Places verification is unavailable. Please try again shortly.");
           }
-          const place = await window.MM_API.businessPlaceDetails(placeId);
+          if (!Number.isFinite(Number(latitude)) || !Number.isFinite(Number(longitude))) {
+            throw new Error("Move the map pin onto the storefront so MallMaze can confirm this exact location.");
+          }
+          const place = await window.MM_API.businessPlaceDetails(placeId, { latitude, longitude });
           if (!place?.place_id) throw new Error("Google Maps could not confirm this shop pin. Move it onto the storefront entrance and try again.");
           return place;
         };
@@ -438,7 +452,7 @@
             const details = await window.MM_MAPS?.reverseGeocode?.(latitude, longitude);
             if (requestId !== placeVerificationRequest) return;
             if (!details?.place_id) throw new Error("Google Maps could not match this pin to a shop. Move it directly onto the storefront entrance and try again.");
-            const verifiedPlace = await verifyGooglePlace(details.place_id);
+            const verifiedPlace = await verifyGooglePlace(details.place_id, latitude, longitude);
             if (requestId !== placeVerificationRequest) return;
             let filled = false;
             const verifiedAddress = verifiedPlace.formatted_address || details.formatted_address || "";
@@ -474,8 +488,8 @@
             updatePreviewOnly();
             const placeLabel = state.store.google_place_name ? ` (${state.store.google_place_name})` : "";
             const msg = filled
-              ? `Shop confirmed on Google Maps${placeLabel}. Check the pin and address.`
-              : `Shop confirmed on Google Maps${placeLabel}. Enter the shop address below.`;
+              ? `Google Maps location checked${placeLabel}. Check the pin and address. MallMaze reviews ownership separately.`
+              : `Google Maps location checked${placeLabel}. Enter the shop address below. MallMaze reviews ownership separately.`;
             if (label) label.textContent = msg;
             if (addrHint) addrHint.textContent = msg;
           } catch (error) {
@@ -499,6 +513,7 @@
             state.store.latitude = latitude;
             state.store.longitude = longitude;
             state.store.manual_location_pin = true;
+            state.locationNeedsVerification = true;
             saveDraft(state);
             autofillAddressFromCoords(latitude, longitude, `Pin selected (${latitude.toFixed(6)}, ${longitude.toFixed(6)}).`);
           }
@@ -522,6 +537,7 @@
               state.store.latitude = location.latitude;
               state.store.longitude = location.longitude;
               state.store.manual_location_pin = true;
+              state.locationNeedsVerification = true;
               saveDraft(state);
               await autofillAddressFromCoords(location.latitude, location.longitude, `Device location selected (${location.label}).`);
             }
@@ -542,7 +558,7 @@
           const label = container.querySelector("#sr-pin-label");
           if (label) label.textContent = "Rechecking the saved shop location on Google Maps…";
           try {
-            const verifiedPlace = await verifyGooglePlace(savedPlaceId);
+            const verifiedPlace = await verifyGooglePlace(savedPlaceId, state.store.latitude, state.store.longitude);
             if (requestId !== placeVerificationRequest || String(state.store.google_place_id || "") !== savedPlaceId) return;
             state.store.google_place_id = verifiedPlace.place_id;
             state.verifiedGooglePlaceId = verifiedPlace.place_id;
@@ -637,13 +653,16 @@
           if (!el) return;
           el.addEventListener("input", () => {
             state.store[key] = el.value;
-            if (["address", "city", "state", "postal_code"].includes(key) && state.store.google_place_id) {
-              state.store.google_place_id = "";
-              state.store.google_place_name = "";
-              state.store.formatted_address = "";
-              state.verifiedGooglePlaceId = "";
-              const pinLabel = container.querySelector("#sr-pin-label");
-              if (pinLabel) pinLabel.textContent = "Address changed. Verify the updated shop location on Google Maps before continuing.";
+            if (["address", "city", "state", "postal_code"].includes(key)) {
+              if (state.editingId || state.store.google_place_id) state.locationNeedsVerification = true;
+              if (state.store.google_place_id) {
+                state.store.google_place_id = "";
+                state.store.google_place_name = "";
+                state.store.formatted_address = "";
+                state.verifiedGooglePlaceId = "";
+                const pinLabel = container.querySelector("#sr-pin-label");
+                if (pinLabel) pinLabel.textContent = "Address changed. Confirm this shop’s map pin again before continuing.";
+              }
             }
             if (key === "name" && !state.editingId) state.store.slug = T.slugify(el.value);
             el.classList.toggle("is-filled", Boolean(el.value.trim()));
@@ -732,8 +751,13 @@
               if (!item) return;
               state.bannerMsg = "Loading selected business details…"; state.bannerIsError = false; render();
               try {
-                const details = await window.MM_API.businessPlaceDetails(item.place_id);
+                const initialDetails = await window.MM_API.businessPlaceDetails(item.place_id);
+                const details = Number.isFinite(Number(initialDetails?.latitude)) && Number.isFinite(Number(initialDetails?.longitude))
+                  ? await window.MM_API.businessPlaceDetails(item.place_id, { latitude: Number(initialDetails.latitude), longitude: Number(initialDetails.longitude) })
+                  : initialDetails;
                 state.store.google_place_id = details.place_id;
+                state.verifiedGooglePlaceId = details.place_id;
+                state.locationNeedsVerification = true;
                 state.store.google_place_name = details.name || item.primary_text;
                 state.store.name = details.name || state.store.name;
                 state.store.address = details.formatted_address || state.store.address;
@@ -755,7 +779,7 @@
           }
         }, 300);
       });
-      container.querySelector("#sr-clear-place")?.addEventListener("click", () => { state.store.google_place_id = ""; state.store.google_place_name = ""; state.store.latitude = null; state.store.longitude = null; state.store.manual_location_pin = false; saveDraft(state); render(); });
+      container.querySelector("#sr-clear-place")?.addEventListener("click", () => { state.locationNeedsVerification = true; state.store.google_place_id = ""; state.store.google_place_name = ""; state.store.latitude = null; state.store.longitude = null; state.store.manual_location_pin = false; saveDraft(state); render(); });
 
       container.querySelectorAll("[data-sr-verify-contact]").forEach((button) => button.addEventListener("click", async () => {
         const channel = button.dataset.srVerifyContact;
@@ -1005,7 +1029,7 @@
               state.submittedStoreId = String(savedStore.id || "");
               const savedProductCount = Math.max(0, state.products.length - productErrors.length);
               const verifiedPlaceName = String(res?.store?.google_place_name || "").trim();
-              const reviewNote = `The application remains pending until the representative mobile is verified and MallMaze approves the store. Google Maps confirmed this shop${verifiedPlaceName ? ` as ${verifiedPlaceName}` : ""}. Shopper visibility, checkout, and payouts stay paused until approval and bank verification.`;
+              const reviewNote = `The application remains pending until the representative mobile is verified and MallMaze approves the store. Google Maps location checked${verifiedPlaceName ? ` for ${verifiedPlaceName}` : ""}; MallMaze reviews ownership separately. Shopper visibility, checkout, and payouts stay paused until approval and bank verification.`;
               state.postSubmitNote = productErrors.length
                 ? `${reviewNote} ${productErrors.length} starter product${productErrors.length === 1 ? " did" : "s did"} not save. Open Products & stock to add or retry them.`
                 : savedProductCount === 0

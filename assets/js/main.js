@@ -458,6 +458,11 @@ function persist() {
     __mmHydratingCloudState = false;
     if (__mmCartOwnerIdentity === 'guest' && nextCartOwnerIdentity !== 'guest') {
       __mmPendingGuestCart = Array.isArray(state.cart) ? state.cart.map((item) => ({ ...item })) : [];
+    } else if (__mmCartOwnerIdentity !== 'guest') {
+      // Guest items are associated with the first account that signs in. Never
+      // carry that pending merge through sign-out or into a different account.
+      __mmPendingGuestCart = [];
+      write('mm_cart_v2_guest', []);
     }
     activeCartStorageKey = cartStorageKeyForUser(state.user);
     state.cart = read(activeCartStorageKey, []);

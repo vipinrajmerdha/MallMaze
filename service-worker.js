@@ -1,4 +1,4 @@
-const CACHE = 'mallmaze-static-v90';
+const CACHE = 'mallmaze-static-v92';
 
 const ASSETS = [
   '/',
@@ -34,8 +34,8 @@ const ASSETS = [
   '/verify-receipt.html',
   '/sw-reset.html',
   '/offline.html',
-  '/assets/js/main.js?v=account-cart-registration-20261230-1',
-  '/assets/js/store-register.js?v=registration-draft-google-copy-20261230-1',
+  '/assets/js/main.js?v=registration-cart-audit-20261230-2',
+  '/assets/js/store-register.js?v=registration-pin-audit-20261230-2',
   '/assets/css/store-register.css?v=maps-location-20261229-1',
   '/assets/js/maps-integration.js?v=maps-location-20261229-1',
   '/assets/js/geolocation.js?v=maps-location-20261229-1',
@@ -65,7 +65,7 @@ const ASSETS = [
   '/assets/js/api-client.js?v=product-photo-studio-20261219-2',
   '/assets/js/api-client.js?v=reviews-20261228-1',
   '/assets/js/api-client.js?v=readyvisit-20261229-1',
-  '/assets/js/api-client.js?v=maps-location-20261229-1',
+  '/assets/js/api-client.js?v=api-place-pin-20261230-2',
   '/assets/js/product-camera-studio.js?v=product-photo-studio-20261228-1',
   '/assets/css/product-camera-studio.css?v=product-photo-studio-20261220-2',
   '/assets/js/auth-guard.js?v=store-access-20261214-1',

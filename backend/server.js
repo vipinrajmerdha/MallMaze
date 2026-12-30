@@ -3797,9 +3797,23 @@ const routes = {
     const body = await readBody(req);
     const placeId = String(body.place_id || "").trim().slice(0, 200);
     if (!placeId) return send(res, 400, { error: "Place the map pin on the shop so MallMaze can confirm its location on Google Maps." });
+    const pinLatitude = body.pin_latitude == null || body.pin_latitude === "" ? null : Number(body.pin_latitude);
+    const pinLongitude = body.pin_longitude == null || body.pin_longitude === "" ? null : Number(body.pin_longitude);
+    const hasPinCoordinate = body.pin_latitude != null || body.pin_longitude != null;
+    const validPinCoordinate = Number.isFinite(pinLatitude) && Number.isFinite(pinLongitude)
+      && pinLatitude >= -90 && pinLatitude <= 90 && pinLongitude >= -180 && pinLongitude <= 180;
+    if (hasPinCoordinate && !validPinCoordinate) {
+      return send(res, 400, { error: "The map pin is invalid. Move it onto the shop and try again." });
+    }
     const cachedPlace = (db.business_place_checks || []).find((item) => item.user_id === gate.user.id && item.place_id === placeId);
     const cachedAt = Date.parse(cachedPlace?.checked_at || "");
-    if (cachedPlace && Number.isFinite(cachedAt) && Date.now() - cachedAt >= 0 && Date.now() - cachedAt < 30 * 24 * 60 * 60 * 1000) {
+    const cachedPinMatches = !hasPinCoordinate || (
+      Number.isFinite(Number(cachedPlace?.checked_pin_latitude))
+      && Number.isFinite(Number(cachedPlace?.checked_pin_longitude))
+      && Math.abs(Number(cachedPlace.checked_pin_latitude) - pinLatitude) <= 0.00001
+      && Math.abs(Number(cachedPlace.checked_pin_longitude) - pinLongitude) <= 0.00001
+    );
+    if (cachedPlace && cachedPinMatches && Number.isFinite(cachedAt) && Date.now() - cachedAt >= 0 && Date.now() - cachedAt < 30 * 24 * 60 * 60 * 1000) {
       return send(res, 200, { ...cachedPlace, attribution: "Powered by Google", cached: true });
     }
     if (!env.googlePlacesApiKey) return send(res, 503, { error: "MallMaze cannot check this shop on Google Maps right now. Please try again later." });
@@ -3817,6 +3831,8 @@ const routes = {
         latitude: Number.isFinite(place.location?.latitude) ? place.location.latitude : null,
         longitude: Number.isFinite(place.location?.longitude) ? place.location.longitude : null,
         address_components: Array.isArray(place.addressComponents) ? place.addressComponents : [],
+        checked_pin_latitude: hasPinCoordinate ? pinLatitude : null,
+        checked_pin_longitude: hasPinCoordinate ? pinLongitude : null,
         checked_at: new Date().toISOString()
       };
       await withDbLock(async () => {
@@ -3885,6 +3901,9 @@ const routes = {
       const businessType = String(body.business_type || "").trim().slice(0, 60);
       const category = String(body.category || "").trim().slice(0, 80);
       const address = String(body.address || body.formatted_address || "").trim().slice(0, 300);
+      const city = String(body.city || "").trim().slice(0, 100);
+      const region = String(body.state || "").trim().slice(0, 100);
+      const postalCode = String(body.postal_code || "").trim();
       const gstin = String(body.gstin || "").trim().toUpperCase();
       const email = String(body.business_email || "").trim().toLowerCase();
       const phone = normalizePhoneValue(body.business_phone || body.phone);
@@ -3897,6 +3916,9 @@ const routes = {
       }
       if (representativeName.length < 2 || !relationship || legalName.length < 2 || displayName.length < 2 || !businessType || !category || address.length < 8 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || (phone && !/^\+[1-9]\d{7,14}$/.test(phone))) {
         return send(res, 400, { error: "Complete the legal business, store, location, and representative details." });
+      }
+      if (!city || !region || !/^[1-9][0-9]{5}$/.test(postalCode)) {
+        return send(res, 400, { error: "Enter the shop city, state, and a valid 6-digit PIN code." });
       }
       if (gstin && !isValidGstin(gstin)) return send(res, 400, { error: "Enter a structurally valid GSTIN or leave it blank if the business is not GST registered." });
       const submittedDocuments = Array.isArray(body.documents) ? body.documents : [];
@@ -3911,7 +3933,11 @@ const routes = {
       const requestedPlaceId = String(body.google_place_id || "").trim().slice(0, 200);
       const placeCheck = requestedPlaceId ? (db.business_place_checks || []).find((item) => item.user_id === user.id && item.place_id === requestedPlaceId) : null;
       if (!requestedPlaceId || !placeCheck) {
-        return send(res, 400, { error: "Google Maps has not confirmed this shop yet. While at the shop, tap ‘Use this device’, or move the map pin onto the storefront entrance. Wait for ‘Shop confirmed on Google Maps’, then submit again. Typing an address alone cannot confirm the location." });
+        return send(res, 400, { error: "Google Maps has not matched this pin to a shop listing yet. While at the shop, tap ‘Use this device’, or move the map pin onto the storefront entrance. Wait for ‘Google Maps location checked’, then submit again. Typing an address alone cannot confirm the location." });
+      }
+      const placeCheckedAt = Date.parse(placeCheck.checked_at || "");
+      if (!Number.isFinite(placeCheckedAt) || Date.now() - placeCheckedAt < 0 || Date.now() - placeCheckedAt >= 30 * 24 * 60 * 60 * 1000) {
+        return send(res, 400, { error: "Please confirm this shop on Google Maps again before submitting; the previous location check has expired." });
       }
       const placeId = requestedPlaceId;
       const submittedLatitude = body.latitude == null || body.latitude === "" ? null : Number(body.latitude);
@@ -3922,6 +3948,13 @@ const routes = {
       const manualPinSelected = body.manual_location_pin === true && hasManualCoordinates;
       if ((body.latitude != null || body.longitude != null) && !hasManualCoordinates) {
         return send(res, 400, { error: "The selected map pin has invalid coordinates. Choose the shop location again." });
+      }
+      const verifiedPinLatitude = Number(placeCheck.checked_pin_latitude);
+      const verifiedPinLongitude = Number(placeCheck.checked_pin_longitude);
+      if (!hasManualCoordinates || !Number.isFinite(verifiedPinLatitude) || !Number.isFinite(verifiedPinLongitude)
+        || Math.abs(verifiedPinLatitude - submittedLatitude) > 0.00001
+        || Math.abs(verifiedPinLongitude - submittedLongitude) > 0.00001) {
+        return send(res, 400, { error: "The map pin changed after Google Maps checked it. Return to Shop location, confirm the pin on the shop entrance, and submit again." });
       }
       const gstCheck = (db.business_gst_checks || []).find((item) => item.user_id === user.id && item.gstin === gstin);
       const candidate = { gstin, google_place_id: placeId, legal_business_name: legalName, name: displayName, address, business_phone: phone };
@@ -3936,8 +3969,8 @@ const routes = {
       const now = new Date().toISOString();
       const application = normalizeStorePayload({
         id: `store-${Date.now()}-${crypto.randomBytes(5).toString("hex")}`,
-        name: displayName, category, address, address_line: address, city: String(body.city || "").trim() || "Hyderabad",
-        state: String(body.state || "").trim() || "Telangana", postal_code: String(body.postal_code || "").trim(),
+        name: displayName, category, address, address_line: address, city,
+        state: region, postal_code: postalCode,
         latitude: manualPinSelected ? submittedLatitude : (placeCheck.latitude ?? (hasManualCoordinates ? submittedLatitude : null)),
         longitude: manualPinSelected ? submittedLongitude : (placeCheck.longitude ?? (hasManualCoordinates ? submittedLongitude : null)), phone, owner_name: representativeName,
         owner_user_id: user.id, owner_email: representativeEmail, owner_phone: representativePhone,
@@ -4116,6 +4149,29 @@ const routes = {
       if (existing) {
         const access = requireShopAccess(req, db, store.id);
         if (access.error) return send(res, access.status, { error: access.error });
+        const locationValue = (key) => Object.prototype.hasOwnProperty.call(body, key) ? String(body[key] ?? "") : String(existing[key] ?? "");
+        const locationChanged = ["address", "city", "state", "postal_code", "google_place_id"].some((key) => locationValue(key).trim() !== String(existing[key] ?? "").trim())
+          || ["latitude", "longitude"].some((key) => Object.prototype.hasOwnProperty.call(body, key)
+            && ((body[key] == null || body[key] === "") ? existing[key] != null : Number(body[key]) !== Number(existing[key])));
+        if (locationChanged) {
+          const placeId = String(body.google_place_id || "").trim();
+          const placeCheck = (db.business_place_checks || []).find((item) => item.user_id === gate.user.id && item.place_id === placeId);
+          const checkedAt = Date.parse(placeCheck?.checked_at || "");
+          const latitude = Number(body.latitude);
+          const longitude = Number(body.longitude);
+          const checkedLatitude = Number(placeCheck?.checked_pin_latitude);
+          const checkedLongitude = Number(placeCheck?.checked_pin_longitude);
+          const pinMatches = Number.isFinite(latitude) && Number.isFinite(longitude)
+            && Number.isFinite(checkedLatitude) && Number.isFinite(checkedLongitude)
+            && Math.abs(latitude - checkedLatitude) <= 0.00001
+            && Math.abs(longitude - checkedLongitude) <= 0.00001;
+          if (!/^[1-9][0-9]{5}$/.test(locationValue("postal_code").trim()) || !locationValue("city").trim() || !locationValue("state").trim()) {
+            return send(res, 400, { error: "Enter the shop city, state, and valid 6-digit PIN code before saving its location." });
+          }
+          if (!placeCheck || !Number.isFinite(checkedAt) || Date.now() - checkedAt < 0 || Date.now() - checkedAt >= 30 * 24 * 60 * 60 * 1000 || !pinMatches) {
+            return send(res, 400, { error: "Google Maps must confirm the updated shop pin before you save this location. Move the pin onto the entrance and wait for the confirmation message." });
+          }
+        }
         store.verification_status = existing.verification_status || "pending";
         store.verified_at = existing.verified_at || null;
         if (existing.registration_source === "business_verification_wizard" && !existing.verified_at) {
