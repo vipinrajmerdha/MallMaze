@@ -63,6 +63,42 @@
   let photoAiRuntimeUsesWebGpu = false;
   const photoAiSessionPromises = new Map();
 
+  function getPhotoMemoryProfile() {
+    const memory = Number(navigator.deviceMemory) || 0;
+    const touchDevice = Boolean(window.matchMedia?.('(pointer: coarse)')?.matches)
+      || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')
+      || Number(navigator.maxTouchPoints) > 1;
+    const lowMemory = (memory > 0 && memory <= 4) || (touchDevice && !memory);
+    return {
+      memory,
+      touchDevice,
+      lowMemory,
+      maxUploadDimension: lowMemory ? 1280 : (touchDevice ? 1600 : 1800),
+      maxCutoutDimension: lowMemory ? 1400 : (touchDevice ? 1600 : 2000)
+    };
+  }
+
+  function canvasToBlob(canvas, type, quality) {
+    return new Promise((resolve, reject) => {
+      if (!canvas.toBlob) {
+        reject(new Error('This browser cannot safely prepare the photo. Try a smaller JPG or PNG.'));
+        return;
+      }
+      canvas.toBlob((blob) => blob
+        ? resolve(blob)
+        : reject(new Error('This photo could not be compressed. Try a smaller image.')), type, quality);
+    });
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not prepare the compressed photo.'));
+      reader.onload = () => resolve(reader.result);
+      reader.readAsDataURL(blob);
+    });
+  }
+
   function loadPhotoAiRuntime(useWebGpu = false) {
     if (window.ort && photoAiRuntimeUsesWebGpu === useWebGpu) return Promise.resolve(window.ort);
     if (photoAiRuntimePromise && photoAiRuntimeUsesWebGpu === useWebGpu) return photoAiRuntimePromise;
@@ -139,11 +175,16 @@
 
   async function removePhotoBackgroundOnDevice(dataUrl, onProgress) {
     const image = await loadImage(dataUrl);
+    const memoryProfile = getPhotoMemoryProfile();
     let useWebGpu = false;
-    try {
-      useWebGpu = Boolean(navigator.gpu && await navigator.gpu.requestAdapter());
-    } catch (_error) {
-      useWebGpu = false;
+    // Keep the 95 MB model off phones and devices whose RAM is unknown.
+    // WebGPU availability alone is not a useful signal for available memory.
+    if (!memoryProfile.touchDevice && memoryProfile.memory >= 8) {
+      try {
+        useWebGpu = Boolean(navigator.gpu && await navigator.gpu.requestAdapter());
+      } catch (_error) {
+        useWebGpu = false;
+      }
     }
     let profile = useWebGpu ? PHOTO_AI_MODELS.highDetail : PHOTO_AI_MODELS.fast;
 
@@ -209,7 +250,7 @@
     maskContext.putImageData(maskPixels, 0, 0);
 
     // Bound output canvas size so large camera images do not exhaust mobile memory.
-    const scale = Math.min(1, 2000 / Math.max(image.naturalWidth, image.naturalHeight));
+    const scale = Math.min(1, memoryProfile.maxCutoutDimension / Math.max(image.naturalWidth, image.naturalHeight));
     const width = Math.max(1, Math.round(image.naturalWidth * scale));
     const height = Math.max(1, Math.round(image.naturalHeight * scale));
     const output = document.createElement('canvas');
@@ -232,7 +273,13 @@
     context.drawImage(alphaCanvas, 0, 0);
     context.globalCompositeOperation = 'source-over';
     onProgress?.('Framing your product photo…');
-    return { dataUrl: output.toDataURL('image/png'), width, height, model: modelProfile.id, modelLabel: modelProfile.label };
+    const dataUrl = output.toDataURL('image/png');
+    // Drop large backing stores before returning to the editor on memory-limited phones.
+    inputCanvas.width = inputCanvas.height = 0;
+    maskCanvas.width = maskCanvas.height = 0;
+    alphaCanvas.width = alphaCanvas.height = 0;
+    output.width = output.height = 0;
+    return { dataUrl, width, height, model: modelProfile.id, modelLabel: modelProfile.label };
     };
 
     try {
@@ -358,7 +405,7 @@
                   <div class="pcs-dock-icon-circle">${ICONS.upload}</div>
                   <span>Gallery</span>
                 </button>
-                <input type="file" id="pcsHiddenFileInput" accept="image/jpeg,image/png,image/webp" multiple style="display:none;" />
+                <input type="file" id="pcsHiddenFileInput" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple style="display:none;" />
                 <input type="file" id="pcsCaptureInput" accept="image/*" capture="environment" style="display:none;" />
               </div>
 
@@ -1216,7 +1263,8 @@
     async handleDeviceFiles(fileList) {
       if (!fileList || !fileList.length) return;
 
-      const allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+      const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
+      const allowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'];
       const maxBytes = 10 * 1024 * 1024; // 10MB limit
 
       const files = Array.from(fileList);
@@ -1224,8 +1272,11 @@
       const availableSlots = Math.max(0, this.options.maxImages - this.images.length);
 
       for (const file of files) {
-        if (!allowedMimes.includes(file.type)) {
-          this.toast(`⚠️ "${file.name}" rejected. Only JPG, PNG, and WebP are allowed.`);
+        const extension = String(file.name || '').split('.').pop().toLowerCase();
+        const typeAllowed = allowedMimes.includes(String(file.type || '').toLowerCase());
+        const extensionAllowed = allowedExtensions.includes(extension);
+        if (!typeAllowed && !(extensionAllowed && (!file.type || /image\/(?:heic|heif)/i.test(file.type)))) {
+          this.toast(`⚠️ "${file.name}" rejected. Choose a JPG, PNG, WebP, or HEIC photo.`);
           continue;
         }
         if (file.size > maxBytes) {
@@ -1270,38 +1321,65 @@
         document.getElementById('pcsModalBackdrop')?.classList.add('pcs-active');
         this.showReviewStage();
       } catch (error) {
-        this.toast(`Could not prepare ${file.name}. Choose another image.`);
+        const reason = /decode|open/i.test(error?.message || '')
+          ? 'This browser could not open it. Save it as JPG or WebP and retry.'
+          : 'Choose a smaller image and try again.';
+        this.toast(`Could not prepare ${file.name}. ${reason}`);
         if (this.fileQueue.length) this.openNextFileForReview();
         else this.closeCamera();
       }
     }
 
-    compressImageFile(file) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(new Error('Could not read image file'));
-        reader.onload = () => {
-          const img = new Image();
-          img.onerror = () => reject(new Error('Could not decode image'));
-          img.onload = () => {
-            const maxDim = 1800;
-            const scale = Math.min(maxDim / img.width, maxDim / img.height, 1);
-            const w = Math.round(img.width * scale);
-            const h = Math.round(img.height * scale);
+    async compressImageFile(file) {
+      const { maxUploadDimension } = getPhotoMemoryProfile();
+      let source = null;
+      let objectUrl = '';
+      let canvas = null;
 
-            const canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, w, h);
+      try {
+        // Avoid making a base64 copy of the full-resolution camera file.
+        if (typeof createImageBitmap === 'function') {
+          try {
+            source = await createImageBitmap(file, { imageOrientation: 'from-image' });
+          } catch (_error) {
+            source = null;
+          }
+        }
 
-            const compressedUrl = canvas.toDataURL('image/webp', 0.86);
-            resolve({ url: compressedUrl, width: w, height: h });
-          };
-          img.src = reader.result;
-        };
-        reader.readAsDataURL(file);
-      });
+        if (!source) {
+          objectUrl = URL.createObjectURL(file);
+          source = await new Promise((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => resolve(image);
+            image.onerror = () => reject(new Error('Could not decode image'));
+            image.src = objectUrl;
+          });
+        }
+
+        const sourceWidth = source.width || source.naturalWidth;
+        const sourceHeight = source.height || source.naturalHeight;
+        if (!sourceWidth || !sourceHeight) throw new Error('Could not read image dimensions');
+        const scale = Math.min(maxUploadDimension / Math.max(sourceWidth, sourceHeight), 1);
+        const width = Math.max(1, Math.round(sourceWidth * scale));
+        const height = Math.max(1, Math.round(sourceHeight * scale));
+
+        canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Could not prepare image canvas');
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = 'high';
+        context.drawImage(source, 0, 0, width, height);
+
+        const compressedBlob = await canvasToBlob(canvas, 'image/webp', 0.84);
+        const url = await blobToDataUrl(compressedBlob);
+        return { url, width, height, bytes: compressedBlob.size, type: compressedBlob.type };
+      } finally {
+        if (source && typeof source.close === 'function') source.close();
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        if (canvas) canvas.width = canvas.height = 0;
+      }
     }
 
     // ---------- GALLERY MANAGEMENT (REORDER, DELETE, PRIMARY) ----------
@@ -1426,7 +1504,7 @@
           <div class="pcs-dropzone" id="${containerId}-dropzone">
             <div class="pcs-dropzone-icon">${ICONS.upload}</div>
             <div class="pcs-dropzone-text">Drag product images here, or browse files</div>
-            <div class="pcs-dropzone-hint">Supports high-res JPG, PNG, WebP (up to 10MB each)</div>
+            <div class="pcs-dropzone-hint">JPG, PNG, WebP, or HEIC when supported (up to 10MB each)</div>
           </div>
 
           <!-- Thumbnail grid -->
