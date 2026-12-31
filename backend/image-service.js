@@ -4,6 +4,7 @@
 const crypto = require("crypto")
 const https = require("https")
 const http = require("http")
+const productImageProcessor = require("./product-image-processor")
 
 /**
  * Supported MIME types and magic byte headers
@@ -166,6 +167,17 @@ class LocalProcessor extends ImageProcessingProvider {
       status: "ready",
       provider: "local-enhance",
       mode: "natural"
+    }
+  }
+}
+
+class MallMazeLocalCutoutProvider extends ImageProcessingProvider {
+  async removeBackground(buffer) {
+    const result = await productImageProcessor.removeBackground(buffer)
+    return {
+      ...result,
+      status: "ready",
+      provider: "mallmaze-u2netp-wasm"
     }
   }
 }
@@ -785,6 +797,7 @@ class PhotoRoomProvider extends ImageProcessingProvider {
 class ImageService {
   constructor() {
     this.localProvider = new LocalProcessor()
+    this.mallmazeLocalCutoutProvider = new MallMazeLocalCutoutProvider()
     const apiKey = process.env.BACKGROUND_REMOVAL_API_KEY || process.env.IMAGE_AI_API_KEY || ""
     this.bgProvider = apiKey ? new RemoveBgProvider(apiKey) : this.localProvider
     this.backgroundRemovalConfigured = Boolean(apiKey)
@@ -801,7 +814,8 @@ class ImageService {
       photoroom: Boolean(this.photoRoomProvider),
       claid: Boolean(this.claidProvider),
       pixelcut: Boolean(this.pixelcutProvider),
-      removebg: this.backgroundRemovalConfigured
+      removebg: this.backgroundRemovalConfigured,
+      mallmaze_local: true
     }
   }
 
@@ -850,6 +864,8 @@ class ImageService {
           throw error
         }
         bgResult = await this.claidProvider.removeBackground(processedBuf, { backdrop, mime: validated.mime })
+      } else if (provider === "mallmaze-local" || provider === "mallmaze_local") {
+        bgResult = await this.mallmazeLocalCutoutProvider.removeBackground(processedBuf, { backdrop, mime: validated.mime })
       } else if (!this.backgroundRemovalConfigured) {
         const error = new Error("AI background removal is not configured on this server")
         error.code = "IMAGE_AI_NOT_CONFIGURED"
@@ -934,6 +950,7 @@ module.exports = {
   validateImageBuffer,
   stripGpsExif,
   LocalProcessor,
+  MallMazeLocalCutoutProvider,
   RemoveBgProvider,
   PhotoRoomProvider,
   ClaidProvider,

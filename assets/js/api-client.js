@@ -131,7 +131,12 @@
     locationCities: () => request("/location/cities"),
     uploadImage: (payload) => request("/uploads", { method: "POST", body: payload }),
     imageProviders: () => request("/images/providers"),
-    processProductImage: (payload) => request(`/images/process?store_id=${encodeURIComponent(String(payload?.store_id || payload?.storeId || ""))}`, { method: "POST", body: payload }),
+    processProductImage: (payload) => request(`/images/process?store_id=${encodeURIComponent(String(payload?.store_id || payload?.storeId || ""))}`, { method: "POST", body: payload, timeoutMs: 190000 }),
+    searchProductImageMatches: (params) => {
+      const q = new URLSearchParams({ store_id: String(params?.store_id || params?.storeId || ""), q: String(params?.q || "") });
+      return request(`/images/matches?${q.toString()}`, { timeoutMs: 20000 });
+    },
+    importProductImageMatch: (payload) => request("/images/import", { method: "POST", body: payload, timeoutMs: 30000 }),
     adminOverview: () => request("/admin/overview"),
     adminUsers: () => request("/admin/users"),
     adminProducts: (storeId) => request(`/admin/products${storeId ? `?store_id=${encodeURIComponent(storeId)}` : ""}`),

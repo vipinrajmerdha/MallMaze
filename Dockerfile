@@ -11,6 +11,12 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
+# Image processing is a production dependency of backend/uploads.js. Install
+# the backend package manifest too so product uploads are resized and stored as
+# WebP in the deployed container (the root package does not include Sharp).
+COPY backend/package.json backend/package-lock.json ./backend/
+RUN cd backend && npm ci --omit=dev
+
 # Copy backend, data, and frontend static assets
 COPY . .
 

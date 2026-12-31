@@ -28,6 +28,7 @@ const {
 } = require("./razorpay-route");
 const { saveUpload, uploadStaticTarget, parseDataUrl } = require("./uploads");
 const { defaultImageService } = require("./image-service");
+const { searchReusableImages, downloadCommonsImage } = require("./product-image-sources");
 const { cacheStatus, cacheGet, cacheSet, cacheDel } = require("./src/cache/redis");
 const { runIdempotent } = require("./src/db/idempotency");
 const { getR2Config } = require("./src/storage/r2");
@@ -3015,6 +3016,7 @@ function normalizeProductPayload(input) {
     cost_price_inr: cost,
     stock_qty: Math.max(0, Math.round(Number(input.stock_qty || input.stock || 0))),
     image_url: String(input.image_url || input.image || "assets/media/hero-mall.jpg").trim(),
+    image_attribution: normalizeProductImageAttribution(input.image_attribution || input.imageAttribution),
     color: String(input.color || input.attributes?.color || "").trim().toLowerCase(),
     size: String(input.size || input.attributes?.size || "").trim().toUpperCase(),
     fit: String(input.fit || input.attributes?.fit || "regular").trim().toLowerCase(),
@@ -3027,6 +3029,29 @@ function normalizeProductPayload(input) {
     is_active: input.is_active !== false,
     created_at: input.created_at || now,
     updated_at: now
+  };
+}
+
+function normalizeProductImageAttribution(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const sourcePage = String(input.source_page_url || "").trim().slice(0, 500);
+  const licenseUrl = String(input.license_url || "").trim().slice(0, 500);
+  try {
+    const source = new URL(sourcePage);
+    if (source.protocol !== "https:" || source.hostname !== "commons.wikimedia.org") return null;
+    if (licenseUrl) {
+      const license = new URL(licenseUrl);
+      if (license.protocol !== "https:" || !["creativecommons.org", "www.creativecommons.org"].includes(license.hostname)) return null;
+    }
+  } catch { return null; }
+  return {
+    source_name: "Wikimedia Commons",
+    source_title: String(input.source_title || "").trim().slice(0, 240),
+    source_page_url: sourcePage,
+    creator: String(input.creator || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300),
+    license: String(input.license || "Public Domain / CC0").trim().slice(0, 100),
+    license_url: licenseUrl,
+    requires_attribution: Boolean(input.requires_attribution || /\bcc by\b/i.test(String(input.license || "")))
   };
 }
 
@@ -3064,6 +3089,7 @@ function publicCatalogProduct(product, stores = []) {
     inStock: stock > 0,
     image: safeImg,
     image_url: safeImg,
+    image_attribution: normalizeProductImageAttribution(product.image_attribution || product.imageAttribution),
     store_name: String(product.store_name || product.storeName || store.name || "Local Store"),
     storeName: String(product.store_name || product.storeName || store.name || "Local Store"),
     mallName: product.mallName || store.mallName || "Local Store",
@@ -3177,6 +3203,62 @@ function formatDistLabel(distKm) {
 const routes = {
   "GET /api/images/providers": async (_req, res) => {
     send(res, 200, { ok: true, providers: defaultImageService.availableProviders() });
+  },
+  "GET /api/images/matches": async (req, res, parsed) => {
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    const storeId = String(parsed.searchParams.get("store_id") || "").trim();
+    if (!storeId) return send(res, 400, { error: "store_id is required" });
+    const storeGate = requireShopAccess(req, db, storeId);
+    if (storeGate.error) return send(res, storeGate.status, { error: storeGate.error });
+    const userId = String(gate.user.sub || gate.user.id || "");
+    const rate = await checkRateLimit(`product-image-search:${userId}`, 30, 60 * 60 * 1000);
+    if (!rate.allowed) {
+      res.setHeader("retry-after", String(rate.retryAfter));
+      return send(res, 429, { error: "Image search limit reached. Try again later." });
+    }
+    try {
+      const matches = await searchReusableImages(parsed.searchParams.get("q"), 8);
+      send(res, 200, {
+        ok: true,
+        matches,
+        message: matches.length
+          ? "Check the model and variant before using a candidate image."
+          : "No public-domain or CC0 match was found. Try a brand, model number, or broader product name, or upload your own product photo."
+      });
+    } catch (error) {
+      send(res, error.status || 502, { error: error.message || "Image search is unavailable right now." });
+    }
+  },
+  "POST /api/images/import": async (req, res) => {
+    const db = await readDb();
+    const gate = requireAuth(req, db);
+    if (gate.error) return send(res, gate.status, { error: gate.error });
+    let body;
+    try { body = await readBody(req, 8_000); }
+    catch (error) { return send(res, error.status || 400, { error: error.message || "Invalid request body" }); }
+    const storeId = String(body.store_id || "").trim();
+    if (!storeId) return send(res, 400, { error: "store_id is required" });
+    const storeGate = requireShopAccess(req, db, storeId);
+    if (storeGate.error) return send(res, storeGate.status, { error: storeGate.error });
+    const userId = String(gate.user.sub || gate.user.id || "");
+    const rate = await checkRateLimit(`product-image-import:${userId}`, 12, 60 * 60 * 1000);
+    if (!rate.allowed) {
+      res.setHeader("retry-after", String(rate.retryAfter));
+      return send(res, 429, { error: "Image import limit reached. Try again later." });
+    }
+    try {
+      const imported = await downloadCommonsImage(body.title);
+      send(res, 200, {
+        ok: true,
+        data_url: `data:${imported.mime};base64,${imported.buffer.toString("base64")}`,
+        mime: imported.mime,
+        attribution: imported.attribution
+      });
+    } catch (error) {
+      send(res, error.status || 502, { error: error.message || "This image could not be imported." });
+    }
   },
   "GET /api/stores/nearby": async (_req, res, parsed) => {
     const db = await readDb();
@@ -7259,6 +7341,9 @@ const routes = {
       }
       if (error.code === "IMAGE_AI_NOT_CONFIGURED") {
         return send(res, error.status || 503, { error: "AI background removal is not configured. Add BACKGROUND_REMOVAL_API_KEY in the Render service environment." });
+      }
+      if (["IMAGE_PROCESSOR_BUSY", "IMAGE_PROCESSING_TIMEOUT", "IMAGE_MODEL_DOWNLOAD_FAILED", "IMAGE_MODEL_CHECK_FAILED", "IMAGE_WORKER_START_TIMEOUT"].includes(error.code)) {
+        return send(res, error.status || 503, { error: error.message || "MallMaze photo cleanup is temporarily unavailable." });
       }
       const isImageValidationError = /^(IMAGE_|EMPTY_IMAGE_BUFFER|INVALID_IMAGE_TYPE|UNSUPPORTED_IMAGE_FORMAT)|^Image too large/.test(error.message || "");
       const status = error.status || (isImageValidationError ? 400 : 502);

@@ -562,11 +562,11 @@
   <link rel="icon" type="image/x-icon" href="assets/media/favicon.ico">
 
   <script src="assets/js/config.js" defer></script>
-  <script src="assets/js/api-client.js?v=product-photo-studio-20261219-2" defer></script>
+  <script src="assets/js/api-client.js?v=image-match-server-20261231-1" defer></script>
   <script src="assets/js/auth-guard.js?v=store-access-20261214-1" data-require-role="shop" defer></script>
   <script src="assets/js/merchant-portal-ui.js?v=merchant-pos-20261213-3" defer></script>
   <script src="assets/js/pos-mobile.js?v=20261209-5"></script>
-  <link rel="stylesheet" href="assets/css/product-camera-studio.css?v=product-photo-studio-20261220-2" />
+  <link rel="stylesheet" href="assets/css/product-camera-studio.css?v=product-photo-studio-20261230-1" />
 
   <link rel="stylesheet" href="assets/css/portal-refresh.css?v=portal-refresh-20261211-2">
   <link rel="stylesheet" href="assets/css/merchant-portal-ui.css?v=merchant-nav-20261219-1">
@@ -1338,12 +1338,15 @@
       const qty = parseInt(document.getElementById("npQty").value, 10) || 1;
       const low = parseInt(document.getElementById("npLowAlert").value, 10) || 3;
 
-      const primaryImg = (productStudio && productStudio.getPrimaryImage()) || "";
+      const imageItems = (productStudio && productStudio.getImages()) || [];
+      const primaryMedia = imageItems.find((item) => item.isPrimary) || imageItems[0] || null;
+      const primaryImg = primaryMedia?.url || (productStudio && productStudio.getPrimaryImage()) || "";
       if (!primaryImg) {
         showToast("Add at least one product photo before saving this listing.");
         return;
       }
-      const allImgs = (productStudio && productStudio.getImages().map(i => i.url)) || [primaryImg];
+      const allImgs = imageItems.length ? imageItems.map((item) => item.url) : [primaryImg];
+      const imageAttribution = primaryMedia?.sourceAttribution || null;
       const submit = e.submitter;
       productSaveBusy = true;
       if (submit) { submit.disabled = true; submit.textContent = "Saving product…"; }
@@ -1358,13 +1361,14 @@
         stock: qty,
         lowThreshold: low,
         img: primaryImg,
-        images: allImgs
+        images: allImgs,
+        imageAttribution
       };
 
       try {
         const result = await window.MM_API.saveAutoshelfProduct({
           store_id: storeId, name: title, category, cost_price_inr: cost, price_inr: price,
-          stock_qty: qty, image_url: primaryImg, images: allImgs, is_active: true
+          stock_qty: qty, image_url: primaryImg, images: allImgs, image_attribution: imageAttribution, is_active: true
         });
         if (result.product?.id) newId = String(result.product.id);
         newProduct.id = newId;
@@ -1396,6 +1400,6 @@
       initProductStudio();
     });
   </script>
-  <script src="assets/js/product-camera-studio.js?v=product-photo-studio-20261228-1"></script>
+  <script src="assets/js/product-camera-studio.js?v=product-photo-studio-20261230-1"></script>
 </body>
 </html>

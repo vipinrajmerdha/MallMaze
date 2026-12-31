@@ -63,6 +63,12 @@
   let photoAiRuntimeUsesWebGpu = false;
   const photoAiSessionPromises = new Map();
 
+  function escapeHtmlText(value) {
+    return String(value || '').replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[character]);
+  }
+
   function getPhotoMemoryProfile() {
     const memory = Number(navigator.deviceMemory) || 0;
     const touchDevice = Boolean(window.matchMedia?.('(pointer: coarse)')?.matches)
@@ -173,9 +179,27 @@
     });
   }
 
-  async function removePhotoBackgroundOnDevice(dataUrl, onProgress) {
-    const image = await loadImage(dataUrl);
+  async function removePhotoBackgroundOnDevice(dataUrl, onProgress, storeId = '') {
     const memoryProfile = getPhotoMemoryProfile();
+    if (memoryProfile.lowMemory && storeId && window.MM_API?.processProductImage) {
+      onProgress?.('Cleaning photo on MallMaze…');
+      const result = await window.MM_API.processProductImage({
+        store_id: storeId,
+        action: 'remove_background',
+        provider: 'mallmaze-local',
+        data_url: dataUrl
+      });
+      if (!result?.data_url) throw new Error('MallMaze did not return the cleaned photo. Your original photo is unchanged.');
+      const cleaned = await loadImage(result.data_url);
+      return {
+        dataUrl: result.data_url,
+        width: cleaned.naturalWidth,
+        height: cleaned.naturalHeight,
+        model: 'mallmaze-u2netp-server',
+        modelLabel: 'MallMaze server cleanup'
+      };
+    }
+    const image = await loadImage(dataUrl);
     let useWebGpu = false;
     // Keep the 95 MB model off phones and devices whose RAM is unknown.
     // WebGPU availability alone is not a useful signal for available memory.
@@ -332,6 +356,10 @@
       this.bgRemoved = false;
       this.objectUrls = new Set();
       this.imageProviderAvailability = null;
+      this.currentSourceAttribution = null;
+      this.sourceMatches = [];
+      this.sourceSearchBusy = false;
+      this.imageFinderCallback = null;
 
       this.initModalDom();
       if (this.options.containerId) {
@@ -460,11 +488,11 @@
                     <div class="pcs-ai-studio-copy"><strong>${ICONS.sparkles} Make this photo store-ready</strong><span>One tap cleans the background and fits the product into a neat square. No editing skills needed.</span></div>
                     <span class="pcs-ai-request-badge">ONE-TAP CLEANUP</span>
                   </div>
-                  <p class="pcs-ai-studio-hint" id="pcsAiStudioHint" aria-live="polite">One tap makes a clean square. Supported devices get sharper edges; the first use downloads about 95 MB. Other devices use quick cleanup.</p>
+                  <p class="pcs-ai-studio-hint" id="pcsAiStudioHint" aria-live="polite">One tap removes the photo background. Lower-memory phones can use MallMaze server cleanup.</p>
                   <button type="button" class="pcs-btn-ai-studio" id="pcsBtnAiStudio">Make this photo store-ready</button>
                   <details class="pcs-local-ai-info">
                     <summary>Free and private photo cleanup</summary>
-                    <p id="pcsAiModelInfo">For sharper edges, supported devices use open-source BiRefNet-Lite (about 95 MB on first use). Other devices use the quicker 4.6 MB U²-NetP model. Cleanup stays in your browser; your photo is sent to MallMaze only when you save the product.</p>
+                    <p id="pcsAiModelInfo">On capable devices, cleanup uses open-source models in your browser. Lower-memory phones send the photo to MallMaze for one-at-a-time cleanup when you tap the button. The image is not saved to your product until you choose to use it.</p>
                   </details>
                 </section>
                 <details class="pcs-more-edits">
@@ -826,6 +854,7 @@
       this.currentDimensions = { width, height };
       this.capturedDimensions = { width, height };
       this.currentSource = 'camera';
+      this.currentSourceAttribution = null;
       this.enhanceApplied = false;
       this.bgRemoved = false;
       this.activeBgTheme = 'white';
@@ -1027,11 +1056,15 @@
       const scale = document.getElementById('pcsAiScale');
       const noShadow = shadow?.value === 'none';
       const hint = document.getElementById('pcsAiStudioHint');
+      const memoryProfile = getPhotoMemoryProfile();
+      const serverCleanupAvailable = memoryProfile.lowMemory && Boolean(this.options.storeId) && Boolean(window.MM_API?.processProductImage);
       if (shadow) shadow.disabled = !this.bgRemoved;
       if (scale) scale.disabled = !this.bgRemoved;
       if (hint) hint.textContent = this.bgRemoved
         ? `${this.activeAiModel === 'birefnet-lite-512' ? 'Sharper cleanup' : 'Quick cleanup'} is ready. Compare the preview and retake if product edges look wrong.`
-        : 'One tap makes a clean square. Supported devices get sharper edges; first use downloads about 95 MB. Other devices use quick cleanup.';
+        : (serverCleanupAvailable
+          ? 'This lower-memory device uses MallMaze server cleanup after you tap. The image is only saved to the product if you choose Use photo.'
+          : 'One tap removes the photo background. Capable devices use the sharper local model; this photo stays on your device until you save it.');
       document.querySelector('.pcs-ai-studio-card')?.classList.toggle('pcs-disabled-control', false);
       document.getElementById('pcsAiShadow')?.classList.toggle('pcs-disabled-control', noShadow);
     }
@@ -1049,7 +1082,7 @@
       try {
         const cutout = await removePhotoBackgroundOnDevice(this.capturedRawDataUrl, (message) => {
           if (button) button.textContent = message;
-        });
+        }, this.options.storeId);
         this.aiStudioDataUrl = null;
         this.backgroundRemovedDataUrl = cutout.dataUrl;
         this.bgRemoved = true;
@@ -1101,11 +1134,13 @@
         btnRemoveBg.disabled = true;
         btnRemoveBg.textContent = 'Preparing free cutout…';
       }
-      this.toast('Cleaning up the background on this device.');
+      this.toast(getPhotoMemoryProfile().lowMemory && this.options.storeId
+        ? 'Preparing product photo cleanup…'
+        : 'Cleaning up the background on this device.');
       try {
         const result = await removePhotoBackgroundOnDevice(this.capturedRawDataUrl, (message) => {
           if (btnRemoveBg) btnRemoveBg.textContent = message;
-        });
+        }, this.options.storeId);
         this.backgroundRemovedDataUrl = result.dataUrl;
         this.bgRemoved = true;
         this.activeAiModel = result.model;
@@ -1240,7 +1275,8 @@
         isPrimary: isFirst,
         status: 'ready',
         width: this.currentDimensions.width,
-        height: this.currentDimensions.height
+        height: this.currentDimensions.height,
+        sourceAttribution: this.currentSourceAttribution ? { ...this.currentSourceAttribution } : null
       };
 
       if (this.images.length >= this.options.maxImages) {
@@ -1257,6 +1293,145 @@
       } else {
         this.closeCamera();
       }
+    }
+
+    async searchReusableImages(input, results) {
+      const query = String(input?.value || '').trim();
+      if (!query || !window.MM_API?.searchProductImageMatches) {
+        this.toast(query ? 'Image search is not connected on this page.' : 'Enter a product name or model to search.');
+        return;
+      }
+      if (this.sourceSearchBusy) return;
+      this.sourceSearchBusy = true;
+      this.sourceMatches = [];
+      if (results) results.innerHTML = '<p class="pcs-source-status" role="status">Searching reusable images…</p>';
+      try {
+        const response = await window.MM_API.searchProductImageMatches({ store_id: this.options.storeId, q: query });
+        this.sourceMatches = Array.isArray(response.matches) ? response.matches : [];
+        if (results) this.renderReusableImageResults(results, response.message || '');
+      } catch (error) {
+        if (results) results.innerHTML = `<p class="pcs-source-status" role="status">${escapeHtmlText(error.message || 'Image search failed. Try again.')}</p>`;
+      } finally {
+        this.sourceSearchBusy = false;
+      }
+    }
+
+    renderReusableImageResults(results, message = '') {
+      if (!results) return;
+      if (!this.sourceMatches.length) {
+        results.innerHTML = `<p class="pcs-source-status" role="status">${escapeHtmlText(message || 'No reusable image matches found. Try a brand and model number.')}</p>`;
+        return;
+      }
+      results.innerHTML = `
+        <p class="pcs-source-status" role="status">Visual candidates only. Confirm the exact model, color and variant before adding.</p>
+        <div class="pcs-source-results">
+          ${this.sourceMatches.map((match, index) => `
+            <article class="pcs-source-card">
+              <img src="${escapeHtmlText(match.preview_url)}" alt="Possible product image: ${escapeHtmlText(match.title)}" loading="lazy" decoding="async" width="120" height="100" />
+              <div class="pcs-source-card-copy">
+                <strong>${escapeHtmlText(String(match.title || '').replace(/^File:/i, ''))}</strong>
+                <span>${escapeHtmlText(match.license || 'Public domain / CC0')}</span>
+                ${match.creator ? `<small>Creator: ${escapeHtmlText(match.creator)}</small>` : ''}
+                <button type="button" class="pcs-source-use" data-source-match-index="${index}">${this.imageFinderCallback ? 'Use this image' : 'Review this image'}</button>
+              </div>
+            </article>
+          `).join('')}
+        </div>
+      `;
+      results.querySelectorAll('[data-source-match-index]').forEach((button) => {
+        button.onclick = () => this.importReusableImage(this.sourceMatches[Number(button.dataset.sourceMatchIndex)], button);
+      });
+    }
+
+    async importReusableImage(match, button = null) {
+      if (!match?.title || !window.MM_API?.importProductImageMatch) return;
+      if (button) {
+        button.disabled = true;
+        button.textContent = 'Loading image…';
+      }
+      try {
+        const response = await window.MM_API.importProductImageMatch({ store_id: this.options.storeId, title: match.title });
+        if (!response?.data_url) throw new Error('The image could not be loaded. Try another candidate.');
+        if (typeof this.imageFinderCallback === 'function') {
+          const callback = this.imageFinderCallback;
+          this.imageFinderCallback = null;
+          callback(response.data_url, response.attribution || null);
+          document.getElementById('pcsImageFinderBackdrop')?.remove();
+          this.toast('Reusable image added. Check the model and product details before saving.');
+          return;
+        }
+        const image = await loadImage(response.data_url);
+        this.currentFile = null;
+        this.currentSource = 'source';
+        this.currentSourceAttribution = response.attribution || null;
+        this.capturedRawDataUrl = response.data_url;
+        this.currentEnhancedDataUrl = response.data_url;
+        this.originalPhotoDataUrl = response.data_url;
+        this.backgroundRemovedDataUrl = null;
+        this.aiStudioDataUrl = null;
+        this.currentDimensions = { width: image.naturalWidth, height: image.naturalHeight };
+        this.capturedDimensions = { ...this.currentDimensions };
+        this.enhanceApplied = false;
+        this.bgRemoved = false;
+        this.activeBgTheme = 'white';
+        document.getElementById('pcsModalBackdrop')?.classList.add('pcs-active');
+        this.showReviewStage();
+      } catch (error) {
+        this.toast(error.message || 'Could not load that reusable image.');
+        if (button) {
+          button.disabled = false;
+          button.textContent = 'Review this image';
+        }
+      }
+    }
+
+    openImageFinder(query = '', onUse = null) {
+      this.imageFinderCallback = typeof onUse === 'function' ? onUse : null;
+      let backdrop = document.getElementById('pcsImageFinderBackdrop');
+      if (!backdrop) {
+        backdrop = document.createElement('div');
+        backdrop.id = 'pcsImageFinderBackdrop';
+        backdrop.className = 'pcs-source-dialog-backdrop';
+        backdrop.innerHTML = `
+          <section class="pcs-source-dialog" role="dialog" aria-modal="true" aria-labelledby="pcsImageFinderTitle">
+            <header class="pcs-source-dialog-header">
+              <div><h2 id="pcsImageFinderTitle">Find a reusable product image</h2><p>Only public-domain and CC0 candidates are shown. Confirm the exact model, color and variant.</p></div>
+              <button type="button" class="pcs-source-close" aria-label="Close image search">×</button>
+            </header>
+            <form class="pcs-source-dialog-search">
+              <label>Product name or model<input id="pcsImageFinderQuery" type="search" maxlength="100" autocomplete="off" placeholder="Brand, model number or product name" /></label>
+              <button type="submit" class="pcs-source-search">Search reusable images</button>
+            </form>
+            <div id="pcsImageFinderResults" class="pcs-source-dialog-results" aria-live="polite"></div>
+            <p class="pcs-source-dialog-note">These are visual candidates, not verified manufacturer listings. Do not use an image if it does not exactly match the item you sell.</p>
+          </section>`;
+        document.body.appendChild(backdrop);
+        backdrop.querySelector('.pcs-source-close').onclick = () => {
+          this.imageFinderCallback = null;
+          backdrop.remove();
+        };
+        backdrop.addEventListener('click', (event) => {
+          if (event.target === backdrop) {
+            this.imageFinderCallback = null;
+            backdrop.remove();
+          }
+        });
+        backdrop.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape') {
+            this.imageFinderCallback = null;
+            backdrop.remove();
+          }
+        });
+        backdrop.querySelector('form').onsubmit = (event) => {
+          event.preventDefault();
+          this.searchReusableImages(backdrop.querySelector('#pcsImageFinderQuery'), backdrop.querySelector('#pcsImageFinderResults'));
+        };
+      }
+      const input = backdrop.querySelector('#pcsImageFinderQuery');
+      input.value = String(query || '').slice(0, 100);
+      backdrop.classList.add('pcs-source-dialog-open');
+      if (input.value.trim().length >= 2) this.searchReusableImages(input, backdrop.querySelector('#pcsImageFinderResults'));
+      else input.focus();
     }
 
     // ---------- DEVICE FILE UPLOAD PIPELINE ----------
@@ -1309,6 +1484,7 @@
         const compressed = await this.compressImageFile(file);
         this.currentFile = file;
         this.currentSource = 'file';
+        this.currentSourceAttribution = null;
         this.currentDimensions = { width: compressed.width, height: compressed.height };
         this.capturedDimensions = { width: compressed.width, height: compressed.height };
         this.capturedRawDataUrl = compressed.url;
@@ -1454,7 +1630,8 @@
         url: img.url,
         originalUrl: img.originalUrl,
         isPrimary: img.isPrimary,
-        status: img.status
+        status: img.status,
+        sourceAttribution: img.sourceAttribution || null
       }));
     }
 
@@ -1470,7 +1647,8 @@
         url: typeof item === 'string' ? item : item.url,
         originalUrl: item.originalUrl || (typeof item === 'string' ? item : item.url),
         isPrimary: idx === 0,
-        status: 'ready'
+        status: 'ready',
+        sourceAttribution: item.sourceAttribution || item.image_attribution || null
       }));
       this.notifyChanges();
     }
@@ -1500,6 +1678,20 @@
             </div>
           </div>
 
+          <section class="pcs-source-finder" aria-label="Search reusable product images">
+            <div>
+              <h3>Find a reusable product image</h3>
+              <p>Search public-domain and CC0 images. Results are suggestions; confirm the exact model and variant.</p>
+            </div>
+            <div class="pcs-source-search-row">
+              <label class="pcs-source-search-label" for="${containerId}-source-query">Product name or model
+                <input id="${containerId}-source-query" type="search" maxlength="100" placeholder="e.g. Brand model number" autocomplete="off" />
+              </label>
+              <button type="button" class="pcs-source-search" id="${containerId}-source-search">Find images</button>
+            </div>
+            <div class="pcs-source-results-wrap" id="${containerId}-source-results" aria-live="polite"></div>
+          </section>
+
           <!-- Desktop drag and drop area -->
           <div class="pcs-dropzone" id="${containerId}-dropzone">
             <div class="pcs-dropzone-icon">${ICONS.upload}</div>
@@ -1515,7 +1707,7 @@
         html += `
           <div class="pcs-thumb-card ${img.isPrimary ? 'pcs-is-primary' : ''}" data-id="${img.id}">
             ${img.isPrimary ? '<div class="pcs-primary-badge">MAIN IMAGE</div>' : ''}
-            <img class="pcs-thumb-img" src="${img.url}" alt="Product image ${idx + 1}" />
+            <img class="pcs-thumb-img" src="${img.url}" alt="Product image ${idx + 1}" loading="lazy" decoding="async" />
             
             <div class="pcs-thumb-overlay">
               ${idx > 0 ? `<button type="button" class="pcs-thumb-btn" data-action="left" data-id="${img.id}" title="Move left">${ICONS.arrowLeft}</button>` : ''}
@@ -1548,7 +1740,18 @@
       const btnUpload = document.getElementById(`${containerId}-btnUpload`);
       const btnAddCard = document.getElementById(`${containerId}-btnAddCard`);
       const dropzone = document.getElementById(`${containerId}-dropzone`);
+      const sourceInput = document.getElementById(`${containerId}-source-query`);
+      const sourceSearch = document.getElementById(`${containerId}-source-search`);
+      const sourceResults = document.getElementById(`${containerId}-source-results`);
       const hiddenFile = document.getElementById('pcsHiddenFileInput');
+
+      if (sourceSearch && sourceInput) sourceSearch.onclick = () => this.searchReusableImages(sourceInput, sourceResults);
+      if (sourceInput) sourceInput.onkeydown = (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          this.searchReusableImages(sourceInput, sourceResults);
+        }
+      };
 
       if (btnCam) btnCam.onclick = () => this.startPhotoCapture();
       if (btnUpload && hiddenFile) btnUpload.onclick = () => hiddenFile.click();
