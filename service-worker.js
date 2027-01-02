@@ -35,7 +35,7 @@ const ASSETS = [
   '/sw-reset.html',
   '/offline.html',
   '/assets/js/main.js?v=microinteractions-20261230-1',
-  '/assets/js/store-register.js?v=store-verification-micro-20261230-2',
+  '/assets/js/store-register.js?v=store-phone-optional-20270102-1',
   '/assets/css/store-register.css?v=maps-location-20261229-1',
   '/assets/js/maps-integration.js?v=maps-location-20261229-1',
   '/assets/js/geolocation.js?v=maps-location-20261229-1',

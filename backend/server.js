@@ -4032,9 +4032,6 @@ const routes = {
       if (representativeEmail !== String(user.email || "").toLowerCase()) {
         return send(res, 403, { error: "The representative email must match the email verified on this MallMaze account." });
       }
-      if (!user?.phone_verified_at || !representativePhone || representativePhone !== normalizePhoneValue(user.phone)) {
-        return send(res, 403, { error: "Verify the store representative’s mobile by SMS on this MallMaze account before submitting the application." });
-      }
       if (representativeName.length < 2 || !relationship || legalName.length < 2 || displayName.length < 2 || !businessType || !category || address.length < 8 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || (phone && !/^\+[1-9]\d{7,14}$/.test(phone))) {
         return send(res, 400, { error: "Complete the legal business, store, location, and representative details." });
       }
@@ -4125,7 +4122,7 @@ const routes = {
       send(res, 201, {
         ok: true,
         store: publicStore(application),
-        message: "Your store application is saved and pending MallMaze review. Both the representative email and mobile are verified. MallMaze will review business proof or confirm the storefront in person before approval."
+        message: "Your store application is saved and pending MallMaze review. The representative email is verified; providing and verifying a mobile number is optional. MallMaze will review business proof or confirm the storefront in person before approval."
       });
     });
   },
@@ -6951,8 +6948,8 @@ const routes = {
     if (businessApplication && store.duplicate_review && body.duplicate_review_confirmed !== true) {
       return send(res, 409, { error: "Review the potential duplicate records and explicitly confirm before approval." });
     }
-    if (businessApplication && (!representativeEmailVerified || !representativePhoneVerified)) {
-      return send(res, 409, { error: "The representative must verify both email and mobile before approval." });
+    if (businessApplication && !representativeEmailVerified) {
+      return send(res, 409, { error: "The representative email must be verified before approval." });
     }
     if (businessApplication && store.gstin && ["cancelled", "suspended"].includes(String(store.gst_verification_status || "").toLowerCase())) {
       return send(res, 409, { error: `GST registration is ${store.gst_verification_status}. Resolve this with the applicant or reject the application before approval.` });
@@ -6968,7 +6965,7 @@ const routes = {
     store.application_status = "approved";
     if (businessApplication) {
       store.representative_email_verified = true;
-      store.representative_phone_verified = true;
+      store.representative_phone_verified = Boolean(store.representative_phone && representativePhoneVerified);
     }
     store.is_published = true;
     store.verified_at = new Date().toISOString();
